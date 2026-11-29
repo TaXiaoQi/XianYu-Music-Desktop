@@ -320,6 +320,7 @@
             total_duration_secs: Arc::new(AtomicU64::new(0u64)),
             is_playing: Arc::new(AtomicBool::new(false)),
             skipped_samples: Arc::new(AtomicU64::new(0u64)),
+            ab_loop: Arc::new(crate::player::ab_loop::AbLoopState::new()),
         })
     }
 

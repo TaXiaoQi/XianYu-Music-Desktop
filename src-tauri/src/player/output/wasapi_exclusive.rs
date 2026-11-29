@@ -384,6 +384,45 @@ fn attempt_dop_playback(
   }
 }
 
+/// 在指定时间点整体重建独占音源并重填设备缓冲（seek 与 AB 循环回跳共用）。
+#[allow(clippy::too_many_arguments)]
+fn reopen_feed_at(
+  request: &ExclusivePlayRequest,
+  balance_gain: f32,
+  feed: &mut ExclusiveAudioFeed,
+  audio_client: &wasapi::AudioClient,
+  render_client: &wasapi::AudioRenderClient,
+  encoding: ExclusiveEncoding,
+  buffer_size: usize,
+  write_buffer: &mut Vec<u8>,
+  time_secs: f64,
+  resume_playing: bool,
+) -> Result<(), String> {
+  let _ = audio_client.stop_stream();
+  audio_client
+    .reset_stream()
+    .map_err(|error| error.to_string())?;
+  let (next_feed, _, _, _) = ExclusiveAudioFeed::open(
+    &request.path,
+    Duration::from_secs_f64(time_secs.max(0.0)),
+    request.progress.clone(),
+    balance_gain,
+    request.equalizer_handle.clone(),
+    request.sound_effect_handle.clone(),
+    request.user_volume.clone(),
+    request.bit_perfect,
+  )?;
+  *feed = next_feed;
+  let _ = feed.read_frames_into(buffer_size, encoding, write_buffer);
+  render_client
+    .write_to_device(buffer_size, write_buffer, None)
+    .map_err(|error| error.to_string())?;
+  if resume_playing {
+    audio_client.start_stream().map_err(|error| error.to_string())?;
+  }
+  Ok(())
+}
+
 /// 预填一轮独占缓冲。
 fn prime_dop_buffer(
   source: &mut DopStreamSource,
@@ -513,34 +552,19 @@ fn run_exclusive_playback( // run_exclusive_playback
           is_playing: next_playing,
         } => {
           // seek 通过整体重建音源实现，重建失败则维持现状继续播。
-          let reopened = ExclusiveAudioFeed::open(
-            &request.path,
-            time,
-            request.progress.clone(),
+          match reopen_feed_at(
+            &request,
             current_volume_balance_gain,
-            request.equalizer_handle.clone(),
-            request.sound_effect_handle.clone(),
-            request.user_volume.clone(),
-            request.bit_perfect,
-          );
-          match reopened {
-            Ok((next_feed, _, _, _)) => {
-              if is_playing {
-                let _ = audio_client.stop_stream();
-              }
-              audio_client
-                .reset_stream()
-                .map_err(|error| error.to_string())?;
-              feed = next_feed;
-              let _ = feed.read_frames_into(buffer_size, negotiated.encoding, &mut write_buffer);
-              render_client
-                .write_to_device(buffer_size, &write_buffer, None)
-                .map_err(|error| error.to_string())?;
-              if next_playing {
-                audio_client
-                  .start_stream()
-                  .map_err(|error| error.to_string())?;
-              }
+            &mut feed,
+            &audio_client,
+            &render_client,
+            negotiated.encoding,
+            buffer_size,
+            &mut write_buffer,
+            time.as_secs_f64(),
+            next_playing,
+          ) {
+            Ok(()) => {
               is_playing = next_playing;
             }
             Err(error) => {
@@ -588,7 +612,30 @@ fn run_exclusive_playback( // run_exclusive_playback
       .write_to_device(available_frames, &write_buffer, None)
       .map_err(|error| error.to_string())?;
 
-    if ended {
+    // AB 循环：位置越过 B 点整体重建音源回跳 A 点（与 seek 同路径）。
+    let mut ab_wrapped = false;
+    if let Some(a_target) = super::exclusive_common::ab_loop_target(&request.progress) {
+      if reopen_feed_at(
+        &request,
+        current_volume_balance_gain,
+        &mut feed,
+        &audio_client,
+        &render_client,
+        negotiated.encoding,
+        buffer_size,
+        &mut write_buffer,
+        a_target,
+        is_playing,
+      )
+      .is_ok()
+      {
+        request.progress.ab_loop.wraps.fetch_add(1, Ordering::Relaxed);
+        ab_wrapped = true;
+      }
+    }
+
+    // 音源耗尽时收尾；但本轮刚发生 AB 回跳则继续播放（B 点可设在曲尾）。
+    if ended && !ab_wrapped {
       let _ = audio_client.stop_stream();
       return Ok(());
     }

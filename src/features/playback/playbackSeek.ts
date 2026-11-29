@@ -18,6 +18,10 @@ interface PlaybackSeekDeps {
   startPlaybackRuntime: () => void;
   reanchorPlaybackClock: (time: number) => void;
   getActivePreviewClip: () => PreviewClipInfo | null;
+  /** AB 循环生效区间（UI 秒）；null 表示未启用 */
+  getAbLoopRange?: () => { a: number; b: number } | null;
+  /** AB 循环清除（seek 落点在区间外时调用，与后端自动清除双保险） */
+  clearAbLoop?: () => void | Promise<void>;
   setManagedTimeout: (callback: () => void, delay: number) => unknown;
   togglePlay: () => Promise<unknown>;
 }
@@ -34,6 +38,8 @@ export const createPlaybackSeek = ({
   startPlaybackRuntime,
   reanchorPlaybackClock,
   getActivePreviewClip,
+  getAbLoopRange,
+  clearAbLoop,
   setManagedTimeout,
   togglePlay,
 }: PlaybackSeekDeps) => {
@@ -58,6 +64,13 @@ export const createPlaybackSeek = ({
         seekPreviewClip.start,
         Math.min(targetTime, seekPreviewClip.start + seekPreviewClip.duration - 0.5),
       );
+    }
+    // seek 落点在 AB 循环区间外：清除循环（后端 Seek 分支同样处理，双保险）
+    if (getAbLoopRange?.() && clearAbLoop) {
+      const range = getAbLoopRange();
+      if (range && (targetTime < range.a - 0.05 || targetTime > range.b + 0.05)) {
+        void clearAbLoop();
+      }
     }
     const requestId = ++latestSeekRequestId;
     reanchorPlaybackClock(targetTime);

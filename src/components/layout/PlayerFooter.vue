@@ -27,6 +27,8 @@ import {
   qualityAbbr,
 } from './footer/footerQuality';
 import { useFooterProgressDrag } from './footer/useFooterProgressDrag';
+import { useAbLoopStore } from '../../features/playback/abLoopStore';
+import AbLoopMarkers from './footer/AbLoopMarkers.vue';
 import { useFooterVolumeDrag } from './footer/useFooterVolumeDrag';
 import { useFooterMarquee } from './footer/useFooterMarquee';
 import { useFooterIdleAutohide } from './footer/useFooterIdleAutohide';
@@ -85,6 +87,12 @@ const rightItems = computed(() => normalizedLayout.value.right.filter(key => !no
 const collapsedItems = computed(() => computeCollapsedItems(normalizedLayout.value).filter(isFooterItemVisible));
 
 const { showToast } = useToast();
+
+// --- AB 循环标记 ---
+const abLoopStore = useAbLoopStore();
+const abMarkers = computed(() =>
+  abLoopStore.isActive ? { a: abLoopStore.a, b: abLoopStore.b } : null,
+);
 
 // --- 音质探测（下载菜单与音质菜单共用）---
 const {
@@ -669,9 +677,16 @@ onUnmounted(() => {
             :style="{ width: displayProgress + '%' }" 
           >
             <div
-              class="absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 translate-x-1/2 rounded-full transition-all duration-150 z-40 border shadow-[0_2.5px_6px_rgba(0,0,0,0.15)]" 
+              class="absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 translate-x-1/2 rounded-full transition-all duration-150 z-40 border shadow-[0_2.5px_6px_rgba(0,0,0,0.15)]"
               :class="[progressThumbClass, isDraggingProgress && !isProgressHidden ? 'opacity-100 scale-100' : (isMvCollapsed ? 'opacity-0 scale-75' : progressVisualState.thumbClass)]"
             ></div>
+
+            <AbLoopMarkers
+              v-if="abMarkers"
+              :a="abMarkers.a"
+              :b="abMarkers.b"
+              :duration="currentSong?.duration ?? 0"
+            />
 
             <div 
               class="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-0 h-0 overflow-visible pointer-events-none z-50" 

@@ -23,6 +23,9 @@ const ACTION_LABEL_PAIRS: Array<[ShortcutActionId, string]> = [
     ["toggleFavorite", "喜欢歌曲"],
     ["toggleDesktopLyrics", "打开/关闭歌词"],
     ["toggleDesktopLyricsLock", "锁定/解锁桌面歌词"],
+    ["markAbLoopA", "AB 循环：标记 A 点"],
+    ["markAbLoopB", "AB 循环：标记 B 点"],
+    ["clearAbLoop", "AB 循环：清除"],
 ];
 
 export const shortcutActionLabels = Object.fromEntries(
@@ -74,6 +77,9 @@ const LOCAL_BINDING_SPECS: Record<ShortcutActionId, BindingSpec> = {
     toggleFavorite: ["KeyL", { ctrl: true }],
     toggleDesktopLyrics: ["KeyD", { ctrl: true }],
     toggleDesktopLyricsLock: ["KeyD", { ctrl: true, shift: true }],
+    markAbLoopA: ["BracketLeft"],
+    markAbLoopB: ["BracketRight"],
+    clearAbLoop: ["BracketRight", { ctrl: true }],
 };
 
 const defaultLocalShortcutBindings: ShortcutBindingMap =
@@ -96,6 +102,9 @@ const GLOBAL_BINDING_CODES: Record<ShortcutActionId, string | null> = {
     toggleFavorite: "KeyL",
     toggleDesktopLyrics: "KeyD",
     toggleDesktopLyricsLock: null,
+    markAbLoopA: null,
+    markAbLoopB: null,
+    clearAbLoop: null,
 };
 
 const defaultGlobalShortcutBindings: ShortcutBindingMap =

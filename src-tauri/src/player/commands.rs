@@ -708,6 +708,48 @@ pub fn get_playback_duration(state: tauri::State<PlayerState>) -> f64 {
     f64::from_bits(state.progress.total_duration_secs.load(Ordering::Relaxed))
 }
 
+/// 设置 AB 循环区间（原曲时间轴秒数）。
+#[tauri::command] // 实现
+pub fn set_ab_loop(
+    a: f64, b: f64,
+    state: tauri::State<PlayerState>, // 实现
+) -> Result<(), String> { // 实现
+    if !(a.is_finite() && b.is_finite()) || a < 0.0 || b <= a {
+        return Err("AB loop range invalid: require 0 <= a < b".to_string());
+    }
+    dispatch(&state, AudioCommand::SetAbLoop { a_secs: a, b_secs: b })
+}
+
+/// 清除 AB 循环。
+#[tauri::command] // 实现
+pub fn clear_ab_loop(state: tauri::State<PlayerState>) -> Result<(), String> { // 实现
+    dispatch(&state, AudioCommand::ClearAbLoop)
+}
+
+/// 当前 AB 循环状态（前端标记持久化/恢复用）。
+#[tauri::command] // 实现
+pub fn get_ab_loop(state: tauri::State<PlayerState>) -> AbLoopSnapshot { // 实现
+    let (enabled, a, b, wraps) = match state.progress.ab_loop.secs() { // 实现
+        Some((a, b)) => (
+            true,
+            a,
+            b,
+            state.progress.ab_loop.wraps.load(Ordering::Relaxed),
+        ),
+        None => (false, 0.0, 0.0, state.progress.ab_loop.wraps.load(Ordering::Relaxed)),
+    };
+    AbLoopSnapshot { enabled, a, b, wraps }
+}
+
+/// AB 循环状态快照（字段名冻结）。
+#[derive(serde::Serialize)]
+pub struct AbLoopSnapshot { // AbLoopSnapshot
+    pub enabled: bool, // 是否生效
+    pub a: f64,        // A 点（秒）
+    pub b: f64,        // B 点（秒）
+    pub wraps: u64,    // 累计回跳次数
+}
+
 #[tauri::command]
 pub fn get_playback_ready(state: tauri::State<PlayerState>) -> bool {
     let rate = state.progress.sample_rate.load(Ordering::Relaxed); // 实现

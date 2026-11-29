@@ -3,6 +3,7 @@ import {watch} from 'vue';
 import type {QualityKey, Song} from '../../types';
 import {playbackApi} from '../../services/tauri/playbackApi';
 import {useDlnaCastStore} from './castStore';
+import {useAbLoopStore} from './abLoopStore';
 import {usePlaybackStore} from './store';
 import {useSettingsStore} from '../settings/store';
 import {useLibraryStore} from '../library/store';
@@ -93,6 +94,8 @@ export const createPlayerPlayback = ({
   const uiStore = useUiStore();
   const authStore = useAuthStore();
   const dlnaCast = useDlnaCastStore();
+  const abLoopStore = useAbLoopStore();
+  void abLoopStore.ensureInit().catch(() => {});
   const { showToast } = useToast();
   const { isMainWindowLowPower } = useRenderingPower();
   const {
@@ -253,6 +256,8 @@ export const createPlayerPlayback = ({
     startPlaybackRuntime,
     reanchorPlaybackClock,
     getActivePreviewClip,
+    getAbLoopRange: () => abLoopStore.activeRange(),
+    clearAbLoop: () => abLoopStore.clear(),
     setManagedTimeout,
     togglePlay: () => togglePlay(),
   });
@@ -1122,6 +1127,7 @@ export const createPlayerPlayback = ({
     onAutoNext: handleAutoNext,
     isGaplessPending: () => pendingGapless !== null,
     onGaplessStuck: () => { pendingGapless = null; },
+    getAbLoop: () => abLoopStore.activeRange(),
     flushStatistics: flushPlaySession,
     startStatisticsSession,
   });

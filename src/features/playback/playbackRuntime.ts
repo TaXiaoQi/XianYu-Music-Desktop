@@ -30,6 +30,8 @@ export interface PlaybackRuntimeDeps {
   isGaplessPending?: () => boolean;
   /** 拼接失联保险丝：刻度越过曲尾宽限期仍未见拼接生效时，先撤回抑制再自动切歌 */
   onGaplessStuck?: () => void;
+  /** AB 循环生效区间（UI 秒）：墙钟越过 B 点本地回跳 A 点并抑制自动切歌 */
+  getAbLoop?: () => { a: number; b: number } | null;
   flushStatistics: () => void;
   startStatisticsSession: () => void;
   listen?: typeof tauriListen;
@@ -113,6 +115,16 @@ export function createPlaybackRuntime(deps: PlaybackRuntimeDeps): PlaybackRuntim
       const clip = deps.getActivePreviewClip();
       const song = deps.currentSong.value;
       const endTime = clip ? clip.start + clip.duration : song?.duration ?? 0;
+      // AB 循环生效：墙钟越过 B 点本地回跳 A 点（后端音频已回跳，这里对齐刻度），
+      // 且不触发自动切歌——循环区间内刻度不会到达曲尾。
+      const abRange = deps.getAbLoop?.();
+      if (abRange && !deps.isCasting()) {
+        if (deps.currentTime.value >= abRange.b) {
+          reanchor(abRange.a);
+        }
+        scheduleUpdate(update);
+        return;
+      }
       if (deps.isGaplessPending?.()) {
         // 拼接失联保险丝：正常拼接会在曲尾即刻生效并把刻度归零；若刻度已越过
         // 曲尾宽限期（后端从未拼接/事件丢失），撤回抑制回退普通自动切歌，

@@ -7,6 +7,7 @@ import {
 
 import { useLibraryCollections } from "../features/collections/useLibraryCollections";
 import { usePlaybackController } from "../features/playback/usePlaybackController";
+import { useAbLoopStore } from "../features/playback/abLoopStore";
 import { useSettings } from "../features/settings/useSettings";
 import {
     matchesShortcutEvent,
@@ -73,11 +74,13 @@ export function useKeyboardShortcuts() {
     const {
         currentSong,
         volume,
+        currentTime,
         togglePlay,
         nextSong,
         prevSong,
         handleVolume,
     } = playback;
+    const abLoop = useAbLoopStore();
     const collections = useLibraryCollections();
     const { toggleFavorite } = collections;
     const lyrics = useLyrics();
@@ -125,6 +128,24 @@ export function useKeyboardShortcuts() {
             toggleDesktopLyricsLock: () => {
                 const nextLocked = !desktopLyricsSettings.isLocked;
                 desktopLyricsSettings.isLocked = nextLocked;
+            },
+            markAbLoopA: () => {
+                if (!currentSong.value) return;
+                void abLoop.markA(currentTime.value);
+                showToast("已标记 AB 循环 A 点", "success");
+            },
+            markAbLoopB: () => {
+                if (!currentSong.value) return;
+                void abLoop.markB(currentTime.value).then((marked) => {
+                    showToast(
+                        marked ? "AB 循环已生效" : "请先标记 A 点（B 点需大于 A 点）",
+                        marked ? "success" : "error",
+                    );
+                });
+            },
+            clearAbLoop: () => {
+                void abLoop.clear();
+                showToast("已清除 AB 循环", "info");
             },
         };
 

@@ -1011,6 +1011,26 @@ fn run_feeder(
         if !shared.ring.push_cancellable(&chunk, &shared.running) {
           return;
         }
+        // AB 循环：喂送越过 B 点请求回跳 A 点（复用 seek 重建路径，下一轮循环生效）。
+        if let Some(a_target) = super::exclusive_common::ab_loop_target(&context.progress) {
+          let seek_pending = shared
+            .seek_request
+            .lock()
+            .map(|slot| slot.is_some())
+            .unwrap_or(false);
+          if !seek_pending {
+            if let Ok(mut slot) = shared.seek_request.lock() {
+              *slot = Some(Duration::from_secs_f64(a_target));
+            }
+            // 回跳重开音源：撤销本轮的耗尽标记（B 点可设在曲尾）
+            shared.source_ended.store(false, Ordering::Relaxed);
+            context
+              .progress
+              .ab_loop
+              .wraps
+              .fetch_add(1, Ordering::Relaxed);
+          }
+        }
         if ended {
           shared.source_ended.store(true, Ordering::Relaxed);
         }

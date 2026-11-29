@@ -176,6 +176,8 @@ pub struct SharedProgress { // SharedProgress
   pub is_playing: Arc<AtomicBool>,       // 播放中标志
   /// 跳过静音累计丢弃的交错样本数：位置上报把它加回去，UI 时间轴保持原曲刻度。
   pub skipped_samples: Arc<AtomicU64>,
+  /// AB 循环区间状态（共享链包装源与独占播放循环共同消费）。
+  pub ab_loop: Arc<crate::player::ab_loop::AbLoopState>,
 }
 
 /// 播放特性运行期参数（交叉淡入淡出 + 跳过静音）；无缝拼接由预拼接槽位驱动。
@@ -258,6 +260,10 @@ pub enum AudioCommand { // AudioCommand
   PrepareNext(Box<PreparedTrackPayload>),
   /// 取消预拼接（手动切歌/暂停/关闭无缝播放时调用）。
   CancelPrepareNext,
+  /// 设置 AB 循环区间（原曲时间轴秒数；a < b 才生效）。
+  SetAbLoop { a_secs: f64, b_secs: f64 },
+  /// 清除 AB 循环。
+  ClearAbLoop,
 }
 
 /// 播放输入的三种落地形态。
@@ -368,6 +374,12 @@ pub(crate) struct PlaybackProgressPayload {
   pub position: f64,    // 当前位置（秒）
   pub duration: f64,    // 总时长（秒）
   pub is_playing: bool, // 是否播放中
+}
+
+/// AB 循环回跳事件负载（字段名冻结）。
+#[derive(Clone, Serialize)]
+pub(crate) struct AbLoopedPayload {
+  pub wraps: u64, // 累计回跳次数
 }
 
 /// 缓冲状态事件负载（字段名冻结）。

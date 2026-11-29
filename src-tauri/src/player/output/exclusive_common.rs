@@ -175,6 +175,22 @@ impl ExclusiveAudioFeed {
   }
 }
 
+/// 位置越过 B 点时返回 A 点目标秒数；未启用/未越过返回 None。
+/// DoP 直通路径不检测（DSD 流不支持 AB 循环）。
+pub(crate) fn ab_loop_target(progress: &Arc<SharedProgress>) -> Option<f64> {
+  let (a_secs, b_secs) = progress.ab_loop.secs()?;
+  let rate = progress.sample_rate.load(Ordering::Relaxed);
+  let lanes = progress.channels.load(Ordering::Relaxed);
+  if rate == 0 || lanes == 0 {
+    return None;
+  }
+  let per_second = rate as f64 * lanes as f64;
+  let b_samples = (b_secs * per_second).round() as u64;
+  let played = progress.samples_played.load(Ordering::Relaxed);
+  let skipped = progress.skipped_samples.load(Ordering::Relaxed);
+  (played + skipped >= b_samples).then_some(a_secs)
+}
+
 /// 把 f32 采样编码为目标格式的小端字节序列。
 pub(crate) fn encode_sample_into(output: &mut Vec<u8>, sample: f32, encoding: ExclusiveEncoding) {
   let sample = sample.clamp(-1.0, 1.0);

@@ -143,8 +143,16 @@ where
 
     let safeguarded = crate::player::equalizer::ClipGuardSource::new(gain_gated);
 
-    let metered = TimedSource::new(
+    // AB 循环包装源：位置越过 B 点在音频拉取路径上原地回跳 A 点。
+    let ab_gated = crate::player::ab_loop::AbLoopSource::new(
         safeguarded,
+        live_progress.ab_loop.clone(),
+        live_progress.clone(),
+        transition.clone(),
+    );
+
+    let metered = TimedSource::new(
+        ab_gated,
         live_progress.samples_played.clone(),
         live_progress.visualizer.clone(),
     );

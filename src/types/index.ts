@@ -727,7 +727,10 @@ export type ShortcutActionId =
   | 'toggleMiniMode'
   | 'toggleFavorite'
   | 'toggleDesktopLyrics'
-  | 'toggleDesktopLyricsLock';
+  | 'toggleDesktopLyricsLock'
+  | 'markAbLoopA'
+  | 'markAbLoopB'
+  | 'clearAbLoop';
 
 export interface ShortcutBinding {
   code: string;
