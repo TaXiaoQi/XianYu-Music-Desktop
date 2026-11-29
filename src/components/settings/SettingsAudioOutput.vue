@@ -471,12 +471,73 @@ const selectedOutputDeviceId = ref<string>('');
 const isChangingOutputDevice = ref(false);
 /** macOS 检测（同 windowMaterial 模式）：Mac 上独占输出走 Core Audio hog mode */
 const IS_MACOS_PLATFORM = typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh');
-const exclusiveModeLabel = IS_MACOS_PLATFORM ? '独占模式（Core Audio）' : 'WASAPI 独占模式';
-const exclusiveModeLabelEn = IS_MACOS_PLATFORM ? 'Exclusive mode (Core Audio)' : 'WASAPI exclusive mode';
+/** Linux 检测：独占输出走 ALSA hw 直通（DSD 原生直通不可用） */
+const IS_LINUX_PLATFORM = typeof navigator !== 'undefined' && navigator.userAgent.includes('Linux') && !navigator.userAgent.includes('Android');
+const exclusiveModeLabel = IS_MACOS_PLATFORM
+  ? '独占模式（Core Audio）'
+  : IS_LINUX_PLATFORM
+    ? '独占模式（ALSA hw 直通）'
+    : 'WASAPI 独占模式';
+const exclusiveModeLabelEn = IS_MACOS_PLATFORM
+  ? 'Exclusive mode (Core Audio)'
+  : IS_LINUX_PLATFORM
+    ? 'Exclusive mode (ALSA hw passthrough)'
+    : 'WASAPI exclusive mode';
 /** 中文句内拼接：标签以拉丁词开头（Windows）时补前导空格，中文开头（Mac）则紧贴 */
 const exclusiveLabelInline = IS_MACOS_PLATFORM ? exclusiveModeLabel : ` ${exclusiveModeLabel}`;
 const wasapiExclusiveSideEffectTip = '开启后会独占播放设备：其他软件可能无声；设备断开或被占用时会自动回退默认播放。';
 let unlistenAudioOutput: UnlistenFn | null = null;
+
+// --- macOS 聚合设备（多台输出设备同步输出） ---
+const aggregateDeviceNames = ref<string[]>([]);
+const isCreatingAggregate = ref(false);
+const createdAggregates = ref<Array<{ id: number; name: string }>>([]);
+
+const toggleAggregateDeviceName = (deviceName: string) => {
+  const index = aggregateDeviceNames.value.indexOf(deviceName);
+  if (index >= 0) {
+    aggregateDeviceNames.value.splice(index, 1);
+  } else {
+    aggregateDeviceNames.value.push(deviceName);
+  }
+};
+
+const createAggregate = async () => {
+  if (aggregateDeviceNames.value.length < 2) {
+    showToast(isEnglish.value ? 'Select at least two devices' : '至少勾选两台设备', 'error');
+    return;
+  }
+  isCreatingAggregate.value = true;
+  try {
+    const [id, name] = await playbackApi.createAggregateDevice({
+      name: '',
+      subDeviceNames: [...aggregateDeviceNames.value],
+    });
+    createdAggregates.value.push({ id, name });
+    // 重新枚举设备（聚合设备已出现在系统设备列表）并自动选中
+    await loadAudioOutputDevices();
+    await handleOutputDeviceSelect(name);
+    showToast(isEnglish.value ? 'Aggregate device created' : '聚合设备已创建并选中', 'success');
+    aggregateDeviceNames.value = [];
+  } catch (error) {
+    console.error('Failed to create aggregate device:', error);
+    showToast(isEnglish.value ? 'Could not create aggregate device' : '创建聚合设备失败', 'error');
+  } finally {
+    isCreatingAggregate.value = false;
+  }
+};
+
+const destroyAggregate = async (id: number) => {
+  try {
+    await playbackApi.destroyAggregateDevice(id);
+    createdAggregates.value = createdAggregates.value.filter(aggregate => aggregate.id !== id);
+    await loadAudioOutputDevices();
+    showToast(isEnglish.value ? 'Aggregate device removed' : '聚合设备已销毁', 'success');
+  } catch (error) {
+    console.error('Failed to destroy aggregate device:', error);
+    showToast(isEnglish.value ? 'Could not remove aggregate device' : '销毁聚合设备失败', 'error');
+  }
+};
 
 const lyricsSyncOffsetMs = computed({
   get: () => normalizeLyricsSyncOffsetMs(settings.value.lyricsSyncOffset * 1000),
@@ -1465,6 +1526,49 @@ onScopeDispose(() => {
             />
           </button>
         </div>
+        <!-- macOS 聚合设备：两台及以上输出设备合成为一路同步输出 -->
+        <div v-if="IS_MACOS_PLATFORM" class="desktop-setting-row">
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">聚合输出（多设备同步）</div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 max-w-xl">
+              勾选两台及以上输出设备后创建聚合设备，创建后自动切换为当前播放设备；销毁后设备恢复独立输出。
+            </div>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button
+                v-for="device in outputDeviceOptions.filter(d => d.id)"
+                :key="device.id"
+                type="button"
+                class="rounded-full border px-3 py-1 text-xs transition-colors"
+                :class="aggregateDeviceNames.includes(device.id)
+                  ? 'border-emerald-400/60 bg-emerald-400/15 text-emerald-600 dark:text-emerald-300'
+                  : 'border-gray-200/40 bg-white/20 text-gray-600 hover:bg-white/30 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-300 dark:hover:bg-white/10'"
+                @click="toggleAggregateDeviceName(device.id)"
+              >{{ device.name }}</button>
+            </div>
+            <div v-if="aggregateDeviceNames.length >= 2" class="mt-2">
+              <button
+                type="button"
+                :disabled="isCreatingAggregate"
+                class="rounded-lg border border-gray-200/40 bg-white/20 px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm backdrop-blur-md transition-colors hover:bg-white/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-200 dark:hover:bg-white/10"
+                @click="createAggregate"
+              >{{ isCreatingAggregate ? '创建中…' : '创建聚合设备' }}</button>
+            </div>
+            <div v-if="createdAggregates.length" class="mt-2 space-y-1">
+              <div
+                v-for="aggregate in createdAggregates"
+                :key="aggregate.id"
+                class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400"
+              >
+                <span class="truncate">{{ aggregate.name }}（ID {{ aggregate.id }}）</span>
+                <button
+                  type="button"
+                  class="shrink-0 text-rose-500 hover:underline"
+                  @click="destroyAggregate(aggregate.id)"
+                >销毁</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div>
           <button
             type="button" 
@@ -1568,7 +1672,7 @@ onScopeDispose(() => {
         </div>
         <transition name="settings-pop-panel">
           <div v-if="isWasapiExclusiveEnabled" class="pb-4">
-            <div class="desktop-setting-row pl-8">
+            <div v-if="!IS_LINUX_PLATFORM" class="desktop-setting-row pl-8">
               <div>
                 <div class="text-sm font-medium text-gray-800 dark:text-gray-200">原生 DSD 直通</div>
               </div>

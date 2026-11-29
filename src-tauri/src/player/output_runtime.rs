@@ -11,14 +11,14 @@ pub(super) fn should_restore_for_default_device_change(
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub(super) fn teardown_exclusive_session(session_slot: &mut Option<ExclusivePlayback>) {
     if let Some(mut session) = session_slot.take() {
         session.stop();
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn launch_exclusive_session(
     track_path: String,
@@ -80,7 +80,7 @@ pub(super) fn rebuild_output_stack(
     shared_out: &mut Option<SharedOutputBackend>,
     audio_host: &cpal::Host,
     sink_slot: &mut Option<Sink>,
-    #[cfg(any(windows, target_os = "macos"))] exclusive_session: &mut Option<ExclusivePlayback>,
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))] exclusive_session: &mut Option<ExclusivePlayback>,
     live_device_label: &mut Option<String>,
     live_mode: &mut AudioOutputMode,
     downgrade_note: &mut Option<String>,
@@ -107,7 +107,7 @@ pub(super) fn rebuild_output_stack(
         .as_ref()
         .map(|backend| backend.active_device_name().to_string());
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     if wanted_mode == AudioOutputMode::WasapiExclusive && !active_file_path.is_empty() {
         match launch_exclusive_session(
             active_file_path.to_string(),
@@ -139,16 +139,6 @@ pub(super) fn rebuild_output_stack(
     } else {
         *live_mode = AudioOutputMode::Shared;
         *downgrade_note = None;
-    }
-
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        *live_mode = AudioOutputMode::Shared;
-        *downgrade_note = if wanted_mode == AudioOutputMode::WasapiExclusive {
-            Some("Exclusive output mode is only available on Windows and macOS".to_string())
-        } else {
-            None
-        };
     }
 
     restore_current_playback(
@@ -210,7 +200,7 @@ pub(super) fn reopen_shared_pipeline(
 }
 
 // 独占会话结束后做收尾：正常结束直接清场，异常断开则回落共享并广播
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn drain_finished_exclusive(
     exclusive_session: &mut Option<ExclusivePlayback>,
@@ -363,9 +353,9 @@ pub(super) fn boot_media_key_hub(app: &AppHandle) -> Arc<Mutex<Option<MediaContr
 use crate::player::device::{default_output_device_name, emit_output_status};
 use crate::player::loudness::VolumeNormalizerHandle;
 use crate::player::output::shared::{restore_current_playback, SharedOutputBackend};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::player::output::exclusive_common::ExclusivePlayRequest;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::player::output::ExclusivePlayback;
 use crate::player::output::OutputBackend;
 use crate::player::types::{AudioOutputMode, AudioOutputStatus, SharedProgress};

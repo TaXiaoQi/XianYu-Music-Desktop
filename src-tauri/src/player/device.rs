@@ -83,7 +83,23 @@ fn gather_device_names(host: &cpal::Host) -> Result<Vec<AudioDevice>, String> {
     }
   }
 
+  #[cfg(target_os = "linux")]
+  names.extend(alsa_hw_device_entries(&names));
+
   Ok(names)
+}
+
+/// Linux：追加 ALSA hw 直通设备（独占输出候选），按 id 去重。
+#[cfg(target_os = "linux")]
+fn alsa_hw_device_entries(existing: &[AudioDevice]) -> Vec<AudioDevice> {
+  crate::player::output::alsa_exclusive::enumerate_hw_playback_devices()
+    .into_iter()
+    .filter(|spec| !existing.iter().any(|entry| entry.id == spec.hw_name))
+    .map(|spec| AudioDevice {
+      id: spec.hw_name.clone(),
+      name: format!("{}（独占）", spec.label),
+    })
+    .collect()
 }
 
 #[tauri::command] // 实现
@@ -163,4 +179,23 @@ pub(crate) fn emit_output_status( // emit_output_status
   }
 
   let _ = app.emit(OUTPUT_STATUS_EVENT, fresh);
+}
+
+/// 创建 macOS 聚合设备（两台及以上输出设备合成为一路）。
+/// 返回 (复合设备 ID, 复合设备名)；复合设备名即 cpal 枚举里的设备名，
+/// 可直接传给 set_output_device。
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn create_aggregate_device(
+  name: String,
+  sub_device_names: Vec<String>,
+) -> Result<(u32, String), String> {
+  super::output::aggregate::create_aggregate_device(&name, &sub_device_names)
+}
+
+/// 销毁本会话创建的 macOS 聚合设备（AudioDeviceID 不跨重启有效）。
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn destroy_aggregate_device(composite_device_id: u32) -> Result<(), String> {
+  super::output::aggregate::destroy_aggregate_device(composite_device_id)
 }

@@ -2,7 +2,7 @@ use crate::player::output_runtime::{
     boot_media_key_hub, broadcast_output_state, rebuild_output_stack, reopen_shared_pipeline,
     should_restore_for_default_device_change,
 };
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::player::output_runtime::{
     drain_finished_exclusive, launch_exclusive_session, teardown_exclusive_session,
 };
@@ -10,13 +10,13 @@ use crate::player::source_pipeline::{handle_play, reposition_playhead};
 use crate::player::device::default_output_device_name;
 use crate::player::loudness::VolumeNormalizerHandle;
 use crate::player::output::shared::{restore_current_playback, SharedOutputBackend};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::player::output::ExclusivePlayback;
 use crate::player::output::{OutputBackend};
 use crate::player::types::{ // 实现
-    AudioCommand, AudioOutputMode, AudioOutputStatus, AudioSource, BufferedMonitor,
-    PlaybackBufferPayload, PlaybackProgressPayload, PlayerState, SeekCompletedPayload,
-    SharedProgress, SharedVisualizer,
+    AbLoopedPayload, AudioCommand, AudioOutputMode, AudioOutputStatus, AudioSource,
+    BufferedMonitor, PlaybackBufferPayload, PlaybackProgressPayload, PlayerState,
+    SeekCompletedPayload, SharedProgress, SharedVisualizer,
 };
 use crate::remote::cache::{RemoteStreamSource};
 use rodio::Sink;
@@ -52,6 +52,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
         sample_rate: Arc::new(AtomicU32::from(44_100)),
         samples_played: Arc::new(AtomicU64::default()),
         skipped_samples: Arc::new(AtomicU64::default()),
+        ab_loop: Arc::new(crate::player::ab_loop::AbLoopState::new()),
     });
     let live_progress = runtime_progress.clone();
     let worker_app = app.clone();
@@ -74,7 +75,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
         let mut chosen_device: Option<String> = None;
         let mut shared_out = SharedOutputBackend::open(&audio_host, None).ok();
         let mut sink_slot: Option<Sink> = None;
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         let mut exclusive_session: Option<ExclusivePlayback> = None;
         let mut active_file_path = String::new();
         let mut speaker_gain = 1.0_f32;
@@ -92,6 +93,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
         let mut dsd_passthrough_live = true;
         let mut bit_perfect_live = false;
         let mut last_progress_burst = std::time::Instant::now();
+        let mut last_ab_wraps_broadcast: u64 = 0;
         let mut last_output_salvage = std::time::Instant::now();
         let mut remote_feed: Option<RemoteStreamSource> = None;
         let mut temp_file_feed: Option<crate::player::stream_cache::StreamingTempFileState> = None;
@@ -135,7 +137,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                 &mut watchdog_grace_marker,
             );
 
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             let drained = confine_device_fault_with(|| {
                 drain_finished_exclusive(
                     &mut exclusive_session,
@@ -164,7 +166,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                 )
             })
             .unwrap_or((false, None));
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             // 独占会话异常断开回落共享：新链就位，换上它的无缝装备
             if drained.1.is_some() {
                 gapless_rig = drained.1;
@@ -237,15 +239,17 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 // 换曲即作废旧无缝装备（新链就位后由前端重新预拼接）
                                 gapless_rig = None;
                                 pending_splice_gain = None;
+                                // 换曲即作废 AB 循环（区间属于上一首）
+                                live_progress.ab_loop.clear();
 
                                 if let Some(sink) = &sink_slot {
                                     sink.stop();
                                 }
                                 sink_slot = None;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 teardown_exclusive_session(&mut exclusive_session);
 
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if requested_mode == AudioOutputMode::WasapiExclusive
                                     && !stream_backed
                                 {
@@ -298,7 +302,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         }
                                     }
                                 }
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if requested_mode == AudioOutputMode::WasapiExclusive
                                     && stream_backed
                                 {
@@ -382,7 +386,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 sink_slot = None;
                                 loudness_slot = None;
                                 shared_out = None;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 teardown_exclusive_session(&mut exclusive_session);
                             }
                             AudioCommand::Stop => {
@@ -391,6 +395,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 wipe_progress_bookkeeping(&live_progress);
                                 gapless_rig = None;
                                 pending_splice_gain = None;
+                                live_progress.ab_loop.clear();
                                 watchdog_held_sink = false;
                                 watchdog_buffer_flag = false;
                                 watchdog_starve_marker = None;
@@ -405,7 +410,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 sink_slot = None;
                                 loudness_slot = None;
                                 shared_out = None;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 teardown_exclusive_session(&mut exclusive_session);
                             }
                             AudioCommand::Resume => {
@@ -413,9 +418,9 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 if active_file_path.is_empty() {
                                     return;
                                 }
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 let stream_backed = stream_over_network;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if wanted_mode == AudioOutputMode::WasapiExclusive && !stream_backed
                                 {
                                     teardown_exclusive_session(&mut exclusive_session);
@@ -513,7 +518,15 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 is_playing: should_resume,
                                 request_id: pending_id,
                             } => {
-                                #[cfg(any(windows, target_os = "macos"))]
+                                // seek 落点在 [A,B] 区间外：AB 循环随本次跳转作废（双保险，前端同样处理）。
+                                if let Some((a_secs, b_secs)) = live_progress.ab_loop.secs() {
+                                    if requested_time < a_secs - 0.05
+                                        || requested_time > b_secs + 0.05
+                                    {
+                                        live_progress.ab_loop.clear();
+                                    }
+                                }
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if let Some(session) = &exclusive_session {
                                     let landing = requested_time.max(0.0);
                                     audible = should_resume;
@@ -572,7 +585,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                     sink.stop();
                                 }
                                 sink_slot = None;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 teardown_exclusive_session(&mut exclusive_session);
 
                                 let rebuilt_rig = confine_device_fault_with(|| {
@@ -581,7 +594,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         &mut shared_out,
                                         &audio_host,
                                         &mut sink_slot,
-                                        #[cfg(any(windows, target_os = "macos"))]
+                                        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                         &mut exclusive_session,
                                         &mut live_device_label,
                                         &mut live_mode,
@@ -635,7 +648,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                     sink.stop();
                                 }
                                 sink_slot = None;
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 teardown_exclusive_session(&mut exclusive_session);
 
                                 let rebuilt_rig = confine_device_fault_with(|| {
@@ -644,7 +657,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         &mut shared_out,
                                         &audio_host,
                                         &mut sink_slot,
-                                        #[cfg(any(windows, target_os = "macos"))]
+                                        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                         &mut exclusive_session,
                                         &mut live_device_label,
                                         &mut live_mode,
@@ -702,21 +715,21 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                     leveler.set_target_gain(effective_gain);
                                 }
 
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if let Some(ref session) = exclusive_session {
                                     session.set_volume_balance(balance_on, requested_gain);
                                 }
                             }
                             AudioCommand::SetEqualizerSettings { settings: curve } => {
                                 worker_eq.set_settings(curve.clone());
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if let Some(ref session) = exclusive_session {
                                     session.set_equalizer_settings(curve);
                                 }
                             }
                             AudioCommand::SetSoundEffectSettings { settings: flavor } => {
                                 worker_se.set_settings(flavor.clone());
-                                #[cfg(any(windows, target_os = "macos"))]
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if let Some(ref session) = exclusive_session {
                                     session.set_sound_effect_settings(flavor);
                                 }
@@ -794,6 +807,12 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                     }
                                 }
                                 pending_splice_gain = None;
+                            }
+                            AudioCommand::SetAbLoop { a_secs, b_secs } => {
+                                live_progress.ab_loop.set(a_secs, b_secs);
+                            }
+                            AudioCommand::ClearAbLoop => {
+                                live_progress.ab_loop.clear();
                             }
                         }));
                     if outcome.is_err() {
@@ -882,10 +901,10 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                             }
                             sink_slot = None;
                             shared_out = None;
-                            #[cfg(any(windows, target_os = "macos"))]
+                            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                             teardown_exclusive_session(&mut exclusive_session);
 
-                            #[cfg(any(windows, target_os = "macos"))]
+                            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                             let device_change_rig = confine_device_fault_with(|| {
                                 rebuild_output_stack(
                                     &chosen_device,
@@ -974,6 +993,16 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 is_playing: true,
                             },
                         );
+
+                        // AB 循环回跳通知（计数变化即发，前端刷新 A/B 标记态）
+                        let ab_wraps = live_progress.ab_loop.wraps.load(Ordering::Relaxed);
+                        if ab_wraps != last_ab_wraps_broadcast {
+                            last_ab_wraps_broadcast = ab_wraps;
+                            let _ = worker_app.emit(
+                                "playback:ab-looped",
+                                AbLoopedPayload { wraps: ab_wraps },
+                            );
+                        }
 
                         if let Ok(mut hub_guard) = worker_controls.lock() {
                             if let Some(mounted) = hub_guard.as_mut() {
