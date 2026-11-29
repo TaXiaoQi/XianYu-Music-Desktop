@@ -11,11 +11,19 @@ pub(crate) mod wasapi_exclusive; // WASAPI 独占后端
 #[cfg(target_os = "macos")]
 pub(crate) mod coreaudio_exclusive; // Core Audio hog mode 独占后端
 
-/// 各平台独占播放会话的统一别名：Windows 走 WASAPI，macOS 走 Core Audio。
+#[cfg(target_os = "linux")]
+pub(crate) mod alsa_exclusive; // ALSA hw 直通独占后端（bit-perfect）
+
+#[cfg(target_os = "macos")]
+pub(crate) mod aggregate; // macOS 聚合设备（多设备合成一路输出）
+
+/// 各平台独占播放会话的统一别名：Windows 走 WASAPI，macOS 走 Core Audio，Linux 走 ALSA。
 #[cfg(windows)]
 pub(crate) use wasapi_exclusive::WasapiExclusivePlayback as ExclusivePlayback;
 #[cfg(target_os = "macos")]
 pub(crate) use coreaudio_exclusive::CoreAudioExclusivePlayback as ExclusivePlayback;
+#[cfg(target_os = "linux")]
+pub(crate) use alsa_exclusive::AlsaExclusivePlayback as ExclusivePlayback;
 
 use rodio::{Sink};
 

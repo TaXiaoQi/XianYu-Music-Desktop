@@ -128,6 +128,25 @@ export const playbackApi = {
         return tauriInvoke("seek_audio", options);
     },
 
+    // —— AB 循环 ——
+    setAbLoop(payload: { a: number; b: number }): Promise<void> {
+        return tauriInvoke("set_ab_loop", payload);
+    },
+    clearAbLoop(): Promise<void> {
+        return tauriInvoke("clear_ab_loop");
+    },
+    getAbLoop(): Promise<{ enabled: boolean; a: number; b: number; wraps: number }> {
+        return tauriInvoke("get_ab_loop");
+    },
+
+    // —— macOS 聚合设备 ——
+    createAggregateDevice(payload: { name: string; subDeviceNames: string[] }): Promise<[number, string]> {
+        return tauriInvoke("create_aggregate_device", payload);
+    },
+    destroyAggregateDevice(compositeDeviceId: number): Promise<void> {
+        return tauriInvoke("destroy_aggregate_device", { compositeDeviceId });
+    },
+
     // —— 播放特性（无缝拼接 / 曲间淡入淡出 / 跳过静音） ——
     setPlaybackFeatures(payload: {
         crossfadeEnabled: boolean;
