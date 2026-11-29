@@ -125,6 +125,27 @@ export interface DlnaRendererStatus {
   port: number;
 }
 
+// ===== AirPlay v1 (RAOP) 投屏（字段与 Rust airplay/mod.rs serde camelCase 一致）=====
+
+export interface AirPlayDevicePayload {
+  name: string;
+  id: string;
+  ip: string;
+  port: number;
+  features: string;
+}
+
+export interface AirPlayStatePayload {
+  connected: boolean;
+  deviceName: string;
+  playing: boolean;
+  positionSecs: number;
+  durationSecs: number;
+  volumePercent: number;
+  title: string;
+  artist: string;
+}
+
 // ===== 控制通道（桌面 TCP 遥控，与 Rust control_channel/commands.rs 对齐，serde camelCase）=====
 
 interface ControlChannelDeviceEntry {

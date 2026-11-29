@@ -78,6 +78,8 @@ import type {
 } from './contractsNetwork';
 
 import type {
+  AirPlayDevicePayload,
+  AirPlayStatePayload,
   AudioDevice,
   AudioDeviceFormats,
   AudioOutputStatus,
@@ -327,6 +329,25 @@ export interface TauriCommandMap {
   dlna_enable_renderer: { payload: { friendlyName: string; udn: string }; response: number };
   dlna_disable_renderer: { payload: undefined; response: void };
   dlna_renderer_status: { payload: undefined; response: DlnaRendererStatus };
+  // ===== AirPlay v1 (RAOP) 投屏 =====
+  airplay_search_devices: { payload: { timeoutMs: number }; response: AirPlayDevicePayload[] };
+  airplay_connect: { payload: { device: AirPlayDevicePayload }; response: void };
+  airplay_disconnect: { payload: undefined; response: void };
+  airplay_cast_set_uri: {
+    payload: {
+      media: DlnaMediaPayload;
+      title: string;
+      artist: string;
+      durationMs: number;
+    };
+    response: void;
+  };
+  airplay_play: { payload: undefined; response: void };
+  airplay_pause: { payload: undefined; response: void };
+  airplay_stop: { payload: undefined; response: void };
+  airplay_seek: { payload: { secs: number }; response: void };
+  airplay_set_volume: { payload: { percent: number }; response: void };
+  airplay_get_state: { payload: undefined; response: AirPlayStatePayload };
   control_channel_status: { payload: undefined; response: ControlChannelStatus };
   control_channel_set_enabled: { payload: { enabled: boolean }; response: void };
   control_channel_refresh_pairing_code: { payload: undefined; response: ControlPairingCodeInfo };
@@ -341,6 +362,17 @@ export interface TauriCommandMap {
   stop_audio: { payload: undefined; response: void };
   resume_audio: { payload: undefined; response: void };
   seek_audio: { payload: SeekAudioOptions; response: void };
+  set_ab_loop: { payload: { a: number; b: number }; response: void };
+  clear_ab_loop: { payload: undefined; response: void };
+  get_ab_loop: {
+    payload: undefined;
+    response: { enabled: boolean; a: number; b: number; wraps: number };
+  };
+  create_aggregate_device: {
+    payload: { name: string; subDeviceNames: string[] };
+    response: [number, string];
+  };
+  destroy_aggregate_device: { payload: { compositeDeviceId: number }; response: void };
   set_playback_features: {
     payload: { crossfadeEnabled: boolean; crossfadeSeconds: number; skipSilenceEnabled: boolean };
     response: void;

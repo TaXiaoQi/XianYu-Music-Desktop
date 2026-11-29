@@ -1,4 +1,30 @@
 fn main() {
   println!("cargo:rerun-if-changed=icons/");
+  println!("cargo:rerun-if-changed=vendor/alac-encoder/");
+  build_alac_encoder();
   tauri_build::build()
+}
+
+/// 编译 vendor/alac-encoder（Apple 官方 ALAC 编码器源，Apache-2.0）。
+/// ALACEncoder.cpp 是 C++ 源，cc 按扩展名自动选 C++ 编译器；其余为 C。
+/// 产物静态链入本 crate，供 airplay/alac.rs 的 FFI shim 调用。
+fn build_alac_encoder() {
+  let mut build = cc::Build::new();
+  build
+    .include("vendor/alac-encoder")
+    .file("vendor/alac-encoder/shim.cpp")
+    .file("vendor/alac-encoder/ALACEncoder.cpp")
+    .file("vendor/alac-encoder/ag_enc.c")
+    .file("vendor/alac-encoder/dp_enc.c")
+    .file("vendor/alac-encoder/matrix_enc.c")
+    .file("vendor/alac-encoder/EndianPortable.c")
+    .file("vendor/alac-encoder/ALACBitUtilities.c")
+    // ALACEncoder.cpp 内含多字符常量 'dpge'（Windows 编译器会告警，不影响语义）
+    .warnings(false)
+    // Apple 源为 Mac 平台所写：补齐跨编译器缺口（MSVC 无 __x86_64__、
+    // ALACEncoder.cpp 大量使用 Mac 的 nil；见 vendor/alac-encoder/ReadMe.txt）
+    .define("nil", Some("NULL"))
+    .define("TARGET_RT_LITTLE_ENDIAN", Some("1"))
+    .flag_if_supported("-Wno-multichar");
+  build.compile("alac_encoder");
 }
