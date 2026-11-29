@@ -6,6 +6,9 @@ pub mod source;
 #[cfg(target_os = "windows")]
 pub mod editor_window;
 
+#[cfg(target_os = "macos")]
+pub mod editor_window_macos;
+
 use std::sync::{Arc, OnceLock};
 
 use rodio::Source;

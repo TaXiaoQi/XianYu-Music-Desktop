@@ -135,7 +135,62 @@ pub fn scan_directories_with_extra(
         }
     }
 
+    // 全局发现型格式：不走目录递归（LV2 由 lilv world 加载全部 bundle，
+    // AU 由系统注册表枚举，LADSPA 由标准目录约定发现）。
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    global_scan_infos(
+        truce_rack::lv2::Lv2Scanner::new().scan().unwrap_or_default(),
+        &disabled_set,
+        app,
+        &mut seen,
+        &mut entries,
+    );
+    #[cfg(target_os = "macos")]
+    global_scan_infos(
+        truce_rack::au::AuScanner::new().scan().unwrap_or_default(),
+        &disabled_set,
+        app,
+        &mut seen,
+        &mut entries,
+    );
+    #[cfg(target_os = "linux")]
+    global_scan_infos(
+        truce_rack::ladspa::LadspaScanner::new().scan().unwrap_or_default(),
+        &disabled_set,
+        app,
+        &mut seen,
+        &mut entries,
+    );
+
     entries
+}
+
+/// 全局扫描结果统一入列：按路径过滤禁用项、按 (format, unique_id) 去重并广播。
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)]
+fn global_scan_infos(
+    infos: Vec<truce_rack::core::info::PluginInfo>,
+    disabled_set: &std::collections::HashSet<String>,
+    app: Option<&tauri::AppHandle>,
+    seen: &mut std::collections::HashSet<(String, String)>,
+    entries: &mut Vec<PluginScanEntry>,
+) {
+    for info in infos {
+        let path_str = info.path.display().to_string();
+        if disabled_set.contains(&path_str.to_lowercase()) {
+            continue;
+        }
+        let key = (info.format.to_string(), info.unique_id.clone());
+        if seen.insert(key) {
+            let scan_entry = PluginScanEntry::from(&info);
+            if let Some(app) = app {
+                let _ = app.emit("plugin-host-scan-item", &scan_entry);
+            }
+            entries.push(scan_entry);
+        }
+    }
 }
 
 fn scan_dir_plugin_infos_recursive(
@@ -192,6 +247,78 @@ pub fn load_instance(
     unique_id: &str,
     path: &str,
 ) -> Result<Box<dyn truce_rack::core::plugin::Plugin<f32> + Send>, String> {
+    if format.eq_ignore_ascii_case("vst3") {
+        let info = PluginInfo {
+            name: String::new(),
+            vendor: String::new(),
+            version: 0,
+            category: PluginCategory::Effect,
+            path: PathBuf::from(path),
+            unique_id: unique_id.to_string(),
+            format: "vst3",
+            has_editor: false,
+            accepts_midi: false,
+        };
+        return Vst3Scanner::new()
+            .load(&info)
+            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
+            .map_err(|e| format!("VST3 插件加载失败: {e}"));
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if format.eq_ignore_ascii_case("lv2") {
+        let info = PluginInfo {
+            name: String::new(),
+            vendor: String::new(),
+            version: 0,
+            category: PluginCategory::Effect,
+            path: PathBuf::from(path),
+            unique_id: unique_id.to_string(),
+            format: "lv2",
+            has_editor: false,
+            accepts_midi: false,
+        };
+        return truce_rack::lv2::Lv2Scanner::new()
+            .load(&info)
+            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
+            .map_err(|e| format!("LV2 插件加载失败: {e}"));
+    }
+    #[cfg(target_os = "macos")]
+    if format.eq_ignore_ascii_case("au") {
+        let info = PluginInfo {
+            name: String::new(),
+            vendor: String::new(),
+            version: 0,
+            category: PluginCategory::Effect,
+            path: PathBuf::from(path),
+            unique_id: unique_id.to_string(),
+            format: "au",
+            has_editor: false,
+            accepts_midi: false,
+        };
+        return truce_rack::au::AuScanner::new()
+            .load(&info)
+            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
+            .map_err(|e| format!("AU 插件加载失败: {e}"));
+    }
+    #[cfg(target_os = "linux")]
+    if format.eq_ignore_ascii_case("ladspa") {
+        let info = PluginInfo {
+            name: String::new(),
+            vendor: String::new(),
+            version: 0,
+            category: PluginCategory::Effect,
+            path: PathBuf::from(path),
+            unique_id: unique_id.to_string(),
+            format: "ladspa",
+            has_editor: false,
+            accepts_midi: false,
+        };
+        return truce_rack::ladspa::LadspaScanner::new()
+            .load(&info)
+            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
+            .map_err(|e| format!("LADSPA 插件加载失败: {e}"));
+    }
+    // 其余（clap / 未知格式）按 CLAP 装载
     let info = PluginInfo {
         name: String::new(),
         vendor: String::new(),
@@ -199,25 +326,14 @@ pub fn load_instance(
         category: PluginCategory::Effect,
         path: PathBuf::from(path),
         unique_id: unique_id.to_string(),
-        format: if format.eq_ignore_ascii_case("vst3") {
-            "vst3"
-        } else {
-            "clap"
-        },
+        format: "clap",
         has_editor: false,
         accepts_midi: false,
     };
-    if info.format == "vst3" {
-        Vst3Scanner::new()
-            .load(&info)
-            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
-            .map_err(|e| format!("VST3 插件加载失败: {e}"))
-    } else {
-        ClapScanner::new()
-            .load(&info)
-            .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
-            .map_err(|e| format!("CLAP 插件加载失败: {e}"))
-    }
+    ClapScanner::new()
+        .load(&info)
+        .map(|p| Box::new(p) as Box<dyn Plugin<f32> + Send>)
+        .map_err(|e| format!("CLAP 插件加载失败: {e}"))
 }
 
 #[cfg(test)]

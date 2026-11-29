@@ -1,5 +1,6 @@
 // 模块布局：按「运行时骨架 → 音频/媒体 → 窗口体系 → 工具与系统」的顺序登记。
 mod app_runtime; mod app_menu; mod audio_convert; mod audio_trim; mod autostart;
+mod airplay; // AirPlay v1 (RAOP) 音频发送端
 pub mod cloud; // 网盘业务（十盘，TS 经 cloud_proxy command 调用）
 pub(crate) mod control_channel; pub(crate) mod crash_log; mod custom_fonts; mod database; pub(crate) mod dlna;
 // error / filename_meta：纯逻辑已迁共享 core，此处 re-export 保持 crate:: 路径不变。
@@ -95,6 +96,19 @@ use dlna::commands::{
     dlna_update_media_token,
 };
 
+// ---- 命令导入：AirPlay v1 (RAOP) 投放 ----
+use airplay::commands::{
+    airplay_cast_set_uri,
+    airplay_connect,
+    airplay_get_state,
+    airplay_pause,
+    airplay_play,
+    airplay_search_devices,
+    airplay_seek,
+    airplay_set_volume,
+    airplay_stop,
+};
+
 // ---- 命令导入：字体 / 数据清理 / 签名校验 / 前台窗口 ----
 use custom_fonts::{
     import_lyrics_font,
@@ -180,9 +194,11 @@ use music::{ // 实现
 
 // ---- 命令导入：播放引擎与流缓存 ----
 use player::{ // 实现
+    clear_ab_loop,
     clear_stream_cache,
     copy_stream_cache,
     flush_playback_session,
+    get_ab_loop,
     get_audio_device_formats,
     get_audio_visualizer_samples,
     get_current_output_device,
@@ -225,6 +241,7 @@ use player::{ // 实现
     resume_audio,
     save_playback_session,
     seek_audio,
+    set_ab_loop,
     set_audio_output_mode,
     set_equalizer_settings,
     set_output_device,
@@ -237,6 +254,10 @@ use player::{ // 实现
     update_playback_metadata,
     update_playback_position,
 };
+
+// macOS 聚合设备命令（仅 Apple 平台注册）
+#[cfg(target_os = "macos")]
+use player::{create_aggregate_device, destroy_aggregate_device};
 
 // ---- 命令导入：插件引擎与插件脚本资源 ----
 use plugin_host::commands::{
@@ -548,6 +569,15 @@ pub fn run() { // run
             dlna_enable_renderer,
             dlna_disable_renderer,
             dlna_renderer_status,
+            airplay_search_devices,
+            airplay_connect,
+            airplay_cast_set_uri,
+            airplay_play,
+            airplay_pause,
+            airplay_stop,
+            airplay_seek,
+            airplay_set_volume,
+            airplay_get_state,
             control_channel_status,
             control_channel_set_enabled,
             control_channel_refresh_pairing_code,
@@ -559,6 +589,9 @@ pub fn run() { // run
             stop_audio,
             resume_audio, // 实现
             seek_audio,
+            set_ab_loop,
+            clear_ab_loop,
+            get_ab_loop,
             set_volume,
             get_playback_progress, // 实现
             get_playback_duration,
@@ -593,6 +626,10 @@ pub fn run() { // run
             get_audio_device_formats,
             set_output_device, // 实现
             set_audio_output_mode, // 实现
+            #[cfg(target_os = "macos")]
+            create_aggregate_device,
+            #[cfg(target_os = "macos")]
+            destroy_aggregate_device,
             set_prevent_sleep, // 实现
             set_stream_cache_max_size,
             set_stream_cache_dir,

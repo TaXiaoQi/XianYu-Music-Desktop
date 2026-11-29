@@ -295,7 +295,7 @@ fn load_preset_blocking(
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 #[tauri::command]
 pub async fn plugin_host_open_editor(
     app: tauri::AppHandle,
@@ -303,13 +303,7 @@ pub async fn plugin_host_open_editor(
     unique_id: String,
     title: String,
 ) -> Result<(), String> {
-    // Windows 实现专用：get_webview_window（Manager）与 emit（Emitter）的 trait 在此引入。
-    use tauri::{Emitter, Manager};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-    if !cfg!(target_os = "windows") {
-        return Err("仅支持 Windows 平台".into());
-    }
+    use tauri::Emitter;
 
     let rack = rack_handle();
     if !rack.slot_loaded(&format, &unique_id) {
@@ -327,34 +321,59 @@ pub async fn plugin_host_open_editor(
         }
     }
 
-    let owner = app
-        .get_webview_window("main")
-        .and_then(|window| {
-            let handle = window.window_handle().ok()?;
-            match handle.as_raw() {
-                RawWindowHandle::Win32(win32) => {
-                    Some(win32.hwnd.get() as windows_sys::Win32::Foundation::HWND)
-                }
-                _ => None,
-            }
-        })
-        .unwrap_or(std::ptr::null_mut());
-    if owner.is_null() {
-        return Err("无法获取主窗口句柄".into());
-    }
-
     let app_for_event = app.clone();
     let format_for_event = format.clone();
     let unique_id_for_event = unique_id.clone();
-    super::editor_window::open_editor(owner, rack, &format, &unique_id, &title, move || {
-        let _ = app_for_event.emit(
-            EDITOR_CLOSED_EVENT,
-            serde_json::json!({ "format": format_for_event, "uniqueId": unique_id_for_event }),
-        );
-    })
+
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::Manager;
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+        let owner = app
+            .get_webview_window("main")
+            .and_then(|window| {
+                let handle = window.window_handle().ok()?;
+                match handle.as_raw() {
+                    RawWindowHandle::Win32(win32) => {
+                        Some(win32.hwnd.get() as windows_sys::Win32::Foundation::HWND)
+                    }
+                    _ => None,
+                }
+            })
+            .unwrap_or(std::ptr::null_mut());
+        if owner.is_null() {
+            return Err("无法获取主窗口句柄".into());
+        }
+
+        super::editor_window::open_editor(owner, rack, &format, &unique_id, &title, move || {
+            app_for_event.emit(
+                EDITOR_CLOSED_EVENT,
+                serde_json::json!({ "format": format_for_event, "uniqueId": unique_id_for_event }),
+            )
+            .ok();
+        })
+    }
+    #[cfg(target_os = "macos")]
+    {
+        super::editor_window_macos::open_editor(
+            app,
+            rack,
+            &format,
+            &unique_id,
+            &title,
+            move || {
+                app_for_event.emit(
+                    EDITOR_CLOSED_EVENT,
+                    serde_json::json!({ "format": format_for_event, "uniqueId": unique_id_for_event }),
+                )
+                .ok();
+            },
+        )
+    }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 #[tauri::command]
 pub async fn plugin_host_open_editor(
     _app: tauri::AppHandle,
@@ -362,14 +381,16 @@ pub async fn plugin_host_open_editor(
     _unique_id: String,
     _title: String,
 ) -> Result<(), String> {
-    Err("仅支持 Windows 平台".into())
+    Err("仅支持 Windows 与 macOS 平台".into())
 }
 
 #[tauri::command]
 pub fn plugin_host_close_editor(format: String, unique_id: String) {
     #[cfg(target_os = "windows")]
     super::editor_window::close_editor(&format, &unique_id);
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    super::editor_window_macos::close_editor(&format, &unique_id);
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = (format, unique_id);
 }
 
@@ -382,7 +403,14 @@ pub fn plugin_host_editor_states() -> Vec<EditorStateEntry> {
             .map(|(format, unique_id)| EditorStateEntry { format, unique_id })
             .collect()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        super::editor_window_macos::open_editor_keys()
+            .into_iter()
+            .map(|(format, unique_id)| EditorStateEntry { format, unique_id })
+            .collect()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         Vec::new()
     }

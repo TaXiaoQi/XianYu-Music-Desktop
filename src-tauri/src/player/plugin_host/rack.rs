@@ -20,7 +20,9 @@ const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 fn close_editor_blocking(format: &str, unique_id: &str) {
     #[cfg(target_os = "windows")]
     super::editor_window::close_editor_blocking(format, unique_id);
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    super::editor_window_macos::close_editor_blocking(format, unique_id);
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = (format, unique_id);
 }
 
