@@ -132,18 +132,15 @@ export interface AirPlayDevicePayload {
   id: string;
   ip: string;
   port: number;
-  features: string;
 }
 
 export interface AirPlayStatePayload {
+  device: AirPlayDevicePayload | null;
   connected: boolean;
-  deviceName: string;
   playing: boolean;
   positionSecs: number;
   durationSecs: number;
   volumePercent: number;
-  title: string;
-  artist: string;
 }
 
 // ===== 控制通道（桌面 TCP 遥控，与 Rust control_channel/commands.rs 对齐，serde camelCase）=====

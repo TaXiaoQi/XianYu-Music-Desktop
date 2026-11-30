@@ -8,6 +8,8 @@ import {
   type DlnaDevicePayload,
   type DlnaMediaPayload,
 } from '../../services/tauri/dlnaApi';
+import { airplayApi } from '../../services/tauri/airplayApi';
+import type { AirPlayDevicePayload } from '../../services/tauri/contracts';
 import { usePlaybackStore } from './store';
 import { useSettingsStore } from '../settings/store';
 import { useCoverCache } from '../../composables/useCoverCache';
@@ -27,6 +29,22 @@ export interface DmrCommandPayload {
 
 const TTL_REFRESH_MS = 8.5 * 60 * 1000;
 const POLL_INTERVAL_MS = 1000;
+/** AirPlay 连接握手确认：200ms 轮询、5s 超时（握手在会话线程异步执行）。 */
+const AIRPLAY_HANDSHAKE_POLL_MS = 200;
+const AIRPLAY_HANDSHAKE_TIMEOUT_MS = 5000;
+
+/** 投屏目标类型。 */
+export type CastKind = 'dlna' | 'airplay';
+
+/** 统一设备列表项（弹窗分组渲染用）。 */
+export interface CastListItem {
+  key: string;
+  kind: CastKind;
+  name: string;
+  sub: string;
+  dlna?: DlnaDevicePayload;
+  airplay?: AirPlayDevicePayload;
+}
 
 interface CastMediaInfo {
   title: string;
@@ -48,7 +66,10 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   // ---------------- 发送端（DMC）状态 ----------------
   const phase = ref<'idle' | 'scanning' | 'connecting' | 'casting'>('idle');
   const devices = ref<DlnaDevicePayload[]>([]);
+  const airplayDevices = ref<AirPlayDevicePayload[]>([]);
   const device = ref<DlnaDevicePayload | null>(null);
+  const airplayDevice = ref<AirPlayDevicePayload | null>(null);
+  const targetType = ref<CastKind | null>(null);
   const lastError = ref('');
   const tvPosition = ref(0);
   const tvDuration = ref(0);
@@ -59,7 +80,30 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   const rendererName = ref('');
   const rendererPort = ref(0);
 
-  const isCasting = computed(() => phase.value === 'casting' && device.value !== null);
+  const isCasting = computed(() => phase.value === 'casting'
+    && (device.value !== null || airplayDevice.value !== null));
+
+  /** 统一设备列表（DLNA + AirPlay 合并，弹窗分组渲染）。 */
+  const castTargets = computed<CastListItem[]>(() => [
+    ...devices.value.map(d => ({
+      key: `dlna:${d.udn}`,
+      kind: 'dlna' as const,
+      name: d.friendly_name,
+      sub: d.model_name || 'DLNA 设备',
+      dlna: d,
+    })),
+    ...airplayDevices.value.map(d => ({
+      key: `airplay:${d.id}`,
+      kind: 'airplay' as const,
+      name: d.name,
+      sub: `AirPlay · ${d.ip}`,
+      airplay: d,
+    })),
+  ]);
+
+  const castTargetName = computed(() => targetType.value === 'airplay'
+    ? airplayDevice.value?.name ?? ''
+    : device.value?.friendly_name ?? '');
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let lastPollAt = 0;
@@ -70,13 +114,17 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
 
   // ---------------- 设备发现 ----------------
 
-  async function scanDevices(timeoutMs = 2500): Promise<DlnaDevicePayload[]> {
+  async function scanDevices(timeoutMs = 2500): Promise<number> {
     const prevPhase = phase.value;
     if (prevPhase === 'idle') phase.value = 'scanning';
     try {
-      const list = await dlnaApi.searchDevices(timeoutMs);
-      devices.value = list;
-      return list;
+      const [dlna, airplay] = await Promise.allSettled([
+        dlnaApi.searchDevices(timeoutMs),
+        airplayApi.searchDevices(timeoutMs),
+      ]);
+      devices.value = dlna.status === 'fulfilled' ? dlna.value : [];
+      airplayDevices.value = airplay.status === 'fulfilled' ? airplay.value : [];
+      return devices.value.length + airplayDevices.value.length;
     } finally {
       if (phase.value === 'scanning') phase.value = prevPhase;
     }
@@ -146,6 +194,24 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     startOffsetMs?: number;
     lyrics?: string;
   }): Promise<void> {
+    if (targetType.value === 'airplay') {
+      await castFromPlayAudioAirplay(options);
+      return;
+    }
+    await castFromPlayAudioDlna(options);
+  }
+
+  async function castFromPlayAudioDlna(options: {
+    path: string;
+    title: string;
+    artist: string;
+    album: string;
+    cover: string;
+    duration: number;
+    headers?: Record<string, string> | null;
+    startOffsetMs?: number;
+    lyrics?: string;
+  }): Promise<void> {
     const dev = device.value;
     if (!dev) throw new Error('未连接投屏设备');
     if (!isCasting.value) phase.value = 'casting';
@@ -186,14 +252,68 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     startPolling();
   }
 
-  async function connect(dev: DlnaDevicePayload): Promise<void> {
+  async function castFromPlayAudioAirplay(options: {
+    path: string;
+    title: string;
+    artist: string;
+    duration: number;
+    headers?: Record<string, string> | null;
+    startOffsetMs?: number;
+  }): Promise<void> {
+    if (!airplayDevice.value) throw new Error('未连接投屏设备');
+    if (!isCasting.value) phase.value = 'casting';
+
+    const durationMs = Math.max(0, Math.round((options.duration || 0) * 1000));
+    // cover/lyrics 后端不支持（RAOP 仅推音频）
+    const media: DlnaMediaPayload = isDlnaRemotePath(options.path)
+      ? {
+          kind: 'remote',
+          url: options.path,
+          headers: options.headers ?? {},
+          resolved_at_ms: Date.now(),
+        }
+      : { kind: 'local', path: options.path };
+    await airplayApi.castSetUri({
+      media,
+      title: options.title,
+      artist: options.artist,
+      durationMs,
+    });
+    // 修正会话 playing 标志（上一曲 TrackEnded 后为 false）
+    await airplayApi.play();
+    const startSec = Math.max(0, (options.startOffsetMs ?? 0) / 1000);
+    if (startSec > 0.5) {
+      await airplayApi.seek(startSec).catch(() => {});
+    }
+    tvPosition.value = startSec;
+    tvDuration.value = durationMs / 1000;
+    tvState.value = 'PLAYING';
+    startPolling();
+  }
+
+  async function connect(item: CastListItem): Promise<void> {
+    if (item.kind === 'airplay' && item.airplay) {
+      await connectAirplay(item.airplay);
+    } else if (item.kind === 'dlna' && item.dlna) {
+      await connectDlna(item.dlna);
+    } else {
+      throw new Error('无效的投屏目标');
+    }
+  }
+
+  /** 暂停本地播放（连接接管语义，与 DLNA 一致）。 */
+  async function pauseLocalForCast(): Promise<void> {
+    const { playbackApi } = await import('../../services/tauri/playbackApi');
+    if (playbackStore.isPlaying) {
+      await playbackApi.pauseAudio().catch(() => {});
+    }
+  }
+
+  async function connectDlna(dev: DlnaDevicePayload): Promise<void> {
     phase.value = 'connecting';
     device.value = dev;
     try {
-      const { playbackApi } = await import('../../services/tauri/playbackApi');
-      if (playbackStore.isPlaying) {
-        await playbackApi.pauseAudio().catch(() => {});
-      }
+      await pauseLocalForCast();
       phase.value = 'casting';
       tvPosition.value = 0;
       tvDuration.value = 0;
@@ -226,14 +346,75 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     }
   }
 
+  /** AirPlay 握手确认：connect 先返回，connected 置位后才算连上。 */
+  async function waitForAirplayHandshake(): Promise<void> {
+    const deadline = Date.now() + AIRPLAY_HANDSHAKE_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      try {
+        const st = await airplayApi.getState();
+        if (st.connected) return;
+      } catch {
+        /* 单次查询失败继续等（会话线程握手期间命令仍可处理） */
+      }
+      await new Promise(resolve => setTimeout(resolve, AIRPLAY_HANDSHAKE_POLL_MS));
+    }
+    throw new Error('AirPlay 握手超时');
+  }
+
+  async function connectAirplay(dev: AirPlayDevicePayload): Promise<void> {
+    phase.value = 'connecting';
+    airplayDevice.value = dev;
+    try {
+      await pauseLocalForCast();
+      await airplayApi.connect(dev);
+      await waitForAirplayHandshake();
+      phase.value = 'casting';
+      tvPosition.value = 0;
+      tvDuration.value = 0;
+      tvState.value = 'NO_MEDIA_PRESENT';
+      lastError.value = '';
+      startPolling();
+      // 连接即接管：当前有曲目就立刻续投（远程直链与本地文件均可推流）。
+      const song = playbackStore.currentSong;
+      if (song && isCastablePath(song.path)) {
+        try {
+          await castFromPlayAudio({
+            path: song.path,
+            title: song.title || song.name,
+            artist: song.artist || 'Unknown Artist',
+            album: song.album || 'Unknown Album',
+            cover: '',
+            duration: Math.floor(song.duration || 0),
+            startOffsetMs: Math.max(0, Math.round((playbackStore.currentTime || 0) * 1000)),
+          });
+        } catch (e) {
+          console.warn('[airplay] 连接后续投当前曲目失败:', e);
+        }
+      }
+    } catch (e) {
+      // 清理会话线程，避免半连接会话残留
+      await airplayApi.disconnect().catch(() => {});
+      phase.value = 'idle';
+      airplayDevice.value = null;
+      throw e;
+    }
+  }
+
   async function disconnect(stopTv = true): Promise<void> {
     stopPolling();
+    const kind = targetType.value;
     const dev = device.value;
     device.value = null;
+    airplayDevice.value = null;
+    targetType.value = null;
     currentCast = null;
     phase.value = 'idle';
     tvState.value = 'STOPPED';
-    if (dev && stopTv) {
+    if (kind === 'airplay') {
+      // 会话 teardown 本身即停推（stopTv 语义由 stop+disconnect 覆盖）
+      await airplayApi.stop().catch(() => {});
+      await airplayApi.disconnect().catch(() => {});
+    } else if (dev && stopTv) {
       await dlnaApi.castStop(dev).catch(() => {});
     }
   }
@@ -241,21 +422,42 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   // ---------------- 遥控 ----------------
 
   async function castPlay(): Promise<void> {
-    if (device.value) await dlnaApi.castPlay(device.value).catch(() => {});
+    if (targetType.value === 'airplay') {
+      await airplayApi.play().catch(() => {});
+      tvState.value = 'PLAYING';
+    } else if (device.value) {
+      await dlnaApi.castPlay(device.value).catch(() => {});
+    }
   }
   async function castPause(): Promise<void> {
-    if (device.value) await dlnaApi.castPause(device.value).catch(() => {});
+    if (targetType.value === 'airplay') {
+      await airplayApi.pause().catch(() => {});
+      tvState.value = 'PAUSED_PLAYBACK';
+    } else if (device.value) {
+      await dlnaApi.castPause(device.value).catch(() => {});
+    }
   }
   async function castStop(): Promise<void> {
     await disconnect(true);
   }
   async function castSeek(secs: number): Promise<void> {
+    if (targetType.value === 'airplay') {
+      await airplayApi.seek(Math.max(0, secs));
+      tvPosition.value = Math.max(0, secs);
+      lastPollAt = 0;
+      await pollOnce();
+      return;
+    }
     if (!device.value) return;
     await dlnaApi.castSeek(device.value, Math.max(0, secs));
     lastPollAt = 0;
     await pollOnce();
   }
   async function castSetVolume(percent: number): Promise<void> {
+    if (targetType.value === 'airplay') {
+      await airplayApi.setVolume(Math.max(0, Math.min(100, Math.round(percent))));
+      return;
+    }
     if (device.value) await dlnaApi.castSetVolume(device.value, Math.round(percent));
   }
 
@@ -280,33 +482,15 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   }
 
   async function pollOnce(): Promise<void> {
-    if (!device.value) {
+    if (!device.value && !airplayDevice.value) {
       stopPolling();
       return;
     }
     try {
-      const st = await dlnaApi.castGetState(device.value);
-      consecutiveErrors = 0;
-      tvPosition.value = Math.max(0, st.position_secs);
-      tvDuration.value = Math.max(0, st.duration_secs);
-      tvState.value = st.state;
-      lastPollAt = Date.now();
-
-      const cast = currentCast;
-      if (
-        cast?.isRemote
-        && cast.token
-        && Date.now() - cast.resolvedAtMs > TTL_REFRESH_MS
-      ) {
-        const refreshed = await dlnaApi
-          .updateMediaToken(cast.token, {
-            kind: 'remote',
-            url: cast.url,
-            headers: cast.headers,
-            resolved_at_ms: Date.now(),
-          })
-          .catch(() => false);
-        if (refreshed) cast.resolvedAtMs = Date.now();
+      if (targetType.value === 'airplay') {
+        await pollAirplayOnce();
+      } else {
+        await pollDlnaOnce();
       }
     } catch {
       consecutiveErrors += 1;
@@ -314,11 +498,55 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
         stopPolling();
         phase.value = 'idle';
         device.value = null;
+        airplayDevice.value = null;
+        targetType.value = null;
         currentCast = null;
         tvState.value = 'STOPPED';
         showToast('投屏设备连接已断开', 'error');
       }
     }
+  }
+
+  async function pollDlnaOnce(): Promise<void> {
+    const dev = device.value;
+    if (!dev) return;
+    const st = await dlnaApi.castGetState(dev);
+    consecutiveErrors = 0;
+    tvPosition.value = Math.max(0, st.position_secs);
+    tvDuration.value = Math.max(0, st.duration_secs);
+    tvState.value = st.state;
+    lastPollAt = Date.now();
+
+    const cast = currentCast;
+    if (
+      cast?.isRemote
+      && cast.token
+      && Date.now() - cast.resolvedAtMs > TTL_REFRESH_MS
+    ) {
+      const refreshed = await dlnaApi
+        .updateMediaToken(cast.token, {
+          kind: 'remote',
+          url: cast.url,
+          headers: cast.headers,
+          resolved_at_ms: Date.now(),
+        })
+        .catch(() => false);
+      if (refreshed) cast.resolvedAtMs = Date.now();
+    }
+  }
+
+  async function pollAirplayOnce(): Promise<void> {
+    const st = await airplayApi.getState();
+    // !connected 视为会话断开（连连续错误判定，走外层 reset 路径）
+    if (!st.connected) {
+      throw new Error('airplay disconnected');
+    }
+    consecutiveErrors = 0;
+    tvPosition.value = Math.max(0, st.positionSecs);
+    tvDuration.value = Math.max(0, st.durationSecs);
+    // 映射成 DLNA 语义字符串：弹窗与进度插值逻辑零改动
+    tvState.value = st.playing ? 'PLAYING' : 'PAUSED_PLAYBACK';
+    lastPollAt = Date.now();
   }
 
   // ---------------- 接收端（DMR） ----------------
@@ -451,7 +679,10 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   return {
     phase,
     devices,
+    airplayDevices,
     device,
+    airplayDevice,
+    targetType,
     lastError,
     tvPosition,
     tvDuration,
@@ -460,6 +691,8 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     rendererName,
     rendererPort,
     isCasting,
+    castTargets,
+    castTargetName,
     scanDevices,
     connect,
     disconnect,

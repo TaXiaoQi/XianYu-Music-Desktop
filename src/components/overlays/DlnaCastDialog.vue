@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Cast, Loader2, MonitorPlay, RefreshCw, Speaker, Tv, X } from 'lucide-vue-next';
 
-import { useDlnaCastStore } from '../../features/playback/castStore';
+import { useDlnaCastStore, type CastListItem } from '../../features/playback/castStore';
 import { useToast } from '../../composables/toast';
 
 const props = defineProps<{
@@ -17,9 +17,12 @@ const castStore = useDlnaCastStore();
 const { showToast } = useToast();
 
 const isScanning = ref(false);
-const connectingUdn = ref('');
+const connectingKey = ref('');
 
-const connected = computed(() => castStore.isCasting && castStore.device !== null);
+const connected = computed(() => castStore.isCasting);
+
+const dlnaTargets = computed(() => castStore.castTargets.filter(t => t.kind === 'dlna'));
+const airplayTargets = computed(() => castStore.castTargets.filter(t => t.kind === 'airplay'));
 
 const deviceIcon = (modelName: string) => {
   const name = modelName.toLowerCase();
@@ -32,33 +35,32 @@ const scan = async (timeoutMs = 2500) => {
   if (isScanning.value) return;
   isScanning.value = true;
   try {
-    const list = await castStore.scanDevices(timeoutMs);
-    if (list.length === 0) {
-      const retry = await castStore.scanDevices(3000).catch(() => []);
-      if (retry.length === 0) {
-        showToast('未发现 DLNA 设备，请确认设备与本机在同一局域网', 'info');
+    const count = await castStore.scanDevices(timeoutMs);
+    if (count === 0) {
+      const retry = await castStore.scanDevices(3000).catch(() => 0);
+      if (retry === 0) {
+        showToast('未发现设备，请确认 DLNA 设备与 AirPlay 音箱在本机同一局域网', 'info');
       }
     }
   } catch (e) {
-    console.warn('[dlna] 设备扫描失败:', e);
+    console.warn('[cast] 设备扫描失败:', e);
     showToast('设备扫描失败，请检查防火墙设置', 'error');
   } finally {
     isScanning.value = false;
   }
 };
 
-const connect = async (udn: string) => {
-  const dev = castStore.devices.find(d => d.udn === udn);
-  if (!dev || connectingUdn.value) return;
-  connectingUdn.value = udn;
+const connect = async (item: CastListItem) => {
+  if (connectingKey.value) return;
+  connectingKey.value = item.key;
   try {
-    await castStore.connect(dev);
-    showToast(`已连接「${dev.friendly_name}」，播放歌曲即可投屏`, 'success');
+    await castStore.connect(item);
+    showToast(`已连接「${item.name}」，播放歌曲即可投屏`, 'success');
   } catch (e) {
-    console.warn('[dlna] 连接失败:', e);
-    showToast(`连接「${dev.friendly_name}」失败`, 'error');
+    console.warn('[cast] 连接失败:', e);
+    showToast(`连接「${item.name}」失败`, 'error');
   } finally {
-    connectingUdn.value = '';
+    connectingKey.value = '';
   }
 };
 
@@ -76,7 +78,7 @@ const close = () => emit('update:visible', false);
 watch(
   () => props.visible,
   (visible) => {
-    if (visible && !connected.value && castStore.devices.length === 0) {
+    if (visible && !connected.value && castStore.castTargets.length === 0) {
       void scan();
     }
   },
@@ -100,7 +102,7 @@ watch(
         <div class="flex items-center justify-between px-5 pt-4 pb-2">
           <div class="flex items-center gap-2">
             <Cast class="h-4 w-4 text-[#EC4141]" />
-            <h3 class="text-[15px] font-bold text-gray-900 dark:text-white leading-6">DLNA 投屏</h3>
+            <h3 class="text-[15px] font-bold text-gray-900 dark:text-white leading-6">投屏</h3>
           </div>
           <button
             class="flex items-center justify-center w-7 h-7 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
@@ -110,18 +112,23 @@ watch(
           </button>
         </div>
 
-        <div v-if="connected && castStore.device" class="px-5 pb-2">
+        <div v-if="connected" class="px-5 pb-2">
           <div class="rounded-xl border border-[#EC4141]/20 bg-[#EC4141]/5 p-4">
             <div class="flex items-center gap-3">
               <div class="flex items-center justify-center w-10 h-10 rounded-full bg-[#EC4141]/10 shrink-0">
-                <component :is="deviceIcon(castStore.device.model_name)" class="h-5 w-5 text-[#EC4141]" />
+                <component
+                  :is="castStore.targetType === 'airplay' ? Speaker : MonitorPlay"
+                  class="h-5 w-5 text-[#EC4141]"
+                />
               </div>
               <div class="min-w-0 flex-1">
                 <div class="text-sm font-semibold text-gray-900 dark:text-white truncate">
-                  {{ castStore.device.friendly_name }}
+                  {{ castStore.castTargetName }}
                 </div>
                 <div class="text-[11px] text-gray-500 dark:text-white/45 truncate">
-                  {{ castStore.device.model_name || 'DLNA 设备' }}
+                  {{ castStore.targetType === 'airplay'
+                    ? `AirPlay 音箱 · ${castStore.airplayDevice?.ip ?? ''}`
+                    : castStore.device?.model_name || 'DLNA 设备' }}
                   <span v-if="castStore.tvState === 'PLAYING'" class="text-[#EC4141]"> · 播放中</span>
                   <span v-else-if="castStore.tvState === 'PAUSED_PLAYBACK'" class="text-amber-500"> · 已暂停</span>
                 </div>
@@ -154,45 +161,85 @@ watch(
 
           <div class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5">
             <div
-              v-if="isScanning && castStore.devices.length === 0"
+              v-if="isScanning && castStore.castTargets.length === 0"
               class="flex flex-col items-center justify-center py-8 text-gray-400 dark:text-white/35"
             >
               <Loader2 class="h-6 w-6 animate-spin mb-2" />
               <span class="text-xs">正在扫描局域网设备…</span>
             </div>
             <div
-              v-else-if="castStore.devices.length === 0"
+              v-else-if="castStore.castTargets.length === 0"
               class="flex flex-col items-center justify-center py-8 text-gray-400 dark:text-white/35"
             >
               <Cast class="h-6 w-6 mb-2" />
-              <span class="text-xs text-center leading-5">未发现设备<br/>请确认电视/音箱已开启 DLNA 且与本机同一网络</span>
+              <span class="text-xs text-center leading-5">未发现设备<br/>请确认电视/音箱已开启 DLNA 或 AirPlay 且与本机同一网络</span>
             </div>
-            <button
-              v-for="dev in castStore.devices"
-              :key="dev.udn"
-              class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors"
-              :class="connectingUdn === dev.udn
-                ? 'border-[#EC4141]/30 bg-[#EC4141]/5'
-                : 'border-gray-200/50 bg-white/40 hover:border-[#EC4141]/30 hover:bg-white/70 dark:border-white/8 dark:bg-white/5 dark:hover:bg-white/10'"
-              :disabled="!!connectingUdn"
-              @click="connect(dev.udn)"
-            >
-              <div class="flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 dark:bg-white/8 shrink-0">
-                <component
-                  :is="deviceIcon(dev.model_name)"
-                  class="h-4.5 w-4.5 text-gray-500 dark:text-white/50"
-                />
+            <template v-else>
+              <div
+                v-if="dlnaTargets.length > 0"
+                class="flex items-center gap-1.5 px-1 pt-1 text-[10px] text-gray-400 dark:text-white/35"
+              >
+                <MonitorPlay class="h-3 w-3" />
+                电视 / 盒子 · DLNA
               </div>
-              <div class="min-w-0 flex-1">
-                <div class="text-[13px] font-medium text-gray-800 dark:text-white/85 truncate">
-                  {{ dev.friendly_name }}
+              <button
+                v-for="item in dlnaTargets"
+                :key="item.key"
+                class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors"
+                :class="connectingKey === item.key
+                  ? 'border-[#EC4141]/30 bg-[#EC4141]/5'
+                  : 'border-gray-200/50 bg-white/40 hover:border-[#EC4141]/30 hover:bg-white/70 dark:border-white/8 dark:bg-white/5 dark:hover:bg-white/10'"
+                :disabled="!!connectingKey"
+                @click="connect(item)"
+              >
+                <div class="flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 dark:bg-white/8 shrink-0">
+                  <component
+                    :is="deviceIcon(item.sub)"
+                    class="h-4.5 w-4.5 text-gray-500 dark:text-white/50"
+                  />
                 </div>
-                <div class="text-[10px] text-gray-400 dark:text-white/35 truncate">
-                  {{ dev.model_name || 'DLNA 设备' }}
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium text-gray-800 dark:text-white/85 truncate">
+                    {{ item.name }}
+                  </div>
+                  <div class="text-[10px] text-gray-400 dark:text-white/35 truncate">
+                    {{ item.sub }}
+                  </div>
                 </div>
+                <Loader2 v-if="connectingKey === item.key" class="h-4 w-4 animate-spin text-[#EC4141]" />
+              </button>
+
+              <div
+                v-if="airplayTargets.length > 0"
+                class="flex items-center gap-1.5 px-1 pt-2 text-[10px] text-gray-400 dark:text-white/35"
+              >
+                <Speaker class="h-3 w-3" />
+                音箱 · AirPlay
               </div>
-              <Loader2 v-if="connectingUdn === dev.udn" class="h-4 w-4 animate-spin text-[#EC4141]" />
-            </button>
+              <button
+                v-for="item in airplayTargets"
+                :key="item.key"
+                class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors"
+                :class="connectingKey === item.key
+                  ? 'border-[#EC4141]/30 bg-[#EC4141]/5'
+                  : 'border-gray-200/50 bg-white/40 hover:border-[#EC4141]/30 hover:bg-white/70 dark:border-white/8 dark:bg-white/5 dark:hover:bg-white/10'"
+                :disabled="!!connectingKey"
+                @click="connect(item)"
+              >
+                <div class="flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 dark:bg-white/8 shrink-0">
+                  <Speaker class="h-4.5 w-4.5 text-gray-500 dark:text-white/50" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium text-gray-800 dark:text-white/85 truncate">
+                    {{ item.name }}
+                  </div>
+                  <div class="text-[10px] text-gray-400 dark:text-white/35 truncate">
+                    {{ item.sub }}
+                  </div>
+                </div>
+                <Loader2 v-if="connectingKey === item.key" class="h-4 w-4 animate-spin text-[#EC4141]" />
+              </button>
+            </template>
           </div>
         </div>
       </div>
