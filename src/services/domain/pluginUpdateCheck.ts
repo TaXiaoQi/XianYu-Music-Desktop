@@ -30,18 +30,37 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     return null;
   };
 
-  const parseSubscriptionItems = (content: string): Array<{ url: string; version?: string; name?: string }> => {
+  const parseSubscriptionItems = (content: string, subUrl?: string): Array<{ url: string; version?: string; name?: string }> => {
     try {
       const json = JSON.parse(content);
-      const list = Array.isArray(json) ? json : (json.plugins || json.plugin || json.sources || []);
+      const list = Array.isArray(json) ? json : (json.plugins || json.plugin || json.packages || json.items || json.providers || json.platforms || json.sources || []);
       if (!Array.isArray(list)) return [];
-      return list
-        .filter((it: any) => it && typeof it.url === 'string' && it.url.trim())
-        .map((it: any) => ({
-          url: it.url.trim(),
-          version: typeof it.version === 'string' ? it.version.trim() : undefined,
-          name: typeof it.name === 'string' ? it.name : undefined,
-        }));
+      const isBakav2Url = !!subUrl && /\/bakav2(\?|$)/i.test(subUrl.trim());
+      const joinP = (p: string): string => {
+        const base = (subUrl || '').trim();
+        return base + (base.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(p);
+      };
+      const out: Array<{ url: string; version?: string; name?: string }> = [];
+      for (const it of list) {
+        if (!it || typeof it !== 'object') continue;
+        const p = String(it.p ?? it.platform ?? it.platformKey ?? it.package ?? '').trim();
+        if (p && !it.url && isBakav2Url) {
+          out.push({
+            url: joinP(p),
+            version: typeof it.version === 'string' ? it.version.trim() : undefined,
+            name: typeof it.name === 'string' ? it.name : undefined,
+          });
+          continue;
+        }
+        if (typeof it.url === 'string' && it.url.trim()) {
+          out.push({
+            url: it.url.trim(),
+            version: typeof it.version === 'string' ? it.version.trim() : undefined,
+            name: typeof it.name === 'string' ? it.name : undefined,
+          });
+        }
+      }
+      return out;
     } catch {
       return [];
     }
@@ -59,7 +78,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     if (!inFlight) {
       inFlight = (async () => {
         const content = await fetchPluginScript(subUrl);
-        return { at: Date.now(), items: content ? parseSubscriptionItems(content) : [] };
+        return { at: Date.now(), items: content ? parseSubscriptionItems(content, subUrl) : [] };
       })();
       subscriptionFetchInFlight.set(subUrl, inFlight);
     }

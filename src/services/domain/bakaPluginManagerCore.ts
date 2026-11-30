@@ -10,7 +10,6 @@ import {
   BAKA_PLUGIN_METHODS,
   isBakaSupportedQualities,
   hasCommentApi,
-  NON_BAKA_PLUGIN_AUTHORS,
   type IBakaPluginInstance,
   type MediaSourceCacheEntry,
 } from './bakaPluginManagerBase';
@@ -43,22 +42,10 @@ export class BakaPluginCore {
       return false;
     }
 
-    // 一等 baka 格式优先（安装时按 author 写入，不依赖运行时 author 字符串）
+    // 一等 baka 格式（安装时按 V2 首行标记写入），直接判定
     if (source.format === 'baka') {
       this._bakaPluginCache.set(source.id, true);
       return true;
-    }
-
-    const author = (source.author || '').toLowerCase();
-
-    if (author.includes('toskysun')) {
-      this._bakaPluginCache.set(source.id, true);
-      return true;
-    }
-
-    if (NON_BAKA_PLUGIN_AUTHORS.some(name => author.includes(name))) {
-      this._bakaPluginCache.set(source.id, false);
-      return false;
     }
 
     const cached = this._bakaPluginCache.get(source.id);

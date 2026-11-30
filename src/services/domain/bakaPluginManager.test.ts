@@ -48,21 +48,33 @@ describe('BakaPluginManager.isBakaPlugin', () => {
     delete (globalThis as any).__pluginInstances;
   });
 
-  it('将 Toskysun 的插件强制识别为 BakaMusic', async () => {
-    const result = await BakaPluginManager.isBakaPlugin(plugin({ author: 'Toskysun' }));
+  it('format=baka 直接判定（V2 首行标记安装时写入，不再看 author）', async () => {
+    const result = await BakaPluginManager.isBakaPlugin(plugin({ format: 'baka', author: '任意作者' }));
 
     expect(result).toBe(true);
   });
 
-  it('将时迁酱的插件强制识别为 MusicFree，即使声明了 Baka 风格音质', async () => {
+  it('V2 下不再按 author 识别：toskysun 署名的 musicfree 插件不做 baka 特判', async () => {
     sandboxState.ready = true;
     sandboxState.instance = {
       supportedQualities: ['128k', '320k', 'flac'],
     };
 
+    const result = await BakaPluginManager.isBakaPlugin(plugin({ author: 'Toskysun' }));
+
+    // 仅凭 author 不再判定；但声明了 Baka 风格音质的沙箱实例仍按能力启发式识别
+    expect(result).toBe(true);
+  });
+
+  it('V2 下不再按 author 排除：时迁酱插件声明评论能力时识别为 baka', async () => {
+    sandboxState.ready = true;
+    sandboxState.instance = {
+      _availableMethods: ['search', 'getMusicComments'],
+    };
+
     const result = await BakaPluginManager.isBakaPlugin(plugin({ author: '时迁酱' }));
 
-    expect(result).toBe(false);
+    expect(result).toBe(true);
   });
 
   it('通过沙箱元数据中的评论区 API 识别 BakaMusic', async () => {

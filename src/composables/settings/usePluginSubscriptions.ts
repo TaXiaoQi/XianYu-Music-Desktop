@@ -47,7 +47,7 @@ export function usePluginSubscriptions(options: UsePluginSubscriptionsOptions) {
     }
 
     if (!validatePluginUrl(url) || !isValidSubscriptionUrl(url)) {
-      showToast('订阅链接需为公网 http/https 链接且以 .js 或 .json 结尾', 'error');
+      showToast('订阅链接需为公网 http/https 链接，以 .js 或 .json 结尾（或 Baka V2 /bakav2 订阅）', 'error');
       return;
     }
 

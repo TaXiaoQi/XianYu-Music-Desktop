@@ -42,9 +42,12 @@ export const createPluginSubscriptionService = ({
     } catch { /* ignore */ }
   };
 
-  const isValidSubscriptionUrl = (url: string): boolean => (
-    /^https?:\/\/.+\.(js|json)(\?.*)?$/i.test(url.trim())
-  );
+  // .js/.json 后缀之外，放行 Baka V2 订阅端点（/bakav2?key=...，无后缀）
+  const isValidSubscriptionUrl = (url: string): boolean => {
+    const trimmed = url.trim();
+    return /^https?:\/\/.+\.(js|json)(\?.*)?$/i.test(trimmed)
+      || /^https?:\/\/[^\s]+\/bakav2(\?.*)?$/i.test(trimmed);
+  };
 
   const genSubscriptionId = (): string => (
     `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -173,6 +176,55 @@ export const createPluginSubscriptionService = ({
     return { ok: true, name: source.name };
   };
 
+  /**
+   * 解析 Baka V2 订阅清单（/bakav2?key=... 返回的 JSON）。
+   * 清单形状以服务端为准，这里做宽容解析：在常见键（plugins/plugin/packages/
+   * items/providers/platforms/data 或顶层数组）中找包项数组；包项带 url 直接用，
+   * 否则取 p/platform/platformKey/package 拼 <订阅URL>&p=<平台>。
+   * 非 bakav2 形状返回空数组，交回通用 plugins[].url 链路。
+   */
+  const parseBakav2Subscription = (
+    json: any,
+    subUrl: string,
+  ): Array<{ url: string; p: string; name?: string; version?: string }> => {
+    const isBakav2Url = /\/bakav2(\?|$)/i.test(subUrl.trim());
+    let list: any[] | null = null;
+    if (Array.isArray(json)) {
+      list = json;
+    } else if (json && typeof json === 'object') {
+      for (const key of ['plugins', 'plugin', 'packages', 'items', 'providers', 'platforms', 'data']) {
+        if (Array.isArray(json[key]) && json[key].length > 0) {
+          list = json[key];
+          break;
+        }
+      }
+    }
+    if (!list || list.length === 0) return [];
+
+    const joinP = (p: string): string => {
+      const base = subUrl.trim();
+      return base + (base.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(p);
+    };
+
+    const out: Array<{ url: string; p: string; name?: string; version?: string }> = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const p = String(item.p ?? item.platform ?? item.platformKey ?? item.package ?? '').trim();
+      if (!p) continue;
+      const directUrl = typeof item.url === 'string' && item.url.trim()
+        ? item.url.trim()
+        : (isBakav2Url ? joinP(p) : '');
+      if (!directUrl) continue;
+      out.push({
+        url: directUrl,
+        p,
+        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : undefined,
+        version: typeof item.version === 'string' ? item.version : undefined,
+      });
+    }
+    return out;
+  };
+
   const installFromSubscriptionUrl = async (
     url: string,
     options: {
@@ -194,6 +246,40 @@ export const createPluginSubscriptionService = ({
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         const json = JSON.parse(trimmed);
+        // Baka V2 订阅清单（/bakav2?key=...）：包项可能不带 url，只有平台参数
+        // （p/platform/package），按 <订阅URL>&p=<平台> 拼出各平台包地址
+        const bakav2Items = parseBakav2Subscription(json, url);
+        if (bakav2Items.length > 0) {
+          const total = bakav2Items.length;
+          let done = 0;
+          for (const item of bakav2Items) {
+            try {
+              options.onPluginProgress?.(done, total, item.name);
+              const script = await fetchSubscriptionContent(item.url);
+              if (!script || !script.trim()) {
+                result.failCount++;
+                result.errors.push(`${item.name || item.p}: 获取脚本失败`);
+                continue;
+              }
+              const r = await installSinglePluginScript(script, item.url, skipVersionCheck);
+              if (r.ok) {
+                result.successCount++;
+                result.names.push(r.name || item.name || '');
+              } else {
+                result.failCount++;
+                result.errors.push(`${item.name || item.p}: ${r.error}`);
+              }
+            } catch (e: any) {
+              result.failCount++;
+              result.errors.push(`${item.name || item.p}: ${e?.message || e}`);
+            } finally {
+              done++;
+              options.onPluginProgress?.(done, total);
+            }
+          }
+          return result;
+        }
+
         const pluginList = Array.isArray(json) ? json : (json.plugins || json.plugin || null);
         if (Array.isArray(pluginList) && pluginList.length > 0 && pluginList[0]?.url) {
           const validList = pluginList.filter((item: any) => item?.url);
