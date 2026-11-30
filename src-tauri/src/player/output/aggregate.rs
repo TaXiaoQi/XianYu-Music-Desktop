@@ -142,7 +142,7 @@ fn list_audio_devices() -> Result<Vec<(AudioDeviceID, String, Option<String>)>, 
     if status != 0 {
       return Err(format!("AudioObjectGetPropertyDataSize(devices) failed: {status}"));
     }
-    let count = (size / std::mem::size_of::<AudioDeviceID>()) as usize;
+    let count = size as usize / std::mem::size_of::<AudioDeviceID>();
     let mut ids = vec![0u32; count.max(1)];
     let mut io_size = size;
     let status = AudioObjectGetPropertyData(

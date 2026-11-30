@@ -31,6 +31,20 @@ const FALLBACK_SIZE: (u32, u32) = (400, 300);
 struct SendWindow(Retained<NSWindow>);
 unsafe impl Send for SendWindow {}
 
+/// 心跳线程搬运包装：Arc<TickState> 仅经 run_on_main_thread 搬运到主线程闭包，
+/// 所有解引用都在主线程 tick 内（与 SendWindow 同纪律），故可跨线程 Send/Sync。
+/// 注意：必须整体捕获（经 Deref 使用），闭包精确捕获 `.0` 会穿透安全声明。
+#[derive(Clone)]
+struct SendTickState(Arc<TickState>);
+unsafe impl Send for SendTickState {}
+unsafe impl Sync for SendTickState {}
+impl std::ops::Deref for SendTickState {
+    type Target = TickState;
+    fn deref(&self) -> &TickState {
+        &self.0
+    }
+}
+
 #[derive(Default)]
 struct EditorFlags {
     close_requested: AtomicBool,
@@ -140,7 +154,7 @@ pub fn open_editor(
         window.setTitle(&NSString::from_str(&title_owned));
         window.center();
         // 关闭后保留 Retained 有效性（teardown 由状态机处理）
-        window.setReleasedWhenClosed(false);
+        unsafe { window.setReleasedWhenClosed(false) };
         let _ = ready_tx.send(Ok(SendWindow(window)));
     });
     if let Err(error) = spawn_result {
@@ -175,11 +189,11 @@ pub fn open_editor(
         on_closed: Mutex::new(Some(Box::new(on_closed))),
     });
     let app_for_tick = app.clone();
-    let state_for_tick = state.clone();
+    let state_for_tick = SendTickState(state.clone());
     let spawned = std::thread::Builder::new()
         .name(format!("plugin-editor-{key}"))
         .spawn(move || loop {
-            if !state_for_tick.running.load(Ordering::Acquire) {
+            if !state_for_tick.0.running.load(Ordering::Acquire) {
                 break;
             }
             let state_for_dispatch = state_for_tick.clone();
@@ -193,7 +207,7 @@ pub fn open_editor(
         });
     if let Err(e) = spawned {
         // 清理已创建的窗口
-        let state_for_cleanup = state.clone();
+        let state_for_cleanup = SendTickState(state.clone());
         let _ = app.run_on_main_thread(move || {
             with_window(&state_for_cleanup, |window| unsafe { window.close() });
         });
@@ -242,8 +256,8 @@ fn run_tick(state: &TickState) {
                     Instant::now() > *state.open_deadline.lock().unwrap_or_else(|e| e.into_inner());
                 if message != RACK_BUSY || deadline_passed {
                     editor_log(&format!(
-                        "[{}@{fmt}] open Err: {message}",
-                        std::process::id(),
+                        "[{pid}@{fmt}] open Err: {message}",
+                        pid = std::process::id(),
                         fmt = state.format
                     ));
                     with_window(state, |window| unsafe { window.close() });
@@ -253,8 +267,8 @@ fn run_tick(state: &TickState) {
             }
             Err(_) => {
                 editor_log(&format!(
-                    "[{}@{fmt}] open PANICKED",
-                    std::process::id(),
+                    "[{pid}@{fmt}] open PANICKED",
+                    pid = std::process::id(),
                     fmt = state.format
                 ));
                 with_window(state, |window| unsafe { window.close() });
@@ -277,8 +291,8 @@ fn run_tick(state: &TickState) {
     .is_err();
     if idle_crashed {
         editor_log(&format!(
-            "[{}@{fmt}] on_idle PANICKED",
-            std::process::id(),
+            "[{pid}@{fmt}] on_idle PANICKED",
+            pid = std::process::id(),
             fmt = state.format
         ));
         with_window(state, |window| unsafe { window.close() });
@@ -286,7 +300,9 @@ fn run_tick(state: &TickState) {
         return;
     }
     let size = with_window(state, |window| {
-        let view = window.contentView();
+        let Some(view) = window.contentView() else {
+            return (0u32, 0u32);
+        };
         let bounds = unsafe { view.bounds() };
         (bounds.size.width.max(0.0) as u32, bounds.size.height.max(0.0) as u32)
     });
@@ -313,8 +329,10 @@ const RACK_BUSY: &str = "机架忙";
 fn try_open_editor(state: &TickState) -> Result<(), String> {
     let scale = with_window(state, |window| window.backingScaleFactor());
     let content_ptr = with_window(state, |window| {
-        let view = window.contentView();
-        Retained::as_ptr(&view).cast::<std::ffi::c_void>()
+        let Some(view) = window.contentView() else {
+            return std::ptr::null_mut::<std::ffi::c_void>();
+        };
+        Retained::as_ptr(&view).cast::<std::ffi::c_void>().cast_mut()
     });
     let open_result = state.rack.try_with_slot(&state.format, &state.unique_id, |slot| {
         let Some(editor) = slot.instance.editor() else {
@@ -339,11 +357,11 @@ fn try_open_editor(state: &TickState) -> Result<(), String> {
             });
             *state.last_size.lock().unwrap_or_else(|e| e.into_inner()) = size;
             editor_log(&format!(
-                "[{}@{fmt}] open ok size={}x{}",
-                std::process::id(),
+                "[{pid}@{fmt}] open ok size={s0}x{s1}",
+                pid = std::process::id(),
                 fmt = state.format,
-                size.0,
-                size.1
+                s0 = size.0,
+                s1 = size.1
             ));
             Ok(())
         }

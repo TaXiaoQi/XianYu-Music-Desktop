@@ -100,6 +100,7 @@ use dlna::commands::{
 use airplay::commands::{
     airplay_cast_set_uri,
     airplay_connect,
+    airplay_disconnect,
     airplay_get_state,
     airplay_pause,
     airplay_play,
@@ -571,6 +572,7 @@ pub fn run() { // run
             dlna_renderer_status,
             airplay_search_devices,
             airplay_connect,
+            airplay_disconnect,
             airplay_cast_set_uri,
             airplay_play,
             airplay_pause,

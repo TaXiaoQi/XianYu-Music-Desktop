@@ -9,10 +9,13 @@ const read = (relative: string) =>
   readFileSync(resolve(PROJECT_ROOT, relative), 'utf8');
 
 function extractRegisteredCommands(source: string): Set<string> {
-  const block = source.match(/generate_handler!\s*\[\s*([\s\S]*?)\s*\]/);
+  // 以行首 `]` 作为块结尾（块内 #[cfg(...)] 含 `]`，不能按首个 `]` 截断），
+  // 并剔除 cfg 属性行（避免 cfg/target_os/macos 被误认成命令名）
+  const block = source.match(/generate_handler!\s*\[([\s\S]*?)\n\s*\]/);
   if (!block) return new Set();
+  const content = block[1].replace(/^\s*#\[[^\]]*\]\s*$/gm, '');
   // 注册项支持「模块路径::命令名」与裸命令名两种写法，统一取叶子段
-  const entries = block[1].match(/\b[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*\b/g) ?? [];
+  const entries = content.match(/\b[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*\b/g) ?? [];
   return new Set(entries.map((entry) => entry.split("::").pop() ?? entry));
 }
 

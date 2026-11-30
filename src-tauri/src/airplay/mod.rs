@@ -8,6 +8,8 @@
 //! 模块划分：
 //! - [discover]：mDNS browse `_raop._tcp` / `_airplay._tcp`，过滤 et≠0。
 //! - [raop]：RTSP 握手（OPTIONS/ANNOUNCE/SETUP/RECORD）+ RTP 音频/timing UDP + 会话线程。
+//! - [source]：会话数据源（MediaPayload → PCM 44100Hz/2ch/i16，本地文件与 http 直链），
+//!   由 raop.rs push_media 消费。
 //! - [alac]：vendored Apple ALAC 编码器 FFI（Apache-2.0，`vendor/alac-encoder/`）。
 //! - [commands]：Tauri 命令层（镜像 dlna/commands.rs 签名风格）。
 
@@ -15,6 +17,7 @@ pub mod alac;
 pub mod commands;
 pub mod discover;
 pub mod raop;
+pub mod source;
 
 use crate::dlna::MediaPayload;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -115,6 +118,15 @@ impl AirPlayCore {
             cmd_tx,
             shared,
         });
+        Ok(())
+    }
+
+    /// 断开会话：静默终止当前会话线程（teardown RAOP）。
+    pub fn disconnect() -> Result<(), String> {
+        let mut guard = Self::shared().session.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(old) = guard.take() {
+            let _ = old.cmd_tx.send(SessionCommand::Stop);
+        }
         Ok(())
     }
 

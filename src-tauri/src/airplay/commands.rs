@@ -28,19 +28,25 @@ pub async fn airplay_connect(device: AirPlayDevice) -> Result<(), String> {
     AirPlayCore::connect(device)
 }
 
-/// 推流一首曲子（仅支持本地文件；远程直链不支持推流）。
+/// 断开会话（teardown RAOP + 终止会话线程）。
+#[tauri::command]
+pub async fn airplay_disconnect() -> Result<(), String> {
+    AirPlayCore::disconnect()
+}
+
+/// 推流一首曲子（本地文件与远程直链统一经 symphonia 解码推流）。
 #[tauri::command]
 pub async fn airplay_cast_set_uri(
     device: AirPlayDevice,
     media: MediaPayload,
     title: String,
+    artist: String,
     duration_ms: u64,
 ) -> Result<(), String> {
-    let _ = title;
-    if !matches!(media, MediaPayload::LocalFile { .. }) {
-        return Err("AirPlay 推流仅支持本地媒体".into());
+    let _ = (device, title, artist); // 连接已由 airplay_connect 建立；设备一致性由前端保证
+    if !matches!(media, MediaPayload::LocalFile { .. } | MediaPayload::Remote { .. }) {
+        return Err("AirPlay 推流仅支持本地文件/远程直链".into());
     }
-    let _ = device; // 连接已由 airplay_connect 建立；设备一致性由前端保证
     AirPlayCore::start_playback(media, 0.0, duration_ms as f64 / 1000.0)
 }
 

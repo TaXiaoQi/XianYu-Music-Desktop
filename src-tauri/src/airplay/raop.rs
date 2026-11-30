@@ -4,12 +4,12 @@
 //! 定时抖动）。协议常量与包格式镜像 shairport-sync 接收端实现。
 //!
 //! 流程：`RaopSession::perform`（OPTIONS→ANNOUNCE→SETUP→RECORD）→ 会话线程循环
-//! （本地文件解码 → 重采样 44.1k/2ch → ALAC → RTP → 按 352 帧/包实时推送），
-//! 命令经 mpsc 处理（StartPlayback/Pause/Resume/Seek/SetVolume/Stop）。
+//! （symphonia 解码（本地文件/远程直链）→ 44.1k/2ch/i16 → ALAC → RTP →
+//! 按 352 帧/包实时推送），命令经 mpsc 处理（StartPlayback/Pause/Resume/Seek/SetVolume/Stop）。
 
 use super::alac;
+use super::source::{PcmSource, SourceInput};
 use super::{AirPlayDevice, SessionCommand, SessionShared};
-use rodio::Source; // try_seek / sample_rate / channels
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -419,56 +419,6 @@ fn send_request(
 }
 
 // ---------------------------------------------------------------------------
-// 线性重采样与声道下混
-// ---------------------------------------------------------------------------
-
-/// 任意源 → 44100Hz/2ch 的线性重采样 + 下混（推流专用，音质足够）。
-/// `position` 只保留包内小数偏移：整数消耗在每包结束时扣掉。
-struct AirplayResampler {
-    src_rate: u32,
-    channels: usize,
-    /// 包内源帧小数偏移（0..1）。
-    position: f64,
-}
-
-impl AirplayResampler {
-    fn new(src_rate: u32, channels: usize) -> Self {
-        Self {
-            src_rate: src_rate.max(1),
-            channels: channels.max(1),
-            position: 0.0,
-        }
-    }
-
-    /// 从交错源样本输出恰好 `frames` 帧 44.1k/2ch 交错样本。
-    /// 返回本包消耗的源帧数（供下一包裁剪；本实现按整包读取，通常全部消耗）。
-    fn push(
-        &mut self,
-        input: &[f32],
-        input_frames: usize,
-        output: &mut Vec<f32>,
-        frames: usize,
-    ) {
-        let channels = self.channels;
-        let ratio = self.src_rate as f64 / AIRPLAY_RATE as f64;
-        let last_frame = input_frames.saturating_sub(1);
-        for _ in 0..frames {
-            let i = (self.position.floor() as usize).min(last_frame);
-            let frac = (self.position - self.position.floor()) as f32;
-            let base = i * channels;
-            let next = ((i + 1).min(last_frame)) * channels;
-            // 声道不足 2 时第二路取第一路（get 兜底）
-            for c in 0..2 {
-                let cur = input.get(base + c).copied().unwrap_or(0.0);
-                let nxt = input.get(next + c).copied().unwrap_or(cur);
-                output.push(cur + (nxt - cur) * frac);
-            }
-            self.position += ratio;
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // 会话线程
 // ---------------------------------------------------------------------------
 
@@ -541,6 +491,10 @@ enum PushOutcome {
 }
 
 /// 推流一首曲子直到耗尽或收到停止类命令。
+/// 本地文件与远程直链统一经 symphonia 解码（PcmSource 输出已是
+/// 44100Hz/2ch/i16 交织，与 ALAC 编码器输入对齐）。
+/// 已知取舍：qmc/ncm 加密直链与 dsd/ape/wv 格式无法解码（跳过收尾，不崩溃）；
+/// 远程流为全内存缓存（会话结束释放），越过流尾的前向 seek 会截断收尾。
 fn push_media(
     session: &mut RaopSession,
     cmd_rx: &mpsc::Receiver<SessionCommand>,
@@ -549,34 +503,26 @@ fn push_media(
     start_secs: f64,
     stop: &Arc<AtomicBool>,
 ) -> PushOutcome {
-    let crate::dlna::MediaPayload::LocalFile { path } = media else {
-        // 远程直链不支持推流（需先下载），上抛错误并结束该曲
-        eprintln!("[airplay] 远程媒体不支持推流，跳过");
-        return PushOutcome::TrackEnded;
-    };
-
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
+    let input = match SourceInput::from_media(media) {
+        Ok(input) => input,
         Err(error) => {
-            eprintln!("[airplay] 打开本地文件失败 {path}: {error}");
+            eprintln!("[airplay] {error}");
             return PushOutcome::TrackEnded;
         }
     };
-    let reader = std::io::BufReader::new(file);
-    let mut decoder = match rodio::Decoder::new(reader) {
-        Ok(decoder) => decoder,
+    let mut source = match PcmSource::open(&input) {
+        Ok(source) => source,
         Err(error) => {
-            eprintln!("[airplay] 解码器打开失败 {path}: {error}");
+            eprintln!("[airplay] 解码源打开失败: {error}");
             return PushOutcome::TrackEnded;
         }
     };
-    if start_secs > 0.0 && decoder.try_seek(std::time::Duration::from_secs_f64(start_secs)).is_err() {
-        eprintln!("[airplay] seek 到 {start_secs}s 失败，从头播放");
+    if start_secs > 0.0 && source.seek(start_secs).is_ok() {
+        shared.position_samples.store(
+            (start_secs * AIRPLAY_RATE as f64 * AIRPLAY_CHANNELS as f64) as u64,
+            Ordering::Release,
+        );
     }
-
-    let src_rate = rodio::Source::sample_rate(&decoder).max(1);
-    let src_channels = rodio::Source::channels(&decoder).max(1) as usize;
-    let mut resampler = AirplayResampler::new(src_rate, src_channels);
 
     // RECORD 起始（seq=0, rtptime 任意）+ 初始音量
     session.record(0, session.rtptime).ok();
@@ -617,8 +563,7 @@ fn push_media(
         }
 
         if let Some(secs) = pending_seek.take() {
-            let seek_ok = decoder.try_seek(std::time::Duration::from_secs_f64(secs)).is_ok();
-            resampler = AirplayResampler::new(src_rate, src_channels);
+            let seek_ok = source.seek(secs).is_ok();
             shared.position_samples.store(
                 (secs * AIRPLAY_RATE as f64 * AIRPLAY_CHANNELS as f64) as u64,
                 Ordering::Release,
@@ -638,31 +583,12 @@ fn push_media(
             continue;
         }
 
-        // ---- 读一包源数据 ----
-        let source_frames_needed = ((FRAMES_PER_PACKET as f64) * src_rate as f64 / AIRPLAY_RATE as f64).ceil() as usize + 2;
-        let mut source_samples: Vec<f32> = Vec::with_capacity(source_frames_needed * src_channels);
-        let mut source_frames = 0usize;
-        for _ in 0..source_frames_needed {
-            match decoder.next() {
-                Some(sample) => {
-                    source_samples.push(sample);
-                    if source_samples.len() % src_channels == 0 {
-                        source_frames += 1;
-                    }
-                }
-                None => break,
-            }
-        }
-
-        let source_exhausted = source_frames < source_frames_needed;
-        let mut airplay_samples: Vec<f32> = Vec::with_capacity(FRAMES_PER_PACKET * AIRPLAY_CHANNELS);
-        resampler.push(&source_samples, source_frames, &mut airplay_samples, FRAMES_PER_PACKET);
-
-        // f32 → i16 交错
+        // ---- 读一包 44.1k/2ch/i16（EOF 时尾部补零维持节拍）----
         let mut pcm_i16 = vec![0i16; FRAMES_PER_PACKET * AIRPLAY_CHANNELS];
-        for (index, sample) in airplay_samples.iter().take(pcm_i16.len()).enumerate() {
-            pcm_i16[index] = (sample.clamp(-1.0, 1.0) * 32767.0) as i16;
-        }
+        let read = source
+            .read_frames(&mut pcm_i16, FRAMES_PER_PACKET)
+            .unwrap_or(0);
+        let source_exhausted = read < FRAMES_PER_PACKET || source.is_eof();
 
         // ---- ALAC 编码 + RTP 发送 ----
         match alac::encode_frame(&pcm_i16, FRAMES_PER_PACKET as u32) {

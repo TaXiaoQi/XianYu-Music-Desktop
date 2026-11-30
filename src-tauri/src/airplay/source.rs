@@ -7,6 +7,9 @@
 //!
 //! 解码统一走 symphonia（项目已有全 codec 特性），输出经声道折混 + 线性
 //! 重采样到 44100Hz / 2ch / i16。
+//!
+//! 由 raop.rs `push_media` 消费：本地文件与远程直链统一经 `PcmSource`
+//! 解码到 AirPlay 推流所需的固定格式（44100Hz / 2ch / i16 交织）。
 
 use crate::dlna::types::MediaPayload;
 use std::collections::BTreeMap;
@@ -14,8 +17,9 @@ use std::io::{Read, Seek, SeekFrom};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::{FormatOptions, FormatReader, SeekTo, Track};
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track};
 use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions};
+use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
@@ -52,7 +56,7 @@ struct HttpCachedSource {
 
 impl HttpCachedSource {
     fn open(url: &str, headers: &BTreeMap<String, String>) -> Result<Self, String> {
-        let client = reqwest::blocking::Client::builder()
+        let client = crate::netproxy::blocking_client_builder()
             .connect_timeout(std::time::Duration::from_secs(8))
             .timeout(std::time::Duration::from_secs(60))
             .build()
@@ -219,7 +223,8 @@ pub struct PcmSource {
     track_id: u32,
     /// 首包解码后按实际 spec 构建（SampleBuffer 需要有效 SignalSpec）。
     sample_buf: Option<SampleBuffer<f32>>,
-    max_frames: u64,
+    /// sample_buf 当前容量对应的帧数（更大帧数的包需要重建）。
+    sample_buf_frames: u64,
     resampler: Resampler,
     eof: bool,
     /// 源采样率（首包解码后确定，0 = 未确定）。
@@ -229,7 +234,8 @@ pub struct PcmSource {
 impl PcmSource {
     /// 打开源并初始化解码器。
     pub fn open(input: &SourceInput) -> Result<PcmSource, String> {
-        let (mss, mut hint): (MediaSourceStream, Hint) = match input {
+        let mut hint = Hint::new();
+        let src: Box<dyn MediaSource> = match input {
             SourceInput::LocalFile(path) => {
                 let file = std::fs::File::open(path)
                     .map_err(|e| format!("打开本地文件失败 ({path}): {e}"))?;
@@ -239,33 +245,27 @@ impl PcmSource {
                 {
                     hint.with_extension(ext);
                 }
-                let src: Box<dyn MediaSource> = Box::new(file);
-                (
-                    MediaSourceStream::new(src, MediaSourceStreamOptions::default()),
-                    hint,
-                )
+                Box::new(file)
             }
             SourceInput::Url { url, headers } => {
-                let src: Box<dyn MediaSource> =
-                    Box::new(HttpCachedSource::open(url, headers)?);
+                let cached = Box::new(HttpCachedSource::open(url, headers)?);
                 // 从 URL 猜扩展名提示（本机代理路径无扩展名，交给 Probe 嗅探）
                 let clean = url.split('?').next().unwrap_or(url.as_str());
                 let name = clean.rsplit('/').next().unwrap_or("");
                 if let Some((_, ext)) = name.rsplit_once('.') {
                     hint.with_extension(ext);
                 }
-                (
-                    MediaSourceStream::new(src, MediaSourceStreamOptions::default()),
-                    hint,
-                )
+                cached
             }
         };
+        let mss = MediaSourceStream::new(src, MediaSourceStreamOptions::default());
 
         let probe = symphonia::default::get_probe()
             .format(
                 &hint,
                 mss,
-                &FormatOptions::default().with_enable_gapless(false),
+                &FormatOptions::default(),
+                &MetadataOptions::default(),
             )
             .map_err(|e| format!("音频格式探测失败: {e}"))?;
 
@@ -276,7 +276,6 @@ impl PcmSource {
             .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
             .ok_or_else(|| "未找到音频轨".to_string())?;
         let track_id = track.id;
-        let max_frames = track.codec_params.max_frames.unwrap_or(8192).max(352) as u64;
         let decoder = symphonia::default::get_codecs()
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| format!("解码器初始化失败: {e}"))?;
@@ -286,7 +285,7 @@ impl PcmSource {
             decoder,
             track_id,
             sample_buf: None,
-            max_frames,
+            sample_buf_frames: 0,
             resampler: Resampler::new(44100), // 首包后按实际源率重建
             eof: false,
             src_rate: 0,
@@ -298,10 +297,16 @@ impl PcmSource {
         let secs = secs.max(0.0);
         let time = Time {
             seconds: secs.floor() as u64,
-            frac: ((secs.fract()) * 1e9) as u32, // 纳秒
+            frac: secs.fract(),
         };
         self.format
-            .seek(self.track_id, SeekTo::TimeAt(time))
+            .seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time,
+                    track_id: Some(self.track_id),
+                },
+            )
             .map_err(|e| format!("seek 失败: {e}"))?;
         self.decoder.reset();
         self.resampler = Resampler::new(self.src_rate.max(1));
@@ -334,15 +339,18 @@ impl PcmSource {
                         self.src_rate = rate;
                         self.resampler = Resampler::new(rate);
                     }
-                    // 首包按实际 spec 构建样本缓冲（容量按 codec max_frames 上限）
-                    if self.sample_buf.is_none() {
-                        self.sample_buf = Some(SampleBuffer::<f32>::new(self.max_frames, spec));
+                    // 按包实际帧数构建样本缓冲（容量不足时重建；字段级借用，
+                    // decoded 仍借用 self.decoder，不能经 &mut self 方法）
+                    let frames = decoded.frames() as u64;
+                    if self.sample_buf.is_none() || self.sample_buf_frames < frames {
+                        self.sample_buf = Some(SampleBuffer::<f32>::new(frames, spec));
+                        self.sample_buf_frames = frames;
                     }
                     let buf = self.sample_buf.as_mut().unwrap();
                     buf.copy_interleaved_ref(decoded);
                     let samples = buf.samples().to_vec();
                     // 声道折混到 2ch
-                    self.resampler.push(mixdown_to_stereo(&samples, channels));
+                    self.resampler.push(&mixdown_to_stereo(&samples, channels));
                     return Ok(true);
                 }
                 Err(SymphoniaError::DecodeError(_)) => continue, // 坏包跳过
