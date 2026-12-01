@@ -7,7 +7,7 @@
 //! （symphonia 解码（本地文件/远程直链）→ 44.1k/2ch/i16 → ALAC → RTP →
 //! 按 352 帧/包实时推送），命令经 mpsc 处理（StartPlayback/Pause/Resume/Seek/SetVolume/Stop）。
 
-use super::alac;
+use super::alac::{self, FRAMES_PER_PACKET};
 use super::source::{PcmSource, SourceInput};
 use super::{AirPlayDevice, SessionCommand, SessionShared};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -16,8 +16,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-/// 每包帧数（AirPlay v1 固定 352）。
-const FRAMES_PER_PACKET: usize = 352;
 /// AirPlay v1 音频固定 44100Hz / 2ch / 16bit。
 const AIRPLAY_RATE: u32 = 44_100;
 const AIRPLAY_CHANNELS: usize = 2;
@@ -136,11 +134,12 @@ pub struct RaopSession {
     server_addr: SocketAddr,
     reader: BufReader<TcpStream>,
     tcp: TcpStream,
-    session_id: String,
     server_audio_port: u16,
-    server_control_port: u16,
     server_timing_port: u16,
     pub audio_socket: UdpSocket,
+    /// 控制/重传通道：SETUP 已向接收端宣告该端口，保留 socket 以维持绑定
+    /// （重传请求尚未实现，暂不读写）。
+    #[allow(dead_code)]
     pub control_socket: UdpSocket,
     pub timing_socket: UdpSocket,
     cseq: u32,
@@ -221,18 +220,12 @@ impl RaopSession {
             Some(("Transport", transport.as_str())),
         )?;
         expect_ok(&response, "SETUP")?;
-        let session_id = response
-            .header("Session")
-            .ok_or("SETUP 未返回 Session")?
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .to_string();
+        if response.header("Session").is_none() {
+            return Err("SETUP 未返回 Session".into());
+        }
         let transport_response = response.header("Transport").unwrap_or_default();
         let server_audio_port = parse_transport_port(&transport_response, "server_port")
             .ok_or("SETUP 未返回 server_port")?;
-        let server_control_port =
-            parse_transport_port(&transport_response, "control_port").unwrap_or(0);
         let server_timing_port =
             parse_transport_port(&transport_response, "timing_port").unwrap_or(0);
 
@@ -240,9 +233,7 @@ impl RaopSession {
             server_addr: addr,
             reader,
             tcp,
-            session_id,
             server_audio_port,
-            server_control_port,
             server_timing_port,
             audio_socket,
             control_socket,
@@ -553,7 +544,7 @@ fn push_media(
                 SessionCommand::Seek { secs } => {
                     pending_seek = Some(secs.max(0.0));
                 }
-                SessionCommand::SetVolume { percent: _ } => {
+                SessionCommand::SetVolume => {
                     session.set_volume_db(volume_db_for(shared)).ok();
                 }
             }
@@ -584,20 +575,20 @@ fn push_media(
         }
 
         // ---- 读一包 44.1k/2ch/i16（EOF 时尾部补零维持节拍）----
-        let mut pcm_i16 = vec![0i16; FRAMES_PER_PACKET * AIRPLAY_CHANNELS];
+        let mut pcm_i16 = vec![0i16; FRAMES_PER_PACKET as usize * AIRPLAY_CHANNELS];
         let read = source
-            .read_frames(&mut pcm_i16, FRAMES_PER_PACKET)
+            .read_frames(&mut pcm_i16, FRAMES_PER_PACKET as usize)
             .unwrap_or(0);
-        let source_exhausted = read < FRAMES_PER_PACKET || source.is_eof();
+        let source_exhausted = read < FRAMES_PER_PACKET as usize || source.is_eof();
 
         // ---- ALAC 编码 + RTP 发送 ----
-        match alac::encode_frame(&pcm_i16, FRAMES_PER_PACKET as u32) {
+        match alac::encode_frame(&pcm_i16, FRAMES_PER_PACKET) {
             Ok(payload) => {
                 session.send_audio_packet(&payload, session.rtptime, marker).ok();
                 marker = false;
                 shared
                     .position_samples
-                    .fetch_add((FRAMES_PER_PACKET * AIRPLAY_CHANNELS) as u64, Ordering::Release);
+                    .fetch_add((FRAMES_PER_PACKET as usize * AIRPLAY_CHANNELS) as u64, Ordering::Release);
             }
             Err(error) => {
                 eprintln!("[airplay] ALAC 编码失败: {error}");

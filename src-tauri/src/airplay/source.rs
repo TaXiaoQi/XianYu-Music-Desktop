@@ -393,10 +393,6 @@ impl PcmSource {
     pub fn is_eof(&self) -> bool {
         self.eof
     }
-
-    pub fn src_rate(&self) -> u32 {
-        self.src_rate
-    }
 }
 
 /// 交织 f32 → 立体声折混：2ch 直通、1ch 复制、>2ch 附加声道 0.5 权重折入左右。

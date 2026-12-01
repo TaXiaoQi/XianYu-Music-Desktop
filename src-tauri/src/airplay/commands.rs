@@ -7,12 +7,6 @@ use super::{AirPlayCore, AirPlayDevice, AirPlaySessionState};
 use crate::dlna::MediaPayload;
 use tauri::State;
 
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AirPlaySearchResult {
-    pub devices: Vec<AirPlayDevice>,
-}
-
 /// 搜索局域网内可用的 AirPlay 音频接收器（v1 / et=0）。
 #[tauri::command]
 pub async fn airplay_search_devices(timeout_ms: u64) -> Result<Vec<AirPlayDevice>, String> {

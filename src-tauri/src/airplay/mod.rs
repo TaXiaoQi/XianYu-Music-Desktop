@@ -44,7 +44,7 @@ pub enum SessionCommand {
     Pause,
     Resume,
     Seek { secs: f64 },
-    SetVolume { percent: u8 },
+    SetVolume,
     Stop,
 }
 
@@ -192,7 +192,7 @@ impl AirPlayCore {
                 .store(u32::from(percent), Ordering::Relaxed);
             handle
                 .cmd_tx
-                .send(SessionCommand::SetVolume { percent })
+                .send(SessionCommand::SetVolume)
                 .map_err(|e| format!("AirPlay 命令发送失败: {e}"))
         })
     }
