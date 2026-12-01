@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { expectSourceContains } from '../../testing/sourceText';
 
 import settingsAudioOutputSource from '../../components/settings/SettingsAudioOutput.vue?raw';
+import settingsGeneralSource from '../../components/settings/SettingsGeneral.vue?raw';
 import settingsStoreSource from '../settings/store.ts?raw';
 import settingsTypesSource from '../../types/index.ts?raw';
 import appShellSource from '../../composables/useAppShell.ts?raw';
@@ -22,23 +23,21 @@ describe('打开本地音频默认 mini 小窗：设置项', () => {
     expectSourceContains(settingsTypesSource, 'openLocalAudioInMiniWindow: boolean;');
   });
 
-  it('设置默认值为 false（不改变既有用户行为）', () => {
-    expectSourceContains(settingsStoreSource, 'openLocalAudioInMiniWindow: false,');
+  it('设置默认值为 true（mini 模式播放）', () => {
+    expectSourceContains(settingsStoreSource, 'openLocalAudioInMiniWindow: true,');
   });
 
-  it('播放栏存在开关行，且用 patchSettings 翻转该字段', () => {
+  it('常规页音频关联区首行为「双击文件唤起」下拉（mini 模式播放 / 主程序播放）', () => {
+    expectSourceContains(settingsGeneralSource, '双击文件唤起');
+    expectSourceContains(settingsGeneralSource, "'mini 模式播放'");
+    expectSourceContains(settingsGeneralSource, "'主程序播放'");
+    // 下拉直接读写真实设置字段
     expectSourceContains(
-      settingsAudioOutputSource,
-      '打开本地音频文件时默认使用 mini 小窗',
+      settingsGeneralSource,
+      'patchSettings({ openLocalAudioInMiniWindow: value })',
     );
-    expectSourceContains(
-      settingsAudioOutputSource,
-      ":class=\"{ 'is-checked': settings.openLocalAudioInMiniWindow }\"",
-    );
-    expectSourceContains(
-      settingsAudioOutputSource,
-      'patchSettings({ openLocalAudioInMiniWindow: !settings.openLocalAudioInMiniWindow })',
-    );
+    // 播放栏不再保留旧开关行
+    expect(settingsAudioOutputSource).not.toContain('打开本地音频文件时默认使用 mini 小窗');
   });
 });
 

@@ -68,11 +68,13 @@ const handleLanguageDropdownOutsideClick = (event: MouseEvent) => {
 onMounted(() => {
   window.addEventListener('mousedown', handleLanguageDropdownOutsideClick);
   window.addEventListener('mousedown', handlePerformanceModeDropdownOutsideClick);
+  window.addEventListener('mousedown', handleFileLaunchDropdownOutsideClick);
 });
 
 onUnmounted(() => {
   window.removeEventListener('mousedown', handleLanguageDropdownOutsideClick);
   window.removeEventListener('mousedown', handlePerformanceModeDropdownOutsideClick);
+  window.removeEventListener('mousedown', handleFileLaunchDropdownOutsideClick);
 });
 
 const launchOnStartup = computed({
@@ -105,6 +107,40 @@ const syncLaunchOnStartupFromSystem = async () => {
     }
   } catch {
     // 非 Tauri 环境静默忽略
+  }
+};
+
+// --- 双击文件唤起：打开本地音频文件时的默认播放形态（mini 模式 / 主程序） ---
+const fileLaunchOptions = [
+  { value: true, label: 'mini 模式播放' },
+  { value: false, label: '主程序播放' },
+];
+
+const isFileLaunchDropdownOpen = ref(false);
+const fileLaunchDropdownRef = ref<HTMLElement | null>(null);
+
+const currentFileLaunchLabel = computed(() => {
+  const current = fileLaunchOptions.find(
+    (opt) => opt.value === settings.value.openLocalAudioInMiniWindow,
+  );
+  return current?.label ?? fileLaunchOptions[0].label;
+});
+
+const selectFileLaunchOption = (value: boolean) => {
+  if (settings.value.openLocalAudioInMiniWindow !== value) {
+    patchSettings({ openLocalAudioInMiniWindow: value });
+    playerStorage.writeSettings(settings.value);
+  }
+  isFileLaunchDropdownOpen.value = false;
+};
+
+const handleFileLaunchDropdownOutsideClick = (event: MouseEvent) => {
+  if (
+    isFileLaunchDropdownOpen.value
+    && fileLaunchDropdownRef.value
+    && !fileLaunchDropdownRef.value.contains(event.target as Node)
+  ) {
+    isFileLaunchDropdownOpen.value = false;
   }
 };
 
@@ -566,6 +602,52 @@ onMounted(() => {
       </h2>
       <p class="text-xs leading-5 text-gray-500 dark:text-white/45">{{ t('general.fileAssocHint') }}</p>
       <div class="overflow-hidden rounded-xl bg-white/20 dark:bg-black/10 border border-gray-200/40 dark:border-gray-800/40">
+        <div class="p-4 flex items-center justify-between gap-4 border-b border-gray-200/40 dark:border-gray-800/40 hover:bg-white/40 dark:hover:bg-white/10 transition-colors">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">双击文件唤起</div>
+            <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400 break-words leading-relaxed">双击本地音频文件（或经系统「打开方式」打开）时的默认播放形态</div>
+          </div>
+          <div ref="fileLaunchDropdownRef" class="relative w-40 shrink-0 sm:w-48">
+            <button
+              type="button"
+              :aria-expanded="isFileLaunchDropdownOpen"
+              aria-label="双击文件唤起"
+              @click="isFileLaunchDropdownOpen = !isFileLaunchDropdownOpen"
+              class="flex h-9 w-full items-center min-w-[176px] justify-between rounded-lg border border-black/10 bg-white/55 px-3 text-xs font-medium text-gray-800 outline-none transition hover:bg-white/75 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/10 dark:text-gray-100 dark:hover:bg-white/15"
+            >
+              <span class="truncate">{{ currentFileLaunchLabel }}</span>
+              <ChevronDown
+                class="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-200 dark:text-gray-500"
+                :class="{ 'rotate-180': isFileLaunchDropdownOpen }"
+                :stroke-width="2.2"
+              />
+            </button>
+
+            <Transition name="settings-dropdown">
+              <div
+                v-if="isFileLaunchDropdownOpen"
+                class="absolute right-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-black/10 bg-white/90 p-1 text-xs shadow-xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#262626]/95"
+              >
+                <button
+                  v-for="opt in fileLaunchOptions"
+                  :key="opt.label"
+                  type="button"
+                  @click="selectFileLaunchOption(opt.value)"
+                  class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-medium transition-colors"
+                  :class="settings.openLocalAudioInMiniWindow === opt.value
+                    ? 'bg-[#EC4141]/10 text-[#EC4141] dark:bg-[#EC4141]/20 dark:text-[#ff8b8b]'
+                    : 'text-gray-700 hover:bg-black/5 dark:text-gray-200 dark:hover:bg-white/10'"
+                >
+                  <span class="truncate">{{ opt.label }}</span>
+                  <Check
+                    v-if="settings.openLocalAudioInMiniWindow === opt.value"
+                    class="h-3.5 w-3.5 shrink-0 text-[#EC4141] dark:text-[#ff8b8b]"
+                  />
+                </button>
+              </div>
+            </Transition>
+          </div>
+        </div>
         <button
           type="button"
           class="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/40 dark:hover:bg-white/10"
