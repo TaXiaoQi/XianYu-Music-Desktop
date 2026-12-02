@@ -17,7 +17,6 @@ mod ffi {
   pub type OSStatus = i32;
   pub type AudioObjectID = u32;
   pub type AudioDeviceID = u32;
-  pub type AudioObjectPropertyAddress = [u32; 3]; // selector, scope, element
 
   // 四字符码（大端 'xxxx'）。
   pub const kAudioObjectSystemObject: u32 = 1;
@@ -45,12 +44,6 @@ mod ffi {
       c_str: *const c_char,
       encoding: u32,
     ) -> *const c_void;
-    pub fn CFStringGetCString(
-      cf_str: *const c_void,
-      buffer: *mut c_char,
-      buffer_size: isize,
-      encoding: u32,
-    ) -> bool;
     pub fn CFDictionaryCreateMutable(
       alloc: *const c_void,
       capacity: isize,
@@ -74,24 +67,15 @@ mod ffi {
       out_device_id: *mut AudioDeviceID,
     ) -> OSStatus;
     pub fn AudioHardwareDestroyAggregateDevice(device_id: AudioDeviceID) -> OSStatus;
-    pub fn AudioObjectGetPropertyDataSize(
-      object_id: AudioObjectID,
-      address: *const AudioObjectPropertyAddress,
-      qualifier_data_size: u32,
-      qualifier_data: *const c_void,
-      out_data_size: *mut u32,
-    ) -> OSStatus;
-    pub fn AudioObjectGetPropertyData(
-      object_id: AudioObjectID,
-      address: *const AudioObjectPropertyAddress,
-      qualifier_data_size: u32,
-      qualifier_data: *const c_void,
-      io_data_size: *mut u32,
-      out_data: *mut c_void,
-    ) -> OSStatus;
+    // AudioObjectGetPropertyDataSize / AudioObjectGetPropertyData / CFStringGetCString
+    // 复用 coreaudio_exclusive::ffi 的声明，避免 clashing_extern_declarations。
   }
 }
 
+use super::coreaudio_exclusive::ffi::{
+  AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectPropertyAddress,
+  CFStringGetCString,
+};
 use ffi::*;
 
 /// CFString 帮助函数：Rust 字符串 → CFString（调用方负责 CFRelease）。
@@ -114,7 +98,7 @@ unsafe fn cf_string_to_string(cf_str: *const c_void) -> Option<String> {
       kCFStringEncodingUTF8,
     )
   };
-  if ok {
+  if ok != 0 {
     let end = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
     Some(String::from_utf8_lossy(&buffer[..end]).into_owned())
   } else {
@@ -124,7 +108,11 @@ unsafe fn cf_string_to_string(cf_str: *const c_void) -> Option<String> {
 
 /// 属性地址帮助函数。
 unsafe fn property_address(selector: u32) -> AudioObjectPropertyAddress {
-  [selector, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain]
+  AudioObjectPropertyAddress {
+    mSelector: selector,
+    mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: kAudioObjectPropertyElementMain,
+  }
 }
 
 /// 枚举全部输出相关音频设备（含内建/外接；聚合设备创建后也会出现）。

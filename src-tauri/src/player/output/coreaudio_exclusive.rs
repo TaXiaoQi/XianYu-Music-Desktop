@@ -44,7 +44,7 @@ const FINISH_ERR: u8 = 2;
 // ---------------------------------------------------------------------------
 
 #[allow(non_snake_case, non_camel_case_types, dead_code)]
-mod ffi {
+pub(crate) mod ffi {
   use std::os::raw::{c_char, c_void};
 
   pub type OSStatus = i32;
