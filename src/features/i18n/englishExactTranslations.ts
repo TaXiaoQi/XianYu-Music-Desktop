@@ -2912,7 +2912,6 @@ export const exactEnglishTranslations: Record<string, string> = {
   "AirPlay 推流会话": "AirPlay streaming session",
   "重传请求": "Retransmit requests",
   "次 · 重发包": " times · resent packets ",
-  "个": " total",
   "当前无 AirPlay 推流会话": "No active AirPlay streaming session",
   "· 非交错": "· non-interleaved",
   "进度与音量": "Progress and volume",
