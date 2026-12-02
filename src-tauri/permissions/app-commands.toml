@@ -86,6 +86,7 @@ commands.allow = [
   "get_audio_device_formats",
   "create_aggregate_device",
   "destroy_aggregate_device",
+  "get_audio_diagnostics",
   "airplay_search_devices",
   "airplay_connect",
   "airplay_disconnect",

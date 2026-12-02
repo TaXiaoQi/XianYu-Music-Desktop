@@ -735,7 +735,7 @@ impl SampleRing {
 
 /// 喂送线程、实时回调与控制线程之间的共享状态。
 struct ExclusiveShared {
-  ring: SampleRing,
+  ring: Arc<SampleRing>,
   /// 实时回调是否送出音频（暂停/停止时输出静音）。
   audible: AtomicBool,
   /// 会话是否仍在运行（false 后回调只输出静音并不再取数）。
@@ -1482,6 +1482,88 @@ impl Drop for CoreAudioExclusivePlayback {
 }
 
 // ---------------------------------------------------------------------------
+// 诊断共享槽（get_audio_diagnostics 轮询数据源）
+// ---------------------------------------------------------------------------
+
+/// 当前/最近一次独占会话的协商结果与环形缓冲弱引用：
+/// 会话建立时写入，teardown 清空；缓冲随会话释放后水位读数自然失效。
+struct ExclusiveDiagEntry {
+  device_name: String,
+  feed_kind: &'static str,
+  encoding: &'static str,
+  sample_rate: u32,
+  channels: u32,
+  non_interleaved: bool,
+  ring_capacity: usize,
+  ring: std::sync::Weak<SampleRing>,
+}
+
+static EXCLUSIVE_DIAG: Mutex<Option<ExclusiveDiagEntry>> = Mutex::new(None);
+
+fn encoding_label(encoding: &ExclusiveEncoding) -> &'static str {
+  match encoding {
+    ExclusiveEncoding::Float32 => "float32",
+    ExclusiveEncoding::Int32 => "int32",
+    ExclusiveEncoding::Int32Valid24 => "int32valid24",
+    ExclusiveEncoding::Int24 => "int24",
+    ExclusiveEncoding::Int16 => "int16",
+  }
+}
+
+fn store_exclusive_diagnostics(
+  device_name: &str,
+  plan: &SessionPlan,
+  ring_capacity: usize,
+  shared: &Arc<ExclusiveShared>,
+) {
+  let entry = ExclusiveDiagEntry {
+    device_name: device_name.to_string(),
+    feed_kind: if matches!(plan.kind, FeedKind::Dop { .. }) {
+      "dop"
+    } else {
+      "pcm"
+    },
+    encoding: encoding_label(&plan.encoding),
+    sample_rate: plan.sample_rate,
+    channels: plan.channels,
+    non_interleaved: plan.non_interleaved,
+    ring_capacity,
+    ring: Arc::downgrade(&shared.ring),
+  };
+  *EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner()) = Some(entry);
+}
+
+fn clear_exclusive_diagnostics() {
+  *EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+/// 独占会话诊断快照（音频诊断命令调用）。
+pub fn diagnostics_snapshot() -> Option<super::super::audio_diagnostics::ExclusiveDiagnostics> {
+  let guard = EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner());
+  let entry = guard.as_ref()?;
+  let (stored, percent) = entry
+    .ring
+    .upgrade()
+    .map(|ring| {
+      let stored = ring.stored_bytes();
+      let capacity = ring.capacity.max(1);
+      (stored, Some(stored as f64 / capacity as f64 * 100.0))
+    })
+    .unwrap_or((0, None));
+  Some(super::super::audio_diagnostics::ExclusiveDiagnostics {
+    device_name: entry.device_name.clone(),
+    feed_kind: entry.feed_kind,
+    encoding: entry.encoding,
+    sample_rate: entry.sample_rate,
+    channels: entry.channels,
+    non_interleaved: entry.non_interleaved,
+    ring_capacity_bytes: entry.ring_capacity,
+    ring_stored_bytes: stored,
+    ring_percent: percent,
+  })
+}
+
+// ---------------------------------------------------------------------------
 // 主播放流程
 // ---------------------------------------------------------------------------
 
@@ -1498,6 +1580,7 @@ impl SessionCleanup {
     if let Some(shared) = &self.shared {
       shared.running.store(false, Ordering::Relaxed);
     }
+    clear_exclusive_diagnostics();
     if let Some(io_proc_id) = self.io_proc_id.take() {
       unsafe {
         let _ = AudioDeviceStop(self.device, io_proc_id);
@@ -1547,7 +1630,7 @@ fn run_exclusive_playback(
   let ring_capacity = plan.ring_capacity();
 
   let shared = ExclusiveShared {
-    ring: SampleRing::new(ring_capacity),
+    ring: Arc::new(SampleRing::new(ring_capacity)),
     audible: AtomicBool::new(request.is_playing),
     running: AtomicBool::new(true),
     source_ended: AtomicBool::new(false),
@@ -1577,6 +1660,8 @@ fn run_exclusive_playback(
     }
   }
   let shared = Arc::new(shared);
+
+  store_exclusive_diagnostics(&device_name, &plan, ring_capacity, &shared);
 
   let io_proc_id = match register_io_proc(device, &shared) {
     Ok(id) => id,

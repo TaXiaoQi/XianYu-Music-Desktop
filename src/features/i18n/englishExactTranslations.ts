@@ -2904,4 +2904,16 @@ export const exactEnglishTranslations: Record<string, string> = {
   "聚合输出（多设备同步）": "Aggregate output (multi-device sync)",
   "勾选两台及以上输出设备后创建聚合设备，创建后自动切换为当前播放设备；销毁后设备恢复独立输出。": "Check two or more output devices to create an aggregate device; playback automatically switches to it, and devices return to standalone output after teardown.",
   "销毁": "Teardown",
+  // 音频诊断面板（AudioDiagnosticsPanel.vue）
+  "音频诊断": "Audio diagnostics",
+  "独占输出会话": "Exclusive output session",
+  "缓冲水位": "Buffer watermark",
+  "当前无活动独占会话（共享输出模式或未播放）": "No active exclusive session (shared output mode or not playing)",
+  "AirPlay 推流会话": "AirPlay streaming session",
+  "重传请求": "Retransmit requests",
+  "次 · 重发包": " times · resent packets ",
+  "个": " total",
+  "当前无 AirPlay 推流会话": "No active AirPlay streaming session",
+  "· 非交错": "· non-interleaved",
+  "进度与音量": "Progress and volume",
 };

@@ -7,6 +7,7 @@ import { usePluginHostStore } from '../../features/pluginHost/store';
 import { useI18n } from '../../features/i18n';
 import { useToast } from '../../composables/toast';
 import SettingsPluginHost from './SettingsPluginHost.vue';
+import AudioDiagnosticsPanel from './AudioDiagnosticsPanel.vue';
 import { ALL_QUALITY_KEYS, MV_QUALITY_KEYS, MV_QUALITY_META, QUALITY_META } from '../../types';
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -1759,6 +1760,8 @@ onScopeDispose(() => {
     </section>
 
     <SettingsPluginHost />
+
+    <AudioDiagnosticsPanel />
   </div>
 </template>
 

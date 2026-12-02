@@ -432,7 +432,8 @@ impl RaopSession {
     /// 重传请求按区间查回放缓冲重发（原始 seq/rtptime 重建，ALAC 逐帧
     /// 独立编码无编码器状态）；sync 心跳暂记日志级活性信号。
     /// 对端不发请求时零开销（WouldBlock，8ms 周期一次系统调用）。
-    pub(crate) fn poll_control(&mut self) {
+    /// 重传请求/重发包数累加进 SessionShared（诊断面板展示）。
+    pub(crate) fn poll_control(&mut self, shared: &SessionShared) {
         let mut buf = [0u8; 64];
         for _ in 0..8 {
             // socket 已在 perform 中设为非阻塞：无数据立即 WouldBlock
@@ -443,6 +444,10 @@ impl RaopSession {
                         ControlEvent::Retransmit { first, count } => {
                             let target = SocketAddr::new(self.server_addr.ip(), self.server_audio_port);
                             let resends = collect_retransmit(&self.replay, first, count);
+                            shared.retransmit_requests.fetch_add(1, Ordering::Relaxed);
+                            shared
+                                .retransmit_packets
+                                .fetch_add(resends.len() as u64, Ordering::Relaxed);
                             if resends.len() < count as usize {
                                 eprintln!(
                                     "[airplay] 重传请求 seq={first} count={count}：{} 包已超出回放窗口，跳过",
@@ -590,7 +595,11 @@ enum IdleWait {
     Dead,
 }
 
-fn idle_wait(session: &mut RaopSession, cmd_rx: &mpsc::Receiver<SessionCommand>) -> IdleWait {
+fn idle_wait(
+    session: &mut RaopSession,
+    cmd_rx: &mpsc::Receiver<SessionCommand>,
+    shared: &Arc<SessionShared>,
+) -> IdleWait {
     loop {
         match cmd_rx.recv_timeout(Duration::from_secs(1)) {
             Ok(SessionCommand::StartPlayback { media, start_secs }) => {
@@ -600,7 +609,7 @@ fn idle_wait(session: &mut RaopSession, cmd_rx: &mpsc::Receiver<SessionCommand>)
             Err(mpsc::RecvTimeoutError::Disconnected) => return IdleWait::Stopped,
             Ok(_) => continue,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                session.poll_control();
+                session.poll_control(shared);
                 if session.keepalive().is_err() {
                     return IdleWait::Dead;
                 }
@@ -690,7 +699,7 @@ pub fn run_session(
                     }
                 }
             }
-            match idle_wait(&mut session, &cmd_rx) {
+            match idle_wait(&mut session, &cmd_rx, &shared) {
                 IdleWait::Next(media, secs) => pending = Some((media, secs, true)),
                 IdleWait::Stopped => break false,
                 IdleWait::Dead => break true,
@@ -785,7 +794,7 @@ fn push_media(
 
     loop {
         // ---- control 通道轮询（重传应答，非阻塞零开销）+ keep-alive ----
-        session.poll_control();
+        session.poll_control(shared);
         if let Err(error) = session.keepalive() {
             std::thread::sleep(Duration::from_millis(300));
             if session.keepalive().is_err() {
@@ -842,7 +851,7 @@ fn push_media(
 
         if !playing {
             // 暂停态：空转等待（keep-alive / control 轮询 / timing / 命令响应保持）
-            session.poll_control();
+            session.poll_control(shared);
             std::thread::sleep(Duration::from_millis(30));
             continue;
         }

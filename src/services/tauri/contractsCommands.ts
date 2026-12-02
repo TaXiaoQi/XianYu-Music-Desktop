@@ -82,6 +82,7 @@ import type {
   AirPlayStatePayload,
   AudioDevice,
   AudioDeviceFormats,
+  AudioDiagnosticsPayload,
   AudioOutputStatus,
   ControlChannelStatus,
   ControlPairingCodeInfo,
@@ -373,6 +374,7 @@ export interface TauriCommandMap {
     response: [number, string];
   };
   destroy_aggregate_device: { payload: { compositeDeviceId: number }; response: void };
+  get_audio_diagnostics: { payload: undefined; response: AudioDiagnosticsPayload };
   set_playback_features: {
     payload: { crossfadeEnabled: boolean; crossfadeSeconds: number; skipSilenceEnabled: boolean };
     response: void;

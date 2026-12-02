@@ -262,6 +262,8 @@ use player::{ // 实现
 #[cfg(target_os = "macos")]
 use player::{create_aggregate_device, destroy_aggregate_device};
 
+use player::get_audio_diagnostics;
+
 // ---- 命令导入：插件引擎与插件脚本资源 ----
 use plugin_host::commands::{
     plugin_engine_call,
@@ -630,6 +632,7 @@ pub fn run() { // run
             get_audio_device_formats,
             set_output_device, // 实现
             set_audio_output_mode, // 实现
+            get_audio_diagnostics, // 音频诊断面板轮询
             #[cfg(target_os = "macos")]
             create_aggregate_device,
             #[cfg(target_os = "macos")]

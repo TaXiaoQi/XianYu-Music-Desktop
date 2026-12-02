@@ -145,6 +145,40 @@ export interface AirPlayStatePayload {
   volumePercent: number;
 }
 
+// ===== 音频诊断（与 Rust player/audio_diagnostics.rs serde camelCase 一致）=====
+
+export interface ExclusiveAudioDiagnostics {
+  deviceName: string;
+  /** 音源路径：pcm | dop（DSD DoP 直通）。 */
+  feedKind: string;
+  /** 协商出的物理格式编码：float32/int32/int32valid24/int24/int16。 */
+  encoding: string;
+  sampleRate: number;
+  channels: number;
+  nonInterleaved: boolean;
+  ringCapacityBytes: number;
+  ringStoredBytes: number;
+  /** 环形缓冲水位百分比 0-100；会话已收尾为 null。 */
+  ringPercent: number | null;
+}
+
+export interface AirPlayAudioDiagnostics {
+  deviceName: string | null;
+  deviceId: string | null;
+  connected: boolean;
+  reconnecting: boolean;
+  positionSecs: number;
+  durationSecs: number;
+  volumePercent: number;
+  retransmitRequests: number;
+  retransmitPackets: number;
+}
+
+export interface AudioDiagnosticsPayload {
+  exclusive: ExclusiveAudioDiagnostics | null;
+  airplay: AirPlayAudioDiagnostics | null;
+}
+
 // ===== 控制通道（桌面 TCP 遥控，与 Rust control_channel/commands.rs 对齐，serde camelCase）=====
 
 interface ControlChannelDeviceEntry {

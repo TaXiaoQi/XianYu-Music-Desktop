@@ -64,6 +64,10 @@ pub struct SessionShared {
     /// 会话最终死亡（握手重试耗尽；get_state 报未连接，前端走既有重置路径）。
     pub dead: AtomicBool,
     pub volume_percent: AtomicU32,
+    /// 累计重传请求数（接收端检测到 seq 缺口）。
+    pub retransmit_requests: AtomicU64,
+    /// 累计实际重发的 RTP 包数。
+    pub retransmit_packets: AtomicU64,
 }
 
 impl SessionShared {
@@ -133,6 +137,25 @@ impl AirPlayCore {
             let _ = old.cmd_tx.send(SessionCommand::Stop);
         }
         Ok(())
+    }
+
+    /// 诊断快照（音频诊断面板轮询；未连接为 None）。
+    pub fn diagnostics() -> Option<crate::player::audio_diagnostics::AirPlayDiagnostics> {
+        let guard = Self::shared().session.lock().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().map(|handle| {
+            let shared = &handle.shared;
+            crate::player::audio_diagnostics::AirPlayDiagnostics {
+                device_name: Some(handle.device.name.clone()),
+                device_id: Some(handle.device.id.clone()),
+                connected: shared.connected.load(Ordering::Relaxed),
+                reconnecting: shared.reconnecting.load(Ordering::Relaxed),
+                position_secs: shared.position_secs(),
+                duration_secs: shared.duration_secs(),
+                volume_percent: shared.volume_percent.load(Ordering::Relaxed),
+                retransmit_requests: shared.retransmit_requests.load(Ordering::Relaxed),
+                retransmit_packets: shared.retransmit_packets.load(Ordering::Relaxed),
+            }
+        })
     }
 
     fn dispatch<F>(&self, f: F) -> Result<(), String>

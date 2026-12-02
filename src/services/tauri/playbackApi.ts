@@ -3,6 +3,7 @@ import type {
     AudioDevice,
     AudioDeviceFormats,
     AudioOutputStatus,
+    AudioDiagnosticsPayload,
     PlayAudioOptions,
     PrefetchAudioHeadOptions,
     SeekAudioOptions,
@@ -145,6 +146,11 @@ export const playbackApi = {
     },
     destroyAggregateDevice(compositeDeviceId: number): Promise<void> {
         return tauriInvoke("destroy_aggregate_device", { compositeDeviceId });
+    },
+
+    // —— 音频诊断（设置页诊断面板轮询） ——
+    getAudioDiagnostics(): Promise<AudioDiagnosticsPayload> {
+        return tauriInvoke("get_audio_diagnostics");
     },
 
     // —— 播放特性（无缝拼接 / 曲间淡入淡出 / 跳过静音） ——

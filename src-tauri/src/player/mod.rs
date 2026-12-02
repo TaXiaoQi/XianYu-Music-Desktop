@@ -1,5 +1,6 @@
 pub(crate) mod audio_head_cache;
 pub mod ab_loop;
+pub mod audio_diagnostics;
 pub mod buffered_source;
 pub(crate) mod cenc;
 pub mod channel_downmix;
@@ -27,6 +28,7 @@ pub mod stream_cache;
 pub(crate) mod types;
 
 pub use cloud_meta::load_cloud_meta_index;
+pub use audio_diagnostics::get_audio_diagnostics;
 pub use cloud_meta::log_cloud_meta_diag;
 pub use cloud_meta::probe_cloud_head_meta;
 pub use commands::{ // 实现
