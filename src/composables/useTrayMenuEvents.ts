@@ -277,13 +277,15 @@ export function useTrayMenuEvents(router: Router) {
         togglePlay,
         nextSong,
         toggleMode,
+        seekTo,
+        handleVolume,
     } = usePlaybackController();
     const { showDesktopLyrics } = useLyrics();
     const { isDarkTheme, theme } = useThemeSettings();
     const libraryCollections = useLibraryCollections();
     const playbackStore = usePlaybackStore();
     const uiStore = useUiStore();
-    const { playMode } = storeToRefs(playbackStore);
+    const { playMode, currentTime, volume } = storeToRefs(playbackStore);
     const { isMiniMode, skipNextPageTransition } = storeToRefs(uiStore);
 
     const disposers: Array<() => void> = [];
@@ -291,6 +293,7 @@ export function useTrayMenuEvents(router: Router) {
     let stopCustomWatcher: (() => void) | null = null;
     let warmupTimer: number | null = null;
     let heartbeatTimer: number | null = null;
+    let progressTimer: number | null = null;
 
     const buildTraySnapshot = (): TrayMenuStatePayload => ({
         currentSong: currentSong.value,
@@ -306,6 +309,9 @@ export function useTrayMenuEvents(router: Router) {
         useCustomTrayMenu: theme.value.useCustomTrayMenu,
         windowMaterial: theme.value.windowMaterial,
         windowBlurTint: theme.value.windowBlurTint,
+        positionSecs: Math.round(currentTime.value),
+        durationSecs: Math.round(currentSong.value?.duration ?? 0),
+        volumePercent: Math.round(volume.value),
     });
 
     const pushNativeSnapshot = async () => {
@@ -444,6 +450,8 @@ export function useTrayMenuEvents(router: Router) {
 
     const shutdownApp = () => appApi.exitApp();
 
+    // 迷你控制器动作：seek 直传秒数；音量复用 handleVolume 的夹取/存储/
+    // DLNA 投送分流逻辑（用合成 input 事件避免再造一条音量链路）
     const buildActionDeps = () => ({
         prevSong,
         togglePlay,
@@ -455,6 +463,11 @@ export function useTrayMenuEvents(router: Router) {
         revealMainWindow: summonMainWindow,
         openSettings: jumpToSettings,
         quitApp: shutdownApp,
+        seekTo,
+        setVolume: (percent: number) =>
+            handleVolume({
+                target: { value: String(Math.round(percent)) },
+            } as unknown as Event),
         toggleFavorite: () => {
             if (currentSong.value)
                 libraryCollections.toggleFavorite(currentSong.value);
@@ -498,16 +511,20 @@ export function useTrayMenuEvents(router: Router) {
         );
 
         disposers.push(
-            await listen<TrayMenuAction>(APP_TRAY_MENU_EVENT, (event) => {
-                void (async () => {
-                    await handleTrayMenuAction(
-                        event.payload,
-                        buildActionDeps(),
-                    );
-                    await pushNativeSnapshot();
-                    await broadcastSnapshot();
-                })();
-            }),
+            await listen<{ action: TrayMenuAction; payload?: unknown }>(
+                APP_TRAY_MENU_EVENT,
+                (event) => {
+                    void (async () => {
+                        await handleTrayMenuAction(
+                            event.payload.action,
+                            buildActionDeps(),
+                            event.payload.payload,
+                        );
+                        await pushNativeSnapshot();
+                        await broadcastSnapshot();
+                    })();
+                },
+            ),
         );
 
         disposers.push(
@@ -528,6 +545,14 @@ export function useTrayMenuEvents(router: Router) {
             void tauriInvoke("tray_heartbeat").catch(() => {});
         }, 5_000);
         void tauriInvoke("tray_heartbeat").catch(() => {});
+
+        // 迷你控制器进度心跳：播放中每 500ms 补发快照，托盘进度条实时跟随
+        // （broadcastSnapshot 内部自带主题开关与窗口存在性短路）
+        progressTimer = window.setInterval(() => {
+            if (isPlaying.value) {
+                void broadcastSnapshot();
+            }
+        }, 500);
     });
 
     onUnmounted(() => {
@@ -540,6 +565,10 @@ export function useTrayMenuEvents(router: Router) {
         if (heartbeatTimer !== null) {
             window.clearInterval(heartbeatTimer);
             heartbeatTimer = null;
+        }
+        if (progressTimer !== null) {
+            window.clearInterval(progressTimer);
+            progressTimer = null;
         }
     });
 }

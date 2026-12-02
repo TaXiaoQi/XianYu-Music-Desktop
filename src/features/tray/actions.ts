@@ -18,7 +18,8 @@ export const TRAY_MENU_READY_EVENT = TRAY_EVENT_NAMES.ready;
 
 const TRAY_MENU_PANEL_WIDTH = 210;
 export const TRAY_MENU_WINDOW_WIDTH = TRAY_MENU_PANEL_WIDTH;
-export const TRAY_MENU_WINDOW_HEIGHT = 268;
+// 268 基础高度 + 进度/音量两行（迷你控制器）
+export const TRAY_MENU_WINDOW_HEIGHT = 400;
 
 export type TrayMenuAction =
     | "prev-song"
@@ -29,7 +30,9 @@ export type TrayMenuAction =
     | "open-desktop-lyrics"
     | "open-settings"
     | "quit"
-    | "toggle-favorite";
+    | "toggle-favorite"
+    | "seek-to"
+    | "set-volume";
 
 export interface TrayMenuStatePayload {
     currentSong: Song | null;
@@ -46,6 +49,10 @@ export interface TrayMenuStatePayload {
     useCustomTrayMenu: boolean;
     windowMaterial: "none" | "mica" | "acrylic" | "blur" | "sidebar" | "hud" | "liquid";
     windowBlurTint: number;
+    // 迷你控制器：播放进度（秒）与音量（0-100）
+    positionSecs: number;
+    durationSecs: number;
+    volumePercent: number;
 }
 
 export interface TrayMenuActionDeps {
@@ -54,6 +61,8 @@ export interface TrayMenuActionDeps {
     cyclePlayMode: () => void;
     togglePlay: () => void | Promise<unknown>;
     toggleFavorite: () => void | Promise<unknown>;
+    seekTo: (seconds: number) => void | Promise<unknown>;
+    setVolume: (percent: number) => void | Promise<unknown>;
     playMode: Ref<number>;
     isMiniMode: Ref<boolean>;
     showDesktopLyrics: Ref<boolean>;
@@ -80,10 +89,10 @@ async function openSettingsFromTray(deps: TrayMenuActionDeps): Promise<void> {
     await deps.revealMainWindow();
 }
 
-/** 托盘菜单动作分发表：每个动作对应一个独立处理函数。 */
+/** 托盘菜单动作分发表：每个动作对应一个独立处理函数。payload 仅 seek-to/set-volume 需要。 */
 function buildTrayActionHandlers(
     deps: TrayMenuActionDeps,
-): Record<TrayMenuAction, () => unknown> {
+): Record<TrayMenuAction, (payload: unknown) => unknown> {
     return {
         "prev-song": () => {
             deps.prevSong();
@@ -102,16 +111,23 @@ function buildTrayActionHandlers(
         },
         "open-settings": () => openSettingsFromTray(deps),
         quit: () => deps.quitApp(),
+        "seek-to": (payload) =>
+            deps.seekTo(typeof payload === "number" && payload >= 0 ? payload : 0),
+        "set-volume": (payload) =>
+            deps.setVolume(
+                typeof payload === "number" ? Math.max(0, Math.min(100, payload)) : 0,
+            ),
     };
 }
 
 export async function handleTrayMenuAction(
     action: TrayMenuAction,
     deps: TrayMenuActionDeps,
+    payload?: unknown,
 ) {
     const handlers = buildTrayActionHandlers(deps);
     const handler = handlers[action];
     if (handler) {
-        await handler();
+        await handler(payload);
     }
 }
