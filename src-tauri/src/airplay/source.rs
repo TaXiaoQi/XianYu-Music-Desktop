@@ -233,7 +233,32 @@ pub struct PcmSource {
 
 impl PcmSource {
     /// 打开源并初始化解码器。
+    ///
+    /// 前置冷门/杜比格式桥：symphonia 不认识的容器（dsf/dff/ape/wv、
+    /// AC-4/EC-3 m4a）先经 format_bridge 转成标准 WAV 再走常规解码。
     pub fn open(input: &SourceInput) -> Result<PcmSource, String> {
+        match input {
+            SourceInput::LocalFile(path) => {
+                if let Some(wav) = super::format_bridge::bridge_local(path)? {
+                    return Self::open_direct(&SourceInput::LocalFile(
+                        wav.to_string_lossy().into_owned(),
+                    ));
+                }
+                Self::open_direct(input)
+            }
+            SourceInput::Url { url, headers } => {
+                if let Some(wav) = super::format_bridge::bridge_url(url, headers)? {
+                    return Self::open_direct(&SourceInput::LocalFile(
+                        wav.to_string_lossy().into_owned(),
+                    ));
+                }
+                Self::open_direct(input)
+            }
+        }
+    }
+
+    /// 常规打开路径（无桥介入）。
+    fn open_direct(input: &SourceInput) -> Result<PcmSource, String> {
         let mut hint = Hint::new();
         let src: Box<dyn MediaSource> = match input {
             SourceInput::LocalFile(path) => {

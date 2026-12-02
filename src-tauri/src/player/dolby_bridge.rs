@@ -326,47 +326,59 @@ pub fn materialize_plain_file(
     }
 }
 
-/// ffmpeg CLI 把杜比音轨解成标准 WAV（pcm_s16le），限时 90s。
-fn decode_dolby_to_wav(input: &Path, codec: DolbyCodec) -> Result<PathBuf, String> {
+/// 通用 ffmpeg CLI 转码：输入 → 标准 WAV（pcm_s16le），限时 deadline_secs。
+/// dolby 桥与 airplay format_bridge 共用；extra_args 追加在输出参数前
+/// （如 DSD/APE 需要的 `-ar 44100 -ac 2` 降率参数）。
+pub(crate) fn ffmpeg_transcode_to_wav(
+    input: &Path,
+    codec_label: &str,
+    temp_name: &str,
+    extra_args: &[&str],
+    deadline_secs: u64,
+) -> Result<PathBuf, String> {
     let program = crate::ffmpeg_bin::resolve_ffmpeg(None);
-    let out = preferred_temp("wav", "xy_dolby_bridge.wav");
+    let out = preferred_temp("wav", temp_name);
     let mut child = std::process::Command::new(&program)
         .args(["-y", "-i"])
         .arg(input)
         .args(["-vn", "-map", "0:a:0", "-f", "wav", "-c:a", "pcm_s16le"])
+        .args(extra_args)
         .arg(&out)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("启动 ffmpeg 失败: {e}"))?;
 
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(deadline_secs);
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
                 if status.success() && out.exists() {
                     eprintln!(
-                        "[Audio][rust] dolby bridge: {} 解码完成 → {}",
-                        codec.as_str(),
+                        "[Audio][rust] bridge: {codec_label} 解码完成 → {}",
                         out.display()
                     );
                     return Ok(out);
                 }
                 return Err(format!(
-                    "ffmpeg 解码 {} 退出异常: {status}",
-                    codec.as_str()
+                    "ffmpeg 解码 {codec_label} 退出异常: {status}"
                 ));
             }
             Ok(None) => {
                 if Instant::now() > deadline {
                     let _ = child.kill();
-                    return Err("ffmpeg 杜比解码超时(90s)".to_string());
+                    return Err(format!("ffmpeg 解码超时({deadline_secs}s)"));
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
             Err(e) => return Err(format!("等待 ffmpeg 失败: {e}")),
         }
     }
+}
+
+/// ffmpeg CLI 把杜比音轨解成标准 WAV（pcm_s16le），限时 90s。
+fn decode_dolby_to_wav(input: &Path, codec: DolbyCodec) -> Result<PathBuf, String> {
+    ffmpeg_transcode_to_wav(input, codec.as_str(), "xy_dolby_bridge.wav", &[], 90)
 }
 
 /// 顶层桥：probe 命中杜比编码时产出可播放的 WAV reader。

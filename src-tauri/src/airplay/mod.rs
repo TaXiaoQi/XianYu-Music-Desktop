@@ -16,6 +16,7 @@
 pub mod alac;
 pub mod commands;
 pub mod discover;
+pub mod format_bridge;
 pub mod raop;
 pub mod source;
 
