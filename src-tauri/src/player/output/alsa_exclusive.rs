@@ -353,6 +353,8 @@ fn run_alsa_playback(
           let _ = pcm.drop();
           return Ok(());
         }
+        // LoadTrack 仅 macOS CoreAudio 实现：Linux 独占会话走 teardown 重建。
+        ExclusiveControl::LoadTrack { .. } => {}
         ExclusiveControl::SetVolumeBalance {
           enabled,
           target_gain,

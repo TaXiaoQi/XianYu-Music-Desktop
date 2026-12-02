@@ -258,8 +258,48 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                     sink.stop();
                                 }
                                 sink_slot = None;
+                                // macOS LoadTrack：活跃独占会话且新曲与协商格式一致时原地换曲，
+                                // 免 teardown 重协商（设备不停）；不一致回退下方重建路径。
+                                #[cfg(target_os = "macos")]
+                                let loaded_in_place =
+                                    if requested_mode == AudioOutputMode::WasapiExclusive
+                                        && !stream_backed
+                                        && live_mode == AudioOutputMode::WasapiExclusive
+                                    {
+                                        let exclusive_start = begin_at_ms
+                                            .map(Duration::from_millis)
+                                            .unwrap_or(Duration::ZERO);
+                                        exclusive_session.as_ref().is_some_and(|session| {
+                                            session.try_load_track(&track_label, exclusive_start, true)
+                                        })
+                                    } else {
+                                        false
+                                    };
+                                #[cfg(not(target_os = "macos"))]
+                                let loaded_in_place = false;
+
                                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-                                teardown_exclusive_session(&mut exclusive_session);
+                                if !loaded_in_place {
+                                    teardown_exclusive_session(&mut exclusive_session);
+                                }
+
+                                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+                                if loaded_in_place {
+                                    // 原地换曲就位：进度由新音源重写，rig 由轮询头部接管
+                                    active_file_path = track_label;
+                                    audible = true;
+                                    shared_out = None;
+                                    broadcast_output_state(
+                                        &worker_app,
+                                        &worker_status,
+                                        &chosen_device,
+                                        &live_device_label,
+                                        wanted_mode,
+                                        live_mode,
+                                        &downgrade_note,
+                                    );
+                                    return;
+                                }
 
                                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                                 if requested_mode == AudioOutputMode::WasapiExclusive

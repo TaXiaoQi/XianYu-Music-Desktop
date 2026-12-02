@@ -245,6 +245,19 @@ pub(super) fn drain_finished_exclusive(
         .as_ref()
         .and_then(|session| session.try_finished())
     else {
+        // macOS：曲终进入空闲等待（设备不停，供 LoadTrack 原地换曲免重协商），
+        // 空闲超过宽限期统一收尾释放 hog。
+        #[cfg(target_os = "macos")]
+        {
+            const EXCLUSIVE_IDLE_DRAIN: Duration = Duration::from_secs(4);
+            if exclusive_session
+                .as_ref()
+                .is_some_and(|session| session.is_idle_for(EXCLUSIVE_IDLE_DRAIN))
+            {
+                teardown_exclusive_session(exclusive_session);
+                return (true, None);
+            }
+        }
         return (false, None);
     };
 

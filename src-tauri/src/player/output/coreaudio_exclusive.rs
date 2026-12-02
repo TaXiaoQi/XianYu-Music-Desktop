@@ -9,7 +9,8 @@
 #![allow(non_upper_case_globals)]
 
 use super::exclusive_common::{
-  ExclusiveAudioFeed, ExclusiveControl, ExclusiveEncoding, ExclusivePlayRequest,
+  inspect_source_format, LoadTrackRequest, ExclusiveAudioFeed, ExclusiveControl,
+  ExclusiveEncoding, ExclusivePlayRequest,
 };
 use crate::player::dsd_dop::{dop_pcm_rate, parse_dsd_info, DopStreamSource};
 use crate::player::equalizer::{EqualizerHandle, EqualizerSettings};
@@ -21,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// 喂送线程每次读取的帧数。
 const FEED_CHUNK_FRAMES: usize = 2048;
@@ -736,6 +737,8 @@ impl SampleRing {
 /// 喂送线程、实时回调与控制线程之间的共享状态。
 struct ExclusiveShared {
   ring: Arc<SampleRing>,
+  /// 会话协商的采样率（LoadTrack 换链时的格式一致性复核）。
+  sample_rate: u32,
   /// 实时回调是否送出音频（暂停/停止时输出静音）。
   audible: AtomicBool,
   /// 会话是否仍在运行（false 后回调只输出静音并不再取数）。
@@ -761,13 +764,14 @@ struct ExclusiveShared {
   scratch: Mutex<Vec<u8>>,
   /// 无缝装备槽：链构建（会话计划/seek 重建）时写入，运行时线程取走。
   rig_slot: super::exclusive_common::ExclusiveRigSlot,
+  /// 待执行的 LoadTrack 原地换曲请求（控制线程写入，喂送线程消费）。
+  load_request: Mutex<Option<LoadTrackRequest>>,
+  /// 曲终空闲等待标记（设备不停；idle_since 供运行时线程超时收尾）。
+  idle: Arc<AtomicBool>,
+  idle_since: Arc<Mutex<Option<Instant>>>,
 }
 
 impl ExclusiveShared {
-  fn finish_ok(&self) {
-    self.finish.store(FINISH_OK, Ordering::SeqCst);
-  }
-
   fn finish_err(&self, message: String) {
     if let Ok(mut slot) = self.finish_error.lock() {
       *slot = Some(message);
@@ -776,10 +780,33 @@ impl ExclusiveShared {
   }
 
   fn take_seek(&self) -> Option<Duration> {
-    self.seek_request
+    self
+      .seek_request
       .lock()
       .unwrap_or_else(|poisoned| poisoned.into_inner())
       .take()
+  }
+
+  fn take_load(&self) -> Option<LoadTrackRequest> {
+    self
+      .load_request
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .take()
+  }
+
+  fn enter_idle(&self) {
+    self.idle.store(true, Ordering::Relaxed);
+    if let Ok(mut slot) = self.idle_since.lock() {
+      *slot = Some(Instant::now());
+    }
+  }
+
+  fn exit_idle(&self) {
+    self.idle.store(false, Ordering::Relaxed);
+    if let Ok(mut slot) = self.idle_since.lock() {
+      *slot = None;
+    }
   }
 
   fn current_balance_gain(&self) -> f32 {
@@ -915,7 +942,7 @@ struct FeederContext {
   rig_slot: super::exclusive_common::ExclusiveRigSlot,
 }
 
-/// 喂送线程：解码 → 编码 → 环形缓冲。处理 seek 重建与播放结束检测。
+/// 喂送线程：解码 → 编码 → 环形缓冲。处理 seek/LoadTrack 重建、曲终空闲等待与播放结束检测。
 fn run_feeder(
   shared: Arc<ExclusiveShared>,
   context: FeederContext,
@@ -937,6 +964,21 @@ fn run_feeder(
   loop {
     if !shared.running.load(Ordering::Relaxed) {
       return;
+    }
+
+    // LoadTrack：原地换曲（免 teardown 重协商），失败则报错终结会话
+    // （运行时线程经 drain 回落共享模式）。
+    if let Some(load) = shared.take_load() {
+      match rebuild_for_load(&load, &context, &shared) {
+        Ok(next_kind) => {
+          kind = next_kind;
+        }
+        Err(error) => {
+          eprintln!("[coreaudio_exclusive] LoadTrack 换曲失败，终结会话: {error}");
+          shared.finish_err(error);
+          return;
+        }
+      }
     }
 
     // seek：整体重建音源，失败则保留当前播放。
@@ -1033,11 +1075,31 @@ fn run_feeder(
       continue;
     }
 
-    // 音源耗尽：等环形缓冲播完再收尾。
+    // 音源耗尽：等环形缓冲播完，随后进入空闲等待（设备不停）——
+    // LoadTrack 可原地换曲免重协商；长期空闲由运行时线程超时 teardown。
     if shared.source_ended.load(Ordering::Relaxed) {
       if shared.ring.stored_bytes() == 0 {
-        shared.finish_ok();
-        return;
+        shared.enter_idle();
+        loop {
+          if !shared.running.load(Ordering::Relaxed) {
+            return;
+          }
+          if let Some(load) = shared.take_load() {
+            match rebuild_for_load(&load, &context, &shared) {
+              Ok(next_kind) => {
+                kind = next_kind;
+                break;
+              }
+              Err(error) => {
+                eprintln!("[coreaudio_exclusive] 空闲期 LoadTrack 换曲失败，终结会话: {error}");
+                shared.finish_err(error);
+                return;
+              }
+            }
+          }
+          thread::sleep(Duration::from_millis(50));
+        }
+        continue;
       }
       thread::sleep(Duration::from_millis(10));
       continue;
@@ -1114,6 +1176,110 @@ fn run_feeder(
 // ---------------------------------------------------------------------------
 // 会话计划（协商结果）
 // ---------------------------------------------------------------------------
+
+/// LoadTrack 原地换曲：按会话模式重建音源（管线整链 / 单链 open / DoP 重开）。
+/// 设备物理格式不变（线程侧已核对源格式一致）；这里复核声道/采样率，
+/// 不一致时报错终结会话，由运行时线程回落共享模式。
+fn rebuild_for_load(
+  load: &LoadTrackRequest,
+  context: &FeederContext,
+  shared: &Arc<ExclusiveShared>,
+) -> Result<FeedKind, String> {
+  let lower = load.path.to_lowercase();
+  let is_dsd = lower.ends_with(".dsf") || lower.ends_with(".dff");
+
+  let next_kind = if is_dsd {
+    // DoP：兼容性核对（线程侧）已保证 dop 速率/声道与当前协商一致。
+    let info = parse_dsd_info(&load.path)?;
+    let dop_rate = dop_pcm_rate(info.dsd_rate)
+      .ok_or_else(|| "LoadTrack: DSD 速率无 DoP 映射".to_string())?;
+    let mut source = DopStreamSource::open(&load.path, &info)?;
+    let skip_frames = (load.start_time.as_secs_f64() * dop_rate as f64).round() as u64;
+    let actual_start_frame = source.seek_to_frame(skip_frames)?;
+    context
+      .progress
+      .sample_rate
+      .store(dop_rate, Ordering::Relaxed);
+    context
+      .progress
+      .channels
+      .store(info.channels as u32, Ordering::Relaxed);
+    context
+      .progress
+      .samples_played
+      .store(actual_start_frame * info.channels as u64, Ordering::Relaxed);
+    context.progress.visualizer.reset();
+    FeedKind::Dop {
+      source,
+      rate: dop_rate,
+      channels: info.channels as u32,
+    }
+  } else {
+    let rebuilt = if context.pipeline {
+      // 无缝管线模式：LoadTrack = 整链重建（新 rig 经 rig_slot 交还运行时线程）
+      match open_gapless_chain(
+        &load.path,
+        load.start_time,
+        context.progress.clone(),
+        shared.current_balance_gain(),
+        context.equalizer.clone(),
+        context.sound_effect.clone(),
+        context.user_volume.clone(),
+        context.features,
+      ) {
+        Ok(chain) => {
+          let (rate, channels) = (chain.rate, chain.channels);
+          let next_feed = ExclusiveAudioFeed::from_chain_parts(
+            chain.head,
+            chain.loudness.clone(),
+            channels,
+            context.progress.clone(),
+          );
+          if let Ok(mut slot) = context.rig_slot.lock() {
+            *slot = Some((chain.rig, chain.loudness));
+          }
+          Some((next_feed, rate, channels))
+        }
+        Err(error) => {
+          eprintln!("[coreaudio_exclusive] LoadTrack 重建无缝管线失败，回退单链: {error}");
+          None
+        }
+      }
+    } else {
+      None
+    };
+    let rebuilt = rebuilt.or_else(|| {
+      ExclusiveAudioFeed::open(
+        &load.path,
+        load.start_time,
+        context.progress.clone(),
+        shared.current_balance_gain(),
+        context.equalizer.clone(),
+        context.sound_effect.clone(),
+        context.user_volume.clone(),
+        context.bit_perfect,
+      )
+      .ok()
+      .map(|(feed, rate, channels, _)| (feed, rate, channels))
+    });
+    let (next_feed, rate, channels) =
+      rebuilt.ok_or_else(|| "LoadTrack: 音源打开失败".to_string())?;
+    if channels as u32 != shared.channels || rate != shared.sample_rate {
+      return Err(format!(
+        "LoadTrack: 源格式 {rate}Hz/{channels}ch 与设备协商 {}Hz/{}ch 不一致",
+        shared.sample_rate, shared.channels
+      ));
+    }
+    FeedKind::Pcm(next_feed)
+  };
+
+  shared.ring.clear();
+  shared.source_ended.store(false, Ordering::Relaxed);
+  shared.finish.store(FINISH_NONE, Ordering::SeqCst);
+  shared.audible.store(load.is_playing, Ordering::Relaxed);
+  shared.exit_idle();
+  Ok(next_kind)
+}
 
 /// 协商完成后的会话计划。
 struct SessionPlan {
@@ -1363,6 +1529,9 @@ pub(crate) struct CoreAudioExclusivePlayback {
   active_device_name: String,
   /// 无缝装备槽（会话计划/seek 重建时由会话线程写入）。
   rig_slot: super::exclusive_common::ExclusiveRigSlot,
+  /// 曲终空闲标记（与 ExclusiveShared 共享；idle_since 供超时收尾）。
+  idle: Arc<AtomicBool>,
+  idle_since: Arc<Mutex<Option<Instant>>>,
 }
 
 impl CoreAudioExclusivePlayback {
@@ -1374,10 +1543,19 @@ impl CoreAudioExclusivePlayback {
     let rig_slot: super::exclusive_common::ExclusiveRigSlot =
       Arc::new(std::sync::Mutex::new(None));
     let rig_slot_for_thread = rig_slot.clone();
+    let idle = Arc::new(AtomicBool::new(false));
+    let idle_since = Arc::new(Mutex::new(None));
+    let (idle_for_thread, idle_since_for_thread) = (idle.clone(), idle_since.clone());
 
     let join_handle = thread::spawn(move || {
-      let outcome =
-        run_exclusive_playback(request, control_rx, init_tx, rig_slot_for_thread);
+      let outcome = run_exclusive_playback(
+        request,
+        control_rx,
+        init_tx,
+        rig_slot_for_thread,
+        idle_for_thread,
+        idle_since_for_thread,
+      );
       if let Err(error) = &outcome {
         eprintln!("Core Audio exclusive playback failed: {error}");
       }
@@ -1391,6 +1569,8 @@ impl CoreAudioExclusivePlayback {
         join_handle: Some(join_handle),
         active_device_name,
         rig_slot,
+        idle,
+        idle_since,
       }),
       Ok(Err(error)) => {
         let _ = control_tx.send(ExclusiveControl::Stop);
@@ -1473,6 +1653,58 @@ impl CoreAudioExclusivePlayback {
       )),
     }
   }
+
+  /// 曲终空闲等待是否已超过 timeout（设备不停，供运行时线程超时收尾）。
+  pub(crate) fn is_idle_for(&self, timeout: Duration) -> bool {
+    if !self.idle.load(Ordering::Relaxed) {
+      return false;
+    }
+    self
+      .idle_since
+      .lock()
+      .map(|slot| slot.map(|at| at.elapsed() >= timeout).unwrap_or(false))
+      .unwrap_or(false)
+  }
+
+  /// 尝试原地换曲（免 teardown 重协商）：仅当会话仍存活且新曲与当前
+  /// 设备协商格式一致时发送 LoadTrack。返回 false 交回调用方走重建路径。
+  pub(crate) fn try_load_track(
+    &self,
+    path: &str,
+    start_time: Duration,
+    is_playing: bool,
+  ) -> bool {
+    if self.try_finished().is_some() {
+      return false;
+    }
+    let Some(plan) = plan_snapshot() else {
+      return false;
+    };
+    let lower = path.to_lowercase();
+    let is_dsd = lower.ends_with(".dsf") || lower.ends_with(".dff");
+    let compatible = if plan.feed_kind == "dop" {
+      is_dsd
+        && parse_dsd_info(path).is_ok_and(|info| {
+          dop_pcm_rate(info.dsd_rate) == Some(plan.sample_rate)
+            && info.channels as u32 == plan.channels
+        })
+    } else if is_dsd {
+      false
+    } else {
+      inspect_source_format(path).is_some_and(|(rate, channels)| {
+        rate == plan.sample_rate && channels as u32 == plan.channels
+      })
+    };
+    if !compatible {
+      return false;
+    }
+    let _ = self.tx.send(ExclusiveControl::LoadTrack {
+      path: path.to_string(),
+      start_time,
+      is_playing,
+    });
+    true
+  }
 }
 
 impl Drop for CoreAudioExclusivePlayback {
@@ -1537,6 +1769,23 @@ fn clear_exclusive_diagnostics() {
   *EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
 
+/// 当前会话协商计划快照（try_load_track 的格式一致性核对数据源）。
+struct PlanSnapshot {
+  feed_kind: &'static str,
+  sample_rate: u32,
+  channels: u32,
+}
+
+fn plan_snapshot() -> Option<PlanSnapshot> {
+  let guard = EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner());
+  let entry = guard.as_ref()?;
+  Some(PlanSnapshot {
+    feed_kind: entry.feed_kind,
+    sample_rate: entry.sample_rate,
+    channels: entry.channels,
+  })
+}
+
 /// 独占会话诊断快照（音频诊断命令调用）。
 pub fn diagnostics_snapshot() -> Option<super::super::audio_diagnostics::ExclusiveDiagnostics> {
   let guard = EXCLUSIVE_DIAG.lock().unwrap_or_else(|p| p.into_inner());
@@ -1599,6 +1848,8 @@ fn run_exclusive_playback(
   control_rx: Receiver<ExclusiveControl>,
   init_tx: std::sync::mpsc::SyncSender<Result<String, String>>,
   rig_slot: super::exclusive_common::ExclusiveRigSlot,
+  idle: Arc<AtomicBool>,
+  idle_since: Arc<Mutex<Option<Instant>>>,
 ) -> Result<(), String> {
   request
     .user_volume
@@ -1631,6 +1882,7 @@ fn run_exclusive_playback(
 
   let shared = ExclusiveShared {
     ring: Arc::new(SampleRing::new(ring_capacity)),
+    sample_rate: plan.sample_rate,
     audible: AtomicBool::new(request.is_playing),
     running: AtomicBool::new(true),
     source_ended: AtomicBool::new(false),
@@ -1644,6 +1896,9 @@ fn run_exclusive_playback(
     non_interleaved: plan.non_interleaved,
     scratch: Mutex::new(Vec::new()),
     rig_slot,
+    load_request: Mutex::new(None),
+    idle,
+    idle_since,
   };
   // PCM 链的归一化句柄预填，控制线程可立刻写增益。
   if let FeedKind::Pcm(feed) = &mut plan.kind {
@@ -1732,6 +1987,17 @@ fn control_loop(
         }
         shared.ring.notify.notify_all();
       }
+      Ok(ExclusiveControl::LoadTrack { path, start_time, is_playing }) => {
+        shared.audible.store(is_playing, Ordering::Relaxed);
+        if let Ok(mut slot) = shared.load_request.lock() {
+          *slot = Some(LoadTrackRequest {
+            path,
+            start_time,
+            is_playing,
+          });
+        }
+        shared.ring.notify.notify_all();
+      }
       Ok(ExclusiveControl::Stop) => return Ok(()),
       Ok(ExclusiveControl::SetVolumeBalance { enabled, target_gain }) => {
         let next_gain = if enabled { target_gain } else { 1.0 };
@@ -1777,6 +2043,7 @@ fn control_loop(
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::sync::atomic::AtomicU64;
 
   fn asbd(bits: u32, flags: u32, bytes_per_frame: u32, channels: u32) -> AudioStreamBasicDescription {
     AudioStreamBasicDescription {
@@ -1847,5 +2114,157 @@ mod tests {
     // 无位深偏好：Float32 优先（全量候选表首位）。
     assert!(encoding_preference(ExclusiveEncoding::Float32, None)
       < encoding_preference(ExclusiveEncoding::Int24, None));
+  }
+
+  // ---- LoadTrack 原地换曲（rebuild_for_load 单链路径） ----
+
+  /// 生成 44100Hz/2ch/16bit PCM WAV（1 秒正弦）。
+  fn write_test_wav(path: &std::path::Path, sample_rate: u32, channels: u16) {
+    use std::io::Write;
+    let frames = sample_rate as usize;
+    let data_len = frames * channels as usize * 2;
+    let mut file = std::fs::File::create(path).unwrap();
+    let mut chunk: Vec<u8> = Vec::new();
+    chunk.extend_from_slice(b"RIFF");
+    chunk.extend_from_slice(&(36 + data_len as u32).to_le_bytes());
+    chunk.extend_from_slice(b"WAVE");
+    chunk.extend_from_slice(b"fmt ");
+    chunk.extend_from_slice(&16u32.to_le_bytes());
+    chunk.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    chunk.extend_from_slice(&channels.to_le_bytes());
+    chunk.extend_from_slice(&sample_rate.to_le_bytes());
+    chunk.extend_from_slice(&(sample_rate * channels as u32 * 2).to_le_bytes());
+    chunk.extend_from_slice(&(channels * 2).to_le_bytes());
+    chunk.extend_from_slice(&16u16.to_le_bytes());
+    chunk.extend_from_slice(b"data");
+    chunk.extend_from_slice(&(data_len as u32).to_le_bytes());
+    for i in 0..frames {
+      for _ in 0..channels {
+        let sample = (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / sample_rate as f32)
+          .sin()
+          * 0.5;
+        chunk.extend_from_slice(&((sample * i16::MAX as f32) as i16).to_le_bytes());
+      }
+    }
+    let _ = file.write_all(&chunk);
+  }
+
+  fn test_shared(sample_rate: u32, channels: u32) -> Arc<ExclusiveShared> {
+    Arc::new(ExclusiveShared {
+      ring: Arc::new(SampleRing::new(1 << 16)),
+      sample_rate,
+      audible: AtomicBool::new(true),
+      running: AtomicBool::new(true),
+      source_ended: AtomicBool::new(false),
+      finish: AtomicU8::new(FINISH_NONE),
+      finish_error: Mutex::new(None),
+      seek_request: Mutex::new(None),
+      normalizer: Mutex::new(None),
+      balance_gain: Mutex::new(1.0),
+      bytes_per_frame: (channels as usize) * 2,
+      channels,
+      non_interleaved: false,
+      scratch: Mutex::new(Vec::new()),
+      rig_slot: Arc::new(std::sync::Mutex::new(None)),
+      load_request: Mutex::new(None),
+      idle: Arc::new(AtomicBool::new(false)),
+      idle_since: Arc::new(Mutex::new(None)),
+    })
+  }
+
+  fn test_context(path: String, progress: Arc<SharedProgress>) -> FeederContext {
+    FeederContext {
+      path,
+      bit_perfect: false,
+      pipeline: false,
+      progress,
+      equalizer: Arc::new(EqualizerHandle::new(EqualizerSettings::default())),
+      sound_effect: Arc::new(SoundEffectHandle::new(SoundEffectSettings::default())),
+      user_volume: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
+      features: crate::player::types::PlaybackFeatures::default(),
+      rig_slot: Arc::new(std::sync::Mutex::new(None)),
+    }
+  }
+
+  fn test_progress() -> Arc<SharedProgress> {
+    Arc::new(SharedProgress {
+      is_playing: Arc::new(AtomicBool::new(false)),
+      total_duration_secs: Arc::new(AtomicU64::default()),
+      buffered: Arc::new(crate::player::types::BufferedMonitor::new()),
+      start_failed_reason: Arc::new(std::sync::Mutex::new(None)),
+      start_failed: Arc::new(AtomicBool::new(false)),
+      visualizer: Arc::new(crate::player::types::SharedVisualizer::new()),
+      channels: Arc::new(AtomicU32::from(2)),
+      sample_rate: Arc::new(AtomicU32::from(44_100)),
+      samples_played: Arc::new(AtomicU64::default()),
+      skipped_samples: Arc::new(AtomicU64::default()),
+      ab_loop: Arc::new(crate::player::ab_loop::AbLoopState::new()),
+    })
+  }
+
+  /// feed→finish→load→feed 序列核心：换曲重建成功后环形缓冲清空、
+  /// 耗尽/空闲/结束标记复位、audible 随 is_playing、进度落到起点。
+  #[test]
+  fn load_track_rebuilds_pcm_feed_and_resets_state() {
+    let dir = std::env::temp_dir().join(format!(
+      "xianyu_loadtrack_{}",
+      std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("a.wav");
+    write_test_wav(&wav, 44_100, 2);
+
+    let progress = test_progress();
+    let shared = test_shared(44_100, 2);
+    let context = test_context(wav.to_string_lossy().into_owned(), progress.clone());
+
+    // 模拟曲终空闲
+    shared.source_ended.store(true, Ordering::Relaxed);
+    shared.enter_idle();
+    // 环形缓冲预置残留数据，LoadTrack 应清空
+    let _ = shared.ring.push_cancellable(&[0u8; 128], &shared.running);
+
+    let load = LoadTrackRequest {
+      path: wav.to_string_lossy().into_owned(),
+      start_time: Duration::from_millis(250),
+      is_playing: true,
+    };
+    let kind = rebuild_for_load(&load, &context, &shared).expect("rebuild ok");
+    assert!(matches!(kind, FeedKind::Pcm(_)));
+    assert_eq!(shared.ring.stored_bytes(), 0);
+    assert!(!shared.source_ended.load(Ordering::Relaxed));
+    assert_eq!(shared.finish.load(Ordering::SeqCst), FINISH_NONE);
+    assert!(shared.audible.load(Ordering::Relaxed));
+    assert!(!shared.idle.load(Ordering::Relaxed));
+    // 进度写入起点（250ms @44100×2ch）
+    let expect = (0.25_f64 * 44_100.0 * 2.0).round() as u64;
+    assert_eq!(progress.samples_played.load(Ordering::Relaxed), expect);
+    assert_eq!(progress.sample_rate.load(Ordering::Relaxed), 44_100);
+
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  /// 源格式与设备协商不一致（48000 vs 44100）：拒绝并报错（会话终结回落共享）。
+  #[test]
+  fn load_track_rejects_format_mismatch() {
+    let dir = std::env::temp_dir().join(format!(
+      "xianyu_loadtrack_mismatch_{}",
+      std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("b.wav");
+    write_test_wav(&wav, 48_000, 2);
+
+    let shared = test_shared(44_100, 2);
+    let context = test_context(String::new(), test_progress());
+    let load = LoadTrackRequest {
+      path: wav.to_string_lossy().into_owned(),
+      start_time: Duration::ZERO,
+      is_playing: true,
+    };
+    let result = rebuild_for_load(&load, &context, &shared);
+    assert!(result.is_err(), "48000Hz 源不得换入 44100Hz 会话");
+
+    let _ = std::fs::remove_dir_all(&dir);
   }
 }

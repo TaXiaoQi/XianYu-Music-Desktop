@@ -44,10 +44,23 @@ pub(crate) type ExclusiveRigSlot = Arc<
 /// 播放线程消费的控制命令。
 pub(crate) enum ExclusiveControl {
   Seek { time: Duration, is_playing: bool },
+  /// 原地换曲（免 teardown 重协商；仅 macOS CoreAudio 实现，其余平台忽略）。
+  LoadTrack {
+    path: String,
+    start_time: Duration,
+    is_playing: bool,
+  },
   Stop,
   SetVolumeBalance { enabled: bool, target_gain: f32 },
   SetEqualizerSettings { settings: EqualizerSettings },
   SetSoundEffectSettings { settings: SoundEffectSettings },
+}
+
+/// LoadTrack 原地换曲请求（喂送线程经共享槽消费）。
+pub(crate) struct LoadTrackRequest {
+  pub path: String,
+  pub start_time: Duration,
+  pub is_playing: bool,
 }
 
 /// 独占输出使用的采样编码。
@@ -273,9 +286,17 @@ fn tpdf_dither() -> f32 {
   next_uniform() + next_uniform() - 1.0
 }
 
+/// 轻量探测音源采样率/声道（LoadTrack 免重协商的格式一致性核对）。
+/// 只开解码器读元数据，不触碰进度共享状态。
+pub(crate) fn inspect_source_format(path: &str) -> Option<(u32, u16)> {
+  let file = File::open(path).ok()?;
+  let reader = BufReader::with_capacity(64 * 1024, file);
+  let decoder = Decoder::new(reader).ok()?;
+  Some((decoder.sample_rate(), decoder.channels()))
+}
+
 /// 从文件头探测 PCM 位深（FLAC STREAMINFO / WAVE fmt / AIFF COMM）。
-pub(crate) fn probe_source_bit_depth(path: &str) -> Option<u8> {
-  let mut file = File::open(path).ok()?;
+pub(crate) fn probe_source_bit_depth(path: &str) -> Option<u8> {  let mut file = File::open(path).ok()?;
   let mut head = [0u8; 64];
   let read_len = file.read(&mut head).ok()?;
   let head = &head[..read_len];
