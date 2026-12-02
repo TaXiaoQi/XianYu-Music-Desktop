@@ -759,6 +759,8 @@ struct ExclusiveShared {
   non_interleaved: bool,
   /// 回调拆面/复制的暂存区（仅 IOProc 线程访问）。
   scratch: Mutex<Vec<u8>>,
+  /// 无缝装备槽：链构建（会话计划/seek 重建）时写入，运行时线程取走。
+  rig_slot: super::exclusive_common::ExclusiveRigSlot,
 }
 
 impl ExclusiveShared {
@@ -903,10 +905,14 @@ enum FeedKind {
 struct FeederContext {
   path: String,
   bit_perfect: bool,
+  /// 无缝管线模式：seek 重建走整链重建（而非单文件解码链）。
+  pipeline: bool,
   progress: Arc<SharedProgress>,
   equalizer: Arc<EqualizerHandle>,
   sound_effect: Arc<SoundEffectHandle>,
   user_volume: Arc<AtomicU32>,
+  features: crate::player::types::PlaybackFeatures,
+  rig_slot: super::exclusive_common::ExclusiveRigSlot,
 }
 
 /// 喂送线程：解码 → 编码 → 环形缓冲。处理 seek 重建与播放结束检测。
@@ -939,28 +945,64 @@ fn run_feeder(
       shared.ring.clear();
       match &mut kind {
         FeedKind::Pcm(feed) => {
-          match ExclusiveAudioFeed::open(
-            &context.path,
-            time,
-            context.progress.clone(),
-            shared.current_balance_gain(),
-            context.equalizer.clone(),
-            context.sound_effect.clone(),
-            context.user_volume.clone(),
-            context.bit_perfect,
-          ) {
-            Ok((next_feed, _, _, _)) => {
-              next_feed
-                .normalizer_handle
-                .set_target_gain(shared.current_balance_gain());
-              if let Ok(mut slot) = shared.normalizer.lock() {
-                *slot = Some(next_feed.normalizer_handle.clone());
+          let rebuilt = if context.pipeline {
+            // 无缝管线模式：seek = 整链重建（新 rig 经 rig_slot 交还运行时线程）
+            match open_gapless_chain(
+              &context.path,
+              time,
+              context.progress.clone(),
+              shared.current_balance_gain(),
+              context.equalizer.clone(),
+              context.sound_effect.clone(),
+              context.user_volume.clone(),
+              context.features,
+            ) {
+              Ok(chain) => {
+                let next_feed = ExclusiveAudioFeed::from_chain_parts(
+                  chain.head,
+                  chain.loudness.clone(),
+                  chain.channels,
+                  context.progress.clone(),
+                );
+                if let Ok(mut slot) = context.rig_slot.lock() {
+                  *slot = Some((chain.rig, chain.loudness));
+                }
+                Some(next_feed)
               }
-              *feed = next_feed;
+              Err(error) => {
+                eprintln!("[coreaudio_exclusive] seek 重建无缝管线失败，回退单链: {error}");
+                None
+              }
             }
-            Err(error) => {
+          } else {
+            None
+          };
+          let next_feed = rebuilt.or_else(|| {
+            ExclusiveAudioFeed::open(
+              &context.path,
+              time,
+              context.progress.clone(),
+              shared.current_balance_gain(),
+              context.equalizer.clone(),
+              context.sound_effect.clone(),
+              context.user_volume.clone(),
+              context.bit_perfect,
+            )
+            .map(|(feed, _, _, _)| feed)
+            .map_err(|error| {
               eprintln!("[coreaudio_exclusive] seek 打开新音源失败，保留当前播放: {error}");
+              error
+            })
+            .ok()
+          });
+          if let Some(next_feed) = next_feed {
+            next_feed
+              .normalizer_handle
+              .set_target_gain(shared.current_balance_gain());
+            if let Ok(mut slot) = shared.normalizer.lock() {
+              *slot = Some(next_feed.normalizer_handle.clone());
             }
+            *feed = next_feed;
           }
         }
         FeedKind::Dop { source, rate, channels } => {
@@ -1160,17 +1202,121 @@ fn try_dop_plan(
   }))
 }
 
-/// 组装会话计划：DoP 直通优先，失败回退 PCM 协商。
+/// 无缝管线打开：与共享模式同构的来源装配（杜比桥 → WAV / 明文|qmc 解密），
+/// 再组装 GaplessChain（含预拼接槽位与 transition，供 PrepareNext 预拼接）。
+#[allow(clippy::too_many_arguments)]
+fn open_gapless_chain(
+  path: &str,
+  start_time: Duration,
+  progress: Arc<SharedProgress>,
+  balance_gain: f32,
+  equalizer_rig: Arc<EqualizerHandle>,
+  effect_rig: Arc<SoundEffectHandle>,
+  user_volume: Arc<AtomicU32>,
+  features: crate::player::types::PlaybackFeatures,
+) -> Result<crate::player::source_pipeline::GaplessChain, String> {
+  let reader: Box<dyn crate::player::stream_cache::ReadSeek + Send + Sync> =
+    if let Some((wav_reader, _codec)) =
+      crate::player::source_pipeline::bridge_local_file(std::path::Path::new(path))
+    {
+      wav_reader
+    } else if let Some(handle) =
+      crate::player::source_pipeline::open_disk_track(std::path::Path::new(path))
+    {
+      Box::new(handle)
+    } else {
+      return Err("本地音频文件打开失败".to_string());
+    };
+  crate::player::source_pipeline::build_gapless_chain(
+    reader,
+    &progress,
+    Some(start_time),
+    balance_gain,
+    equalizer_rig,
+    effect_rig,
+    user_volume,
+    None,
+    features,
+  )
+  .ok_or_else(|| "无缝管线构建失败".to_string())
+}
+
+/// 组装会话计划：DoP 直通优先，无缝管线次之，失败回退 PCM 单链。
 fn build_session_plan(
   device: AudioDeviceID,
   stream: AudioStreamID,
   request: &ExclusivePlayRequest,
+  rig_slot: &super::exclusive_common::ExclusiveRigSlot,
 ) -> Result<SessionPlan, String> {
   if request.dsd_native_passthrough {
     match try_dop_plan(device, stream, request) {
       Ok(Some(plan)) => return Ok(plan),
       Ok(None) => {}
       Err(error) => return Err(error),
+    }
+  }
+
+  let lower = request.path.to_lowercase();
+  let wants_pipeline = request.pipeline
+    && !request.bit_perfect
+    && !lower.ends_with(".dsf")
+    && !lower.ends_with(".dff");
+  if wants_pipeline {
+    match open_gapless_chain(
+      &request.path,
+      request.start_time,
+      request.progress.clone(),
+      request.volume_balance_gain,
+      request.equalizer_handle.clone(),
+      request.sound_effect_handle.clone(),
+      request.user_volume.clone(),
+      request.features,
+    ) {
+      Ok(chain) => {
+        let rate = chain.rate;
+        let channels = chain.channels;
+        // 位深偏好沿用单链探测（管线内 DSP 输出 f32，仅影响设备格式协商）
+        let preferred_depth =
+          super::exclusive_common::probe_source_bit_depth(&request.path);
+        match set_nominal_rate(device, rate).and_then(|_| {
+          negotiate_physical_format(stream, rate, channels, preferred_depth, false)
+        }) {
+          Ok((actual, encoding)) => {
+            let non_interleaved =
+              actual.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0;
+            let bytes_per_frame = if non_interleaved {
+              actual.mBytesPerFrame * actual.mChannelsPerFrame
+            } else {
+              actual.mBytesPerFrame
+            } as usize;
+            if let Ok(mut slot) = rig_slot.lock() {
+              *slot = Some((chain.rig, chain.loudness.clone()));
+            }
+            let feed = ExclusiveAudioFeed::from_chain_parts(
+              chain.head,
+              chain.loudness,
+              chain.channels,
+              request.progress.clone(),
+            );
+            return Ok(SessionPlan {
+              kind: FeedKind::Pcm(feed),
+              encoding,
+              bytes_per_frame,
+              channels: channels as u32,
+              non_interleaved,
+              sample_rate: rate,
+            });
+          }
+          Err(error) => {
+            eprintln!(
+              "[coreaudio_exclusive] 无缝管线格式协商失败，回退单链: {error}"
+            );
+          }
+        }
+      }
+      Err(error) => {
+        eprintln!("[coreaudio_exclusive] 无缝管线构建失败，回退单链: {error}");
+      }
     }
   }
 
@@ -1215,6 +1361,8 @@ pub(crate) struct CoreAudioExclusivePlayback {
   result_rx: Receiver<Result<(), String>>,
   join_handle: Option<JoinHandle<()>>,
   active_device_name: String,
+  /// 无缝装备槽（会话计划/seek 重建时由会话线程写入）。
+  rig_slot: super::exclusive_common::ExclusiveRigSlot,
 }
 
 impl CoreAudioExclusivePlayback {
@@ -1223,9 +1371,13 @@ impl CoreAudioExclusivePlayback {
     let (control_tx, control_rx) = channel::<ExclusiveControl>();
     let (init_tx, init_rx) = std::sync::mpsc::sync_channel::<Result<String, String>>(1);
     let (result_tx, result_rx) = channel::<Result<(), String>>();
+    let rig_slot: super::exclusive_common::ExclusiveRigSlot =
+      Arc::new(std::sync::Mutex::new(None));
+    let rig_slot_for_thread = rig_slot.clone();
 
     let join_handle = thread::spawn(move || {
-      let outcome = run_exclusive_playback(request, control_rx, init_tx);
+      let outcome =
+        run_exclusive_playback(request, control_rx, init_tx, rig_slot_for_thread);
       if let Err(error) = &outcome {
         eprintln!("Core Audio exclusive playback failed: {error}");
       }
@@ -1238,6 +1390,7 @@ impl CoreAudioExclusivePlayback {
         result_rx,
         join_handle: Some(join_handle),
         active_device_name,
+        rig_slot,
       }),
       Ok(Err(error)) => {
         let _ = control_tx.send(ExclusiveControl::Stop);
@@ -1262,6 +1415,21 @@ impl CoreAudioExclusivePlayback {
 
   pub(crate) fn active_device_name(&self) -> &str {
     &self.active_device_name
+  }
+
+  /// 取走无缝装备（会话计划产出或 seek 重建替换）。
+  /// 运行时线程每个轮询节拍调用：Some = 新 rig 就位（预拼接/transition 监听换新）。
+  pub(crate) fn take_gapless_rig(
+    &mut self,
+  ) -> Option<(
+    crate::player::source_pipeline::GaplessRig,
+    crate::player::loudness::VolumeNormalizerHandle,
+  )> {
+    if let Ok(mut slot) = self.rig_slot.lock() {
+      slot.take()
+    } else {
+      None
+    }
   }
 
   pub(crate) fn seek(&self, time: Duration, is_playing: bool) {
@@ -1347,6 +1515,7 @@ fn run_exclusive_playback(
   request: ExclusivePlayRequest,
   control_rx: Receiver<ExclusiveControl>,
   init_tx: std::sync::mpsc::SyncSender<Result<String, String>>,
+  rig_slot: super::exclusive_common::ExclusiveRigSlot,
 ) -> Result<(), String> {
   request
     .user_volume
@@ -1367,7 +1536,7 @@ fn run_exclusive_playback(
     }
   };
 
-  let mut plan = match build_session_plan(device, stream, &request) {
+  let mut plan = match build_session_plan(device, stream, &request, &rig_slot) {
     Ok(plan) => plan,
     Err(error) => {
       let _ = init_tx.send(Err(error.clone()));
@@ -1391,6 +1560,7 @@ fn run_exclusive_playback(
     channels: plan.channels,
     non_interleaved: plan.non_interleaved,
     scratch: Mutex::new(Vec::new()),
+    rig_slot,
   };
   // PCM 链的归一化句柄预填，控制线程可立刻写增益。
   if let FeedKind::Pcm(feed) = &mut plan.kind {
@@ -1420,10 +1590,13 @@ fn run_exclusive_playback(
   let context = FeederContext {
     path: request.path.clone(),
     bit_perfect: request.bit_perfect,
+    pipeline: request.pipeline && !request.bit_perfect,
     progress: request.progress.clone(),
     equalizer: request.equalizer_handle.clone(),
     sound_effect: request.sound_effect_handle.clone(),
     user_volume: request.user_volume.clone(),
+    features: request.features,
+    rig_slot: shared.rig_slot.clone(),
   };
   let feeder = {
     let shared = shared.clone();

@@ -9,28 +9,38 @@ pub(crate) struct GaplessRig {
     pub crossfade_ms: Arc<AtomicU64>,
 }
 
-fn feed_decoder_chain<R>(
+/// 无缝管线链头：不含 TimedSource（独占喂送路径自行计数进度，链内再加
+/// TimedSource 会双计）；共享模式由 feed_decoder_chain 外层补 TimedSource。
+pub(crate) type GaplessChainHead = Box<dyn Source<Item = f32> + Send>;
+
+/// 组装完成的无缝管线：链头 + 无缝装备 + 响度句柄 + 采样格式。
+pub(crate) struct GaplessChain {
+    pub head: GaplessChainHead,
+    pub rig: GaplessRig,
+    pub loudness: VolumeNormalizerHandle,
+    pub rate: u32,
+    pub channels: u16,
+}
+
+/// 组装"解码 → 下混 → 攒块 → 跳静音 → 队列拼接 → 预读缓冲 → DSP 链 →
+/// 限幅 → AB 循环"管线（不含 TimedSource 与输出 Sink）。
+/// 共享模式：feed_decoder_chain 补 TimedSource 后 append sink；
+/// 独占模式：链头直接作为 ExclusiveAudioFeed 音源（设备层对音源无感）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_gapless_chain<R>(
     reader: R,
-    backend: &Option<SharedOutputBackend>,
-    sink_slot: &mut Option<Sink>,
     live_progress: &Arc<SharedProgress>,
     resume_from: Option<Duration>,
     balance_gain: f32,
-    loudness_slot: &mut Option<VolumeNormalizerHandle>,
     equalizer_rig: Arc<crate::player::equalizer::EqualizerHandle>,
     effect_rig: Arc<crate::player::sound_effect::SoundEffectHandle>,
     master_volume: Arc<AtomicU32>,
     origin_note: Option<String>,
     features: crate::player::types::PlaybackFeatures,
-) -> Option<GaplessRig>
+) -> Option<GaplessChain>
 where
     R: Read + Seek + Send + Sync + 'static,
 {
-    let Some(backend) = backend else {
-        return None;
-    };
-    *sink_slot = backend.create_sink().ok();
-
     let buffered_reader = BufReader::with_capacity(512 * 1024, reader);
     let decoded = Decoder::new(buffered_reader);
     if let Err(e) = &decoded {
@@ -131,7 +141,6 @@ where
     );
 
     let (leveled, handle) = VolumeNormalizer::new(watched, balance_gain, 100);
-    *loudness_slot = Some(handle);
 
     let shaped = crate::player::equalizer::Equalizer::new(leveled, equalizer_rig);
 
@@ -151,11 +160,60 @@ where
         transition.clone(),
     );
 
+    Some(GaplessChain {
+        head: Box::new(ab_gated),
+        rig: GaplessRig {
+            slot,
+            transition,
+            skip_state,
+            crossfade_ms,
+        },
+        loudness: handle,
+        rate,
+        channels: downmixed_lanes as u16,
+    })
+}
+
+fn feed_decoder_chain<R>(
+    reader: R,
+    backend: &Option<SharedOutputBackend>,
+    sink_slot: &mut Option<Sink>,
+    live_progress: &Arc<SharedProgress>,
+    resume_from: Option<Duration>,
+    balance_gain: f32,
+    loudness_slot: &mut Option<VolumeNormalizerHandle>,
+    equalizer_rig: Arc<crate::player::equalizer::EqualizerHandle>,
+    effect_rig: Arc<crate::player::sound_effect::SoundEffectHandle>,
+    master_volume: Arc<AtomicU32>,
+    origin_note: Option<String>,
+    features: crate::player::types::PlaybackFeatures,
+) -> Option<GaplessRig>
+where
+    R: Read + Seek + Send + Sync + 'static,
+{
+    let Some(backend) = backend else {
+        return None;
+    };
+    *sink_slot = backend.create_sink().ok();
+
+    let chain = build_gapless_chain(
+        reader,
+        live_progress,
+        resume_from,
+        balance_gain,
+        equalizer_rig,
+        effect_rig,
+        master_volume,
+        origin_note,
+        features,
+    )?;
+
     let metered = TimedSource::new(
-        ab_gated,
+        chain.head,
         live_progress.samples_played.clone(),
         live_progress.visualizer.clone(),
     );
+    *loudness_slot = Some(chain.loudness);
 
     if let Some(sink) = sink_slot {
         sink.append(metered);
@@ -163,12 +221,7 @@ where
         sink.play();
     }
 
-    Some(GaplessRig {
-        slot,
-        transition,
-        skip_state,
-        crossfade_ms,
-    })
+    Some(chain.rig)
 }
 
 // 本地轨道的两种打开形态：普通明文 / QMC 加密需边读边解

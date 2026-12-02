@@ -25,7 +25,21 @@ pub(crate) struct ExclusivePlayRequest {
   pub user_volume: Arc<AtomicU32>,
   pub dsd_native_passthrough: bool,
   pub bit_perfect: bool,
+  /// 无缝管线模式（Core Audio 实现使用；bit_perfect 场景由调用方置 false）。
+  pub pipeline: bool,
+  /// 预拼接/跳静音/交叉淡入淡出等特性参数（管线模式重建链时需要）。
+  pub features: crate::player::types::PlaybackFeatures,
 }
+
+/// 独占会话产出的无缝装备槽：链构建（会话计划/seek 重建）时写入，
+/// 运行时线程取走后驱动 PrepareNext 预拼接与 transition 监听。
+/// 平台不支持管线（WASAPI/ALSA）时恒为 None。
+pub(crate) type ExclusiveRigSlot = Arc<
+  std::sync::Mutex<Option<(
+    crate::player::source_pipeline::GaplessRig,
+    crate::player::loudness::VolumeNormalizerHandle,
+  )>>,
+>;
 
 /// 播放线程消费的控制命令。
 pub(crate) enum ExclusiveControl {
@@ -131,6 +145,25 @@ impl ExclusiveAudioFeed {
       channels,
       preferred_depth,
     ))
+  }
+
+  /// 无缝管线模式：链头直接作为音源（绕过 open() 的单文件解码链）。
+  /// 进度统计/可视化由 read_frames_into 自行计数，链内无 TimedSource。
+  pub(crate) fn from_chain_parts(
+    head: crate::player::source_pipeline::GaplessChainHead,
+    normalizer_handle: crate::player::loudness::VolumeNormalizerHandle,
+    channels: u16,
+    progress: Arc<SharedProgress>,
+  ) -> Self {
+    Self {
+      source: head,
+      visualizer: progress.visualizer.clone(),
+      progress,
+      channels,
+      frame_energy: 0.0,
+      frame_lane: 0,
+      normalizer_handle,
+    }
   }
 
   /// 读取 frame_count 帧并按目标编码写入缓冲；返回音源是否已耗尽。
@@ -293,6 +326,7 @@ pub(crate) fn find_chunk_bits(
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::sync::atomic::{AtomicBool, AtomicU64};
 
   #[test]
   fn int32_valid24_samples_are_left_aligned_in_32_bit_container() {
@@ -301,5 +335,72 @@ mod tests {
     encode_sample_into(&mut output, 0.5, ExclusiveEncoding::Int32Valid24);
 
     assert_eq!(output, vec![0x00, 0x00, 0x00, 0x40]);
+  }
+
+  /// from_chain_parts：合成源经 read_frames_into 喂送，断言样本计数、
+  /// 耗尽标志与进度推进（独占无缝管线音源装配的核心契约）。
+  #[test]
+  fn from_chain_feeds_samples_and_reports_ended() {
+    use rodio::Source;
+
+    struct Fixed(Vec<f32>, usize);
+    impl Iterator for Fixed {
+      type Item = f32;
+      fn next(&mut self) -> Option<f32> {
+        if self.1 < self.0.len() {
+          let v = self.0[self.1];
+          self.1 += 1;
+          Some(v)
+        } else {
+          None
+        }
+      }
+    }
+    impl Source for Fixed {
+      fn channels(&self) -> u16 {
+        2
+      }
+      fn sample_rate(&self) -> u32 {
+        44100
+      }
+      fn current_frame_len(&self) -> Option<usize> {
+        None
+      }
+      fn total_duration(&self) -> Option<std::time::Duration> {
+        None
+      }
+    }
+
+    let progress = Arc::new(SharedProgress {
+      is_playing: Arc::new(AtomicBool::new(false)),
+      total_duration_secs: Arc::new(AtomicU64::default()),
+      buffered: Arc::new(crate::player::types::BufferedMonitor::new()),
+      start_failed_reason: Arc::new(std::sync::Mutex::new(None)),
+      start_failed: Arc::new(AtomicBool::new(false)),
+      visualizer: Arc::new(crate::player::types::SharedVisualizer::new()),
+      channels: Arc::new(AtomicU32::from(2)),
+      sample_rate: Arc::new(AtomicU32::from(44100)),
+      samples_played: Arc::new(AtomicU64::default()),
+      skipped_samples: Arc::new(AtomicU64::default()),
+      ab_loop: Arc::new(crate::player::ab_loop::AbLoopState::new()),
+    });
+    let placeholder = crate::player::loudness::GainRamp::new(1.0, 44100, 100).get_handle();
+    let mut feed = ExclusiveAudioFeed::from_chain_parts(
+      Box::new(Fixed(vec![0.5, -0.5, 0.25, -0.25, 0.1], 0)),
+      placeholder,
+      2,
+      progress.clone(),
+    );
+
+    let mut output = Vec::new();
+    let ended = feed.read_frames_into(2, ExclusiveEncoding::Int16, &mut output);
+    assert!(!ended, "未读尽不报耗尽");
+    assert_eq!(progress.samples_played.load(Ordering::Relaxed), 4);
+    assert_eq!(output.len(), 2 * 2 * 2);
+
+    let ended = feed.read_frames_into(2, ExclusiveEncoding::Int16, &mut output);
+    assert!(ended, "读尽后报耗尽（尾部补零）");
+    // 仅真实样本计入进度：源 5 个样本（第 5 个在本轮），补零不计
+    assert_eq!(progress.samples_played.load(Ordering::Relaxed), 5);
   }
 }

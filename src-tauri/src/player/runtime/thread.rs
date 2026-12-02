@@ -174,6 +174,18 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                 pending_splice_gain = None;
             }
 
+            #[cfg(target_os = "macos")]
+            // 独占无缝管线：seek 重建链后 feeder 线程把新装备放进槽位，这里换上
+            // （watch_seq 直接同步到新 transition，避免误报切换事件）
+            if let Some((rig, loudness)) =
+                exclusive_session.as_mut().and_then(|s| s.take_gapless_rig())
+            {
+                transition_watch_seq = rig.transition.seq.load(Ordering::Relaxed);
+                gapless_rig = Some(rig);
+                loudness_slot = Some(loudness);
+                pending_splice_gain = None;
+            }
+
             // 无缝拼接/交叉淡入淡出过渡检测：seq 变化说明采样来源已切到下一首。
             // 此时进度基线归零、时长换新、响度增益切新曲，并广播事件让前端推进队列。
             if let Some(rig) = &gapless_rig {
@@ -269,6 +281,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         worker_master_volume.clone(),
                                         dsd_passthrough_live,
                                         bit_perfect_live,
+                                        features,
                                     ) {
                                         Ok(session) => {
                                             if chosen_device.is_none() {
@@ -284,6 +297,20 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                             exclusive_session = Some(session);
                                             sink_slot = None;
                                             shared_out = None;
+
+                                            // 独占无缝管线：取走会话产出的无缝装备
+                                            // （预拼接槽位/transition 监听与共享模式同一套）
+                                            #[cfg(target_os = "macos")]
+                                            if let Some((rig, loudness)) = exclusive_session
+                                                .as_mut()
+                                                .unwrap()
+                                                .take_gapless_rig()
+                                            {
+                                                gapless_rig = Some(rig);
+                                                loudness_slot = Some(loudness);
+                                                transition_watch_seq =
+                                                    gapless_rig.as_ref().unwrap().transition.seq.load(Ordering::Relaxed);
+                                            }
 
                                             broadcast_output_state(
                                                 &worker_app,
@@ -437,6 +464,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         worker_master_volume.clone(),
                                         dsd_passthrough_live,
                                         bit_perfect_live,
+                                        features,
                                     ) {
                                         Ok(session) => {
                                             if chosen_device.is_none() {
@@ -451,6 +479,18 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                             sink_slot = None;
                                             shared_out = None;
                                             loudness_slot = None;
+                                            // 暂停恢复重建独占会话：换上新的无缝装备
+                                            #[cfg(target_os = "macos")]
+                                            if let Some((rig, loudness)) = exclusive_session
+                                                .as_mut()
+                                                .unwrap()
+                                                .take_gapless_rig()
+                                            {
+                                                gapless_rig = Some(rig);
+                                                loudness_slot = Some(loudness);
+                                                transition_watch_seq =
+                                                    gapless_rig.as_ref().unwrap().transition.seq.load(Ordering::Relaxed);
+                                            }
                                             broadcast_output_state(
                                                 &worker_app,
                                                 &worker_status,

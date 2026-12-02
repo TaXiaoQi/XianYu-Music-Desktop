@@ -33,6 +33,7 @@ pub(super) fn launch_exclusive_session(
     master_volume: Arc<AtomicU32>,
     dsd_passthrough: bool,
     bit_perfect: bool,
+    features: crate::player::types::PlaybackFeatures,
 ) -> Result<ExclusivePlayback, String> {
     ExclusivePlayback::start(ExclusivePlayRequest {
         path: track_path,
@@ -47,6 +48,10 @@ pub(super) fn launch_exclusive_session(
         user_volume: master_volume,
         dsd_native_passthrough: dsd_passthrough,
         bit_perfect,
+        // 无缝管线：bit_perfect 保持裸链（DSP 会破坏位完美语义），实现层再按
+        // DSD/协商失败回退
+        pipeline: !bit_perfect,
+        features,
     })
     .map_err(|error| error.to_string())
 }
@@ -122,6 +127,7 @@ pub(super) fn rebuild_output_stack(
             master_volume.clone(),
             dsd_passthrough,
             bit_perfect,
+            features,
         ) {
             Ok(session) => {
                 *live_device_label = Some(session.active_device_name().to_string());
@@ -129,7 +135,15 @@ pub(super) fn rebuild_output_stack(
                 *downgrade_note = None;
                 *exclusive_session = Some(session);
                 *shared_out = None;
-                return None; // 独占路径暂不接无缝管线
+                // 独占会话的无缝装备（管线模式产出；不支持/回退时为 None）
+                #[cfg(target_os = "macos")]
+                if let Some((rig, loudness)) =
+                    exclusive_session.as_mut().unwrap().take_gapless_rig()
+                {
+                    *loudness_slot = Some(loudness);
+                    return Some(rig);
+                }
+                return None;
             }
             Err(error) => {
                 *live_mode = AudioOutputMode::Shared;
