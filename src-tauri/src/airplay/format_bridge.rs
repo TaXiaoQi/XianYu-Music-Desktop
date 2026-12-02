@@ -71,8 +71,7 @@ fn is_mp4_head(head: &[u8]) -> bool {
 
 /// 读取文件头（不足 16 字节的短文件按实际长度返回）。
 fn read_head(path: &Path) -> Result<Vec<u8>, String> {
-    let mut f =
-        std::fs::File::open(path).map_err(|e| format!("打开本地文件失败 ({path:?}): {e}"))?;
+    let f = std::fs::File::open(path).map_err(|e| format!("打开本地文件失败 ({path:?}): {e}"))?;
     let mut head = Vec::with_capacity(16);
     let _ = f.take(16).read_to_end(&mut head);
     Ok(head)
