@@ -164,7 +164,7 @@ fn list_audio_devices() -> Result<Vec<(AudioDeviceID, String, Option<String>)>, 
       } else {
         None
       };
-      if name_ref.is_null() {
+      if !name_ref.is_null() {
         unsafe { CFRelease(name_ref) };
       }
 
@@ -184,7 +184,7 @@ fn list_audio_devices() -> Result<Vec<(AudioDeviceID, String, Option<String>)>, 
       } else {
         None
       };
-      if uid_ref.is_null() {
+      if !uid_ref.is_null() {
         unsafe { CFRelease(uid_ref) };
       }
 

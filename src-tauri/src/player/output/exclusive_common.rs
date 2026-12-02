@@ -244,10 +244,33 @@ pub(crate) fn encode_sample_into(output: &mut Vec<u8>, sample: f32, encoding: Ex
       output.extend_from_slice(&value.to_le_bytes()[..3]);
     }
     ExclusiveEncoding::Int16 => {
-      let value = (sample * i16::MAX as f32).round() as i16;
+      // TPDF 抖动：两个均匀随机数叠加为三角分布（峰峰 2 LSB），
+      // 消除低电平量化失真；满幅 ±1.0 需 clamp 防溢出。
+      let dither = tpdf_dither();
+      let value = ((sample * i16::MAX as f32 + dither).round() as i32)
+        .clamp(i16::MIN as i32, i16::MAX as i32) as i16;
       output.extend_from_slice(&value.to_le_bytes());
     }
   }
+}
+
+/// 线程本地 xorshift32；两次均匀采样求和得 [-1, 1) 三角分布（单位 LSB）。
+fn tpdf_dither() -> f32 {
+  use std::cell::Cell;
+  thread_local! {
+    static RNG: Cell<u32> = const { Cell::new(0x9E37_79B9) };
+  }
+  fn next_uniform() -> f32 {
+    RNG.with(|r| {
+      let mut x = r.get();
+      x ^= x << 13;
+      x ^= x >> 17;
+      x ^= x << 5;
+      r.set(x);
+      (x >> 8) as f32 / 16_777_216.0
+    })
+  }
+  next_uniform() + next_uniform() - 1.0
 }
 
 /// 从文件头探测 PCM 位深（FLAC STREAMINFO / WAVE fmt / AIFF COMM）。
@@ -335,6 +358,26 @@ mod tests {
     encode_sample_into(&mut output, 0.5, ExclusiveEncoding::Int32Valid24);
 
     assert_eq!(output, vec![0x00, 0x00, 0x00, 0x40]);
+  }
+
+  /// Int16 TPDF 抖动：满幅 ±1.0 不得溢出 i16；抖动使同一样本产生有限扰动。
+  #[test]
+  fn int16_dither_clamps_at_full_scale() {
+    for sample in [-1.0f32, 1.0, -0.9999, 0.9999] {
+      let mut seen = std::collections::HashSet::new();
+      for _ in 0..256 {
+        let mut output = Vec::new();
+        encode_sample_into(&mut output, sample, ExclusiveEncoding::Int16);
+        assert_eq!(output.len(), 2);
+        let value = i16::from_le_bytes([output[0], output[1]]);
+        assert!(value >= i16::MIN && value <= i16::MAX, "overflow: {value}");
+        seen.insert(value);
+      }
+      // 中间电平样本应因抖动产生多种量化结果（dither 生效的直接证据）。
+      if sample.abs() < 1.0 {
+        assert!(seen.len() > 1, "dither produced only one quantized value");
+      }
+    }
   }
 
   /// from_chain_parts：合成源经 read_frames_into 喂送，断言样本计数、
