@@ -22,10 +22,16 @@ pub async fn airplay_connect(device: AirPlayDevice) -> Result<(), String> {
     AirPlayCore::connect(device)
 }
 
-/// 断开会话（teardown RAOP + 终止会话线程）。
+/// 断开会话（teardown RAOP + 终止会话线程）。多房间下断开全部会话。
 #[tauri::command]
 pub async fn airplay_disconnect() -> Result<(), String> {
     AirPlayCore::disconnect()
+}
+
+/// 断开指定设备的会话（多房间单设备断开）。
+#[tauri::command]
+pub async fn airplay_disconnect_device(device_id: String) -> Result<(), String> {
+    AirPlayCore::disconnect_device(&device_id)
 }
 
 /// 推流一首曲子（本地文件与远程直链统一经 symphonia 解码推流）。
@@ -72,4 +78,10 @@ pub async fn airplay_set_volume(percent: u8) -> Result<(), String> {
 #[tauri::command]
 pub async fn airplay_get_state(_state: State<'_, crate::player::types::PlayerState>) -> Result<AirPlaySessionState, String> {
     Ok(AirPlayCore::get_state())
+}
+
+/// 全部会话状态快照（多房间；旧 airplay_get_state 保留兼容，取首个活跃会话）。
+#[tauri::command]
+pub async fn airplay_get_states(_state: State<'_, crate::player::types::PlayerState>) -> Result<Vec<AirPlaySessionState>, String> {
+    Ok(AirPlayCore::get_states())
 }

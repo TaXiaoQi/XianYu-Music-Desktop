@@ -778,8 +778,10 @@ fn push_media(
         shared.position_samples.store(0, Ordering::Release);
     }
 
-    // RECORD 起始（seq=0, rtptime 任意）+ 初始音量；RECORD 失败即连接异常
-    if session.record(0, session.rtptime).is_err() {
+    // RECORD 起始：rtptime0 由 Core 层统一下发（多房间同起点对齐）；
+    // RECORD 失败即连接异常
+    let start_rtptime = shared.start_rtptime.load(Ordering::Relaxed);
+    if session.record(0, start_rtptime).is_err() {
         eprintln!("[airplay] RECORD 失败，判定连接丢失");
         return PushOutcome::ConnectionLost;
     }
@@ -840,7 +842,14 @@ fn push_media(
                 (secs * AIRPLAY_RATE as f64 * AIRPLAY_CHANNELS as f64) as u64,
                 Ordering::Release,
             );
-            session.flush(session.seq, shared.position_samples.load(Ordering::Acquire) as u32).ok();
+            session.flush(
+                session.seq,
+                start_rtptime.wrapping_add(
+                    (shared.position_samples.load(Ordering::Acquire)
+                        / AIRPLAY_CHANNELS as u64) as u32,
+                ),
+            )
+            .ok();
             if seek_ok {
                 send_anchor = Instant::now() + SEND_AHEAD;
                 marker = true;
@@ -880,6 +889,8 @@ fn push_media(
                         }
                     }
                 }
+                // RTP 时间戳按帧推进（每包一帧组），接收端据此对齐播放节拍
+                session.rtptime = session.rtptime.wrapping_add(FRAMES_PER_PACKET);
                 marker = false;
                 shared
                     .position_samples
