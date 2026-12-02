@@ -23,6 +23,9 @@ const AIRPLAY_CHANNELS: usize = 2;
 const PACKET_SECS: f64 = FRAMES_PER_PACKET as f64 / AIRPLAY_RATE as f64;
 /// 推送节奏补偿量：接收端缓冲约 200ms，推送提前 120ms 起步。
 const SEND_AHEAD: Duration = Duration::from_millis(120);
+/// RTSP keep-alive 间隔：AirPort Express/HomePod 空闲超时约 20-30s，
+/// 15s 一次 OPTIONS（shairport-sync 发送端同款，响应即活性证明）。
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 /// volume 参数下限（AirPlay 语义 -30..0 dB）。
 const VOLUME_MIN_DB: f32 = -30.0;
 
@@ -146,6 +149,8 @@ pub struct RaopSession {
     seq: u16,
     rtptime: u32,
     volume_db: f32,
+    /// 最近一次成功 RTSP 往返时间（keep-alive 调度与断线判据）。
+    last_rtsp_activity: Instant,
 }
 
 impl RaopSession {
@@ -242,6 +247,7 @@ impl RaopSession {
             seq: 0,
             rtptime: 0,
             volume_db: -20.0,
+            last_rtsp_activity: Instant::now(),
         })
     }
 
@@ -252,7 +258,19 @@ impl RaopSession {
         body: Option<&[u8]>,
         extra_header: Option<(&str, &str)>,
     ) -> Result<RtspResponse, String> {
-        send_request(&mut self.reader, &mut self.tcp, &mut self.cseq, method_uri, content_type, body, extra_header)
+        let response = send_request(&mut self.reader, &mut self.tcp, &mut self.cseq, method_uri, content_type, body, extra_header)?;
+        self.last_rtsp_activity = Instant::now();
+        Ok(response)
+    }
+
+    /// RTSP keep-alive：间隔未到直接返回；到了发 `OPTIONS *`（无 body、
+    /// 最轻量）并校验 2xx。失败即 TCP 通道异常信号（推流中由调用方处理）。
+    fn keepalive(&mut self) -> Result<(), String> {
+        if self.last_rtsp_activity.elapsed() < KEEPALIVE_INTERVAL {
+            return Ok(());
+        }
+        let response = self.request("OPTIONS *", None, None, None)?;
+        expect_ok(&response, "keep-alive OPTIONS")
     }
 
     /// RECORD：声明起始 seq/rtptime。
@@ -447,13 +465,32 @@ pub fn run_session(device: AirPlayDevice, cmd_rx: mpsc::Receiver<SessionCommand>
         match ended {
             PushOutcome::TrackEnded => {
                 shared.playing.store(false, Ordering::Release);
-                // 等待下一曲（StartPlayback）或 Stop
-                match cmd_rx.recv() {
-                    Ok(SessionCommand::StartPlayback { media, start_secs }) => {
-                        current = Some((media, start_secs));
+                // 空闲保活等待下一曲（StartPlayback）或 Stop：recv_timeout 循环，
+                // 每秒醒来发一次 keep-alive——接收端空闲超时 20-30s，无保活会话
+                // 会在静默中被接收端 teardown（今天会话死亡的主窗口）
+                let mut alive = true;
+                let next = loop {
+                    match cmd_rx.recv_timeout(Duration::from_secs(1)) {
+                        Ok(SessionCommand::StartPlayback { media, start_secs }) => {
+                            break Some((media, start_secs));
+                        }
+                        Ok(SessionCommand::Stop) | Err(_) => {
+                            alive = false;
+                            break None;
+                        }
+                        Ok(_) => continue,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            if let Err(error) = session.keepalive() {
+                                eprintln!("[airplay] 空闲保活失败（会话终止）: {error}");
+                                alive = false;
+                                break None;
+                            }
+                        }
                     }
-                    Ok(SessionCommand::Stop) | Err(_) => break,
-                    Ok(_) => continue,
+                };
+                current = next;
+                if !alive {
+                    break;
                 }
             }
             PushOutcome::Stopped => break,
@@ -523,8 +560,14 @@ fn push_media(
     let mut send_anchor = Instant::now() + SEND_AHEAD;
     let mut playing = true;
     let mut pending_seek: Option<f64> = None;
+    let mut consecutive_send_failures = 0u32;
 
     loop {
+        // ---- keep-alive 调度（Instant 检查，未到间隔零开销）----
+        if let Err(error) = session.keepalive() {
+            eprintln!("[airplay] 推流中 keep-alive 失败: {error}");
+        }
+
         // ---- 命令轮询（非阻塞）----
         while let Ok(command) = cmd_rx.try_recv() {
             match command {
@@ -584,7 +627,19 @@ fn push_media(
         // ---- ALAC 编码 + RTP 发送 ----
         match alac::encode_frame(&pcm_i16, FRAMES_PER_PACKET) {
             Ok(payload) => {
-                session.send_audio_packet(&payload, session.rtptime, marker).ok();
+                match session.send_audio_packet(&payload, session.rtptime, marker) {
+                    Ok(()) => consecutive_send_failures = 0,
+                    Err(error) => {
+                        consecutive_send_failures += 1;
+                        if consecutive_send_failures >= 3 {
+                            // 连续 3 次 UDP 失败：网络栈异常信号（重连判据铺垫），
+                            // 常规单包抖动静默容错
+                            eprintln!(
+                                "[airplay] RTP 连续发送失败 x{consecutive_send_failures}: {error}"
+                            );
+                        }
+                    }
+                }
                 marker = false;
                 shared
                     .position_samples
