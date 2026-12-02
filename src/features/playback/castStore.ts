@@ -68,7 +68,10 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   const devices = ref<DlnaDevicePayload[]>([]);
   const airplayDevices = ref<AirPlayDevicePayload[]>([]);
   const device = ref<DlnaDevicePayload | null>(null);
+  /** AirPlay 主设备（首个选中，兼容旧展示逻辑）。 */
   const airplayDevice = ref<AirPlayDevicePayload | null>(null);
+  /** AirPlay 多房间选中集合（异设备并存，同设备重复点按断开）。 */
+  const airplaySelectedIds = ref<string[]>([]);
   const targetType = ref<CastKind | null>(null);
   const lastError = ref('');
   const tvPosition = ref(0);
@@ -81,7 +84,7 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   const rendererPort = ref(0);
 
   const isCasting = computed(() => phase.value === 'casting'
-    && (device.value !== null || airplayDevice.value !== null));
+    && (device.value !== null || airplaySelectedIds.value.length > 0));
 
   /** 统一设备列表（DLNA + AirPlay 合并，弹窗分组渲染）。 */
   const castTargets = computed<CastListItem[]>(() => [
@@ -101,9 +104,13 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     })),
   ]);
 
-  const castTargetName = computed(() => targetType.value === 'airplay'
-    ? airplayDevice.value?.name ?? ''
-    : device.value?.friendly_name ?? '');
+  const castTargetName = computed(() => {
+    if (targetType.value !== 'airplay') return device.value?.friendly_name ?? '';
+    if (airplaySelectedIds.value.length === 0) return '';
+    const names = airplaySelectedIds.value.map(id =>
+      airplayDevices.value.find(d => d.id === id)?.name ?? id);
+    return names.length > 1 ? `${names[0]} 等 ${names.length} 台` : names[0];
+  });
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let lastPollAt = 0;
@@ -260,7 +267,7 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     headers?: Record<string, string> | null;
     startOffsetMs?: number;
   }): Promise<void> {
-    if (!airplayDevice.value) throw new Error('未连接投屏设备');
+    if (airplaySelectedIds.value.length === 0) throw new Error('未连接投屏设备');
     if (!isCasting.value) phase.value = 'casting';
 
     const durationMs = Math.max(0, Math.round((options.duration || 0) * 1000));
@@ -346,13 +353,13 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     }
   }
 
-  /** AirPlay 握手确认：connect 先返回，connected 置位后才算连上。 */
-  async function waitForAirplayHandshake(): Promise<void> {
+  /** AirPlay 握手确认：connect 先返回，指定设备 connected 置位后才算连上。 */
+  async function waitForAirplayHandshake(deviceId: string): Promise<void> {
     const deadline = Date.now() + AIRPLAY_HANDSHAKE_TIMEOUT_MS;
     while (Date.now() < deadline) {
       try {
-        const st = await airplayApi.getState();
-        if (st.connected) return;
+        const states = await airplayApi.getStates();
+        if (states.some(st => st.device?.id === deviceId && st.connected)) return;
       } catch {
         /* 单次查询失败继续等（会话线程握手期间命令仍可处理） */
       }
@@ -362,19 +369,32 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   }
 
   async function connectAirplay(dev: AirPlayDevicePayload): Promise<void> {
+    // 多房间：已选中再点按 = 断开该设备（其余会话不受影响）
+    if (airplaySelectedIds.value.includes(dev.id)) {
+      await airplayApi.disconnectDevice(dev.id).catch(() => {});
+      airplaySelectedIds.value = airplaySelectedIds.value.filter(id => id !== dev.id);
+      if (airplayDevice.value?.id === dev.id) {
+        const next = airplayDevices.value.find(d => airplaySelectedIds.value.includes(d.id)) ?? null;
+        airplayDevice.value = next;
+      }
+      if (airplaySelectedIds.value.length === 0) {
+        await disconnect(true);
+      }
+      return;
+    }
+
     phase.value = 'connecting';
-    airplayDevice.value = dev;
+    if (!airplayDevice.value) airplayDevice.value = dev;
+    targetType.value = 'airplay';
     try {
       await pauseLocalForCast();
       await airplayApi.connect(dev);
-      await waitForAirplayHandshake();
+      await waitForAirplayHandshake(dev.id);
+      airplaySelectedIds.value = [...new Set([...airplaySelectedIds.value, dev.id])];
       phase.value = 'casting';
-      tvPosition.value = 0;
-      tvDuration.value = 0;
-      tvState.value = 'NO_MEDIA_PRESENT';
       lastError.value = '';
       startPolling();
-      // 连接即接管：当前有曲目就立刻续投（远程直链与本地文件均可推流）。
+      // 连接即接管：当前有曲目就立刻续投（后端广播到全部会话，新设备同起点加入）。
       const song = playbackStore.currentSong;
       if (song && isCastablePath(song.path)) {
         try {
@@ -392,10 +412,13 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
         }
       }
     } catch (e) {
-      // 清理会话线程，避免半连接会话残留
-      await airplayApi.disconnect().catch(() => {});
-      phase.value = 'idle';
-      airplayDevice.value = null;
+      // 清理半连接会话，避免残留
+      await airplayApi.disconnectDevice(dev.id).catch(() => {});
+      if (airplaySelectedIds.value.length === 0) {
+        phase.value = 'idle';
+        airplayDevice.value = null;
+        targetType.value = null;
+      }
       throw e;
     }
   }
@@ -406,12 +429,13 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     const dev = device.value;
     device.value = null;
     airplayDevice.value = null;
+    airplaySelectedIds.value = [];
     targetType.value = null;
     currentCast = null;
     phase.value = 'idle';
     tvState.value = 'STOPPED';
     if (kind === 'airplay') {
-      // 会话 teardown 本身即停推（stopTv 语义由 stop+disconnect 覆盖）
+      // 多房间：断开全部会话（teardown 即停推）
       await airplayApi.stop().catch(() => {});
       await airplayApi.disconnect().catch(() => {});
     } else if (dev && stopTv) {
@@ -482,7 +506,7 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   }
 
   async function pollOnce(): Promise<void> {
-    if (!device.value && !airplayDevice.value) {
+    if (!device.value && airplaySelectedIds.value.length === 0) {
       stopPolling();
       return;
     }
@@ -499,6 +523,7 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
         phase.value = 'idle';
         device.value = null;
         airplayDevice.value = null;
+        airplaySelectedIds.value = [];
         targetType.value = null;
         currentCast = null;
         tvState.value = 'STOPPED';
@@ -536,18 +561,30 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
   }
 
   async function pollAirplayOnce(): Promise<void> {
-    const st = await airplayApi.getState();
-    // !connected 且非重连窗口视为会话断开（连连续错误判定，走外层 reset 路径）；
-    // reconnecting（断线自动重连/慢握手）宽限等待，恢复后进度跳回恢复点
-    if (!st.connected && !st.reconnecting) {
+    const states = await airplayApi.getStates();
+    // 清理后端已消失/死亡的会话（重连窗口宽限保留）
+    const aliveIds = new Set(
+      states
+        .filter(st => st.device && (st.connected || st.reconnecting))
+        .map(st => st.device!.id),
+    );
+    airplaySelectedIds.value = airplaySelectedIds.value.filter(id => aliveIds.has(id));
+    if (airplaySelectedIds.value.length === 0) {
       throw new Error('airplay disconnected');
     }
+    if (airplayDevice.value && !airplaySelectedIds.value.includes(airplayDevice.value.id)) {
+      airplayDevice.value = airplayDevices.value.find(d => airplaySelectedIds.value.includes(d.id)) ?? null;
+    }
     consecutiveErrors = 0;
-    if (st.connected) {
-      tvPosition.value = Math.max(0, st.positionSecs);
-      tvDuration.value = Math.max(0, st.durationSecs);
+    // 多房间聚合：任一 playing 即播放中，进度取最靠前的活跃会话
+    const active = states.filter(st => st.device && airplaySelectedIds.value.includes(st.device.id));
+    const anyPlaying = active.some(st => st.playing);
+    const primary = active.find(st => st.connected) ?? active[0];
+    if (primary) {
+      tvPosition.value = Math.max(0, primary.positionSecs);
+      tvDuration.value = Math.max(0, primary.durationSecs);
       // 映射成 DLNA 语义字符串：弹窗与进度插值逻辑零改动
-      tvState.value = st.playing ? 'PLAYING' : 'PAUSED_PLAYBACK';
+      tvState.value = anyPlaying ? 'PLAYING' : 'PAUSED_PLAYBACK';
     }
     lastPollAt = Date.now();
   }
@@ -685,6 +722,7 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     airplayDevices,
     device,
     airplayDevice,
+    airplaySelectedIds,
     targetType,
     lastError,
     tvPosition,

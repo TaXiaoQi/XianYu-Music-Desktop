@@ -375,6 +375,8 @@ export interface TauriCommandMap {
   };
   destroy_aggregate_device: { payload: { compositeDeviceId: number }; response: void };
   get_audio_diagnostics: { payload: undefined; response: AudioDiagnosticsPayload };
+  airplay_get_states: { payload: undefined; response: AirPlayStatePayload[] };
+  airplay_disconnect_device: { payload: { deviceId: string }; response: void };
   set_playback_features: {
     payload: { crossfadeEnabled: boolean; crossfadeSeconds: number; skipSilenceEnabled: boolean };
     response: void;

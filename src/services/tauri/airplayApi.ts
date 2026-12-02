@@ -24,4 +24,10 @@ export const airplayApi = {
     tauriInvoke('airplay_set_volume', { percent }),
   getState: (): Promise<AirPlayStatePayload> =>
     tauriInvoke('airplay_get_state', undefined),
+  /** 全部会话状态（多房间）。 */
+  getStates: (): Promise<AirPlayStatePayload[]> =>
+    tauriInvoke('airplay_get_states', undefined),
+  /** 断开指定设备会话（多房间单设备断开）。 */
+  disconnectDevice: (deviceId: string): Promise<void> =>
+    tauriInvoke('airplay_disconnect_device', { deviceId }),
 };

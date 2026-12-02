@@ -53,16 +53,26 @@ const scan = async (timeoutMs = 2500) => {
 const connect = async (item: CastListItem) => {
   if (connectingKey.value) return;
   connectingKey.value = item.key;
+  const togglingOff = item.kind === 'airplay'
+    && !!item.airplay
+    && castStore.airplaySelectedIds.includes(item.airplay.id);
   try {
     await castStore.connect(item);
-    showToast(`已连接「${item.name}」，播放歌曲即可投屏`, 'success');
+    showToast(
+      togglingOff ? `已断开「${item.name}」` : `已连接「${item.name}」，播放歌曲即可投屏`,
+      'success',
+    );
   } catch (e) {
     console.warn('[cast] 连接失败:', e);
-    showToast(`连接「${item.name}」失败`, 'error');
+    showToast(togglingOff ? `断开「${item.name}」失败` : `连接「${item.name}」失败`, 'error');
   } finally {
     connectingKey.value = '';
   }
 };
+
+const isAirplaySelected = (item: CastListItem): boolean =>
+  item.kind === 'airplay' && !!item.airplay
+  && castStore.airplaySelectedIds.includes(item.airplay.id);
 
 const disconnect = async () => {
   try {
@@ -127,7 +137,7 @@ watch(
                 </div>
                 <div class="text-[11px] text-gray-500 dark:text-white/45 truncate">
                   {{ castStore.targetType === 'airplay'
-                    ? `AirPlay 音箱 · ${castStore.airplayDevice?.ip ?? ''}`
+                    ? `AirPlay · ${castStore.airplaySelectedIds.length} 台设备`
                     : castStore.device?.model_name || 'DLNA 设备' }}
                   <span v-if="castStore.tvState === 'PLAYING'" class="text-[#EC4141]"> · 播放中</span>
                   <span v-else-if="castStore.tvState === 'PAUSED_PLAYBACK'" class="text-amber-500"> · 已暂停</span>
@@ -142,11 +152,11 @@ watch(
             </button>
           </div>
           <p class="mt-2 px-1 text-[11px] leading-4 text-gray-400 dark:text-white/35">
-            连接后本端播放将自动投到设备，播放/暂停/进度/音量即遥控该设备。
+            连接后本端播放将自动投到设备；AirPlay 音箱可多选组网同播，再次点按已连接音箱即断开。
           </p>
         </div>
 
-        <div v-else class="px-5 pb-4">
+        <div class="px-5" :class="connected ? 'pb-4' : 'pb-4'">
           <div class="flex items-center justify-between py-2">
             <span class="text-xs text-gray-500 dark:text-white/45">局域网设备</span>
             <button
@@ -222,19 +232,21 @@ watch(
                 class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors"
                 :class="connectingKey === item.key
                   ? 'border-[#EC4141]/30 bg-[#EC4141]/5'
-                  : 'border-gray-200/50 bg-white/40 hover:border-[#EC4141]/30 hover:bg-white/70 dark:border-white/8 dark:bg-white/5 dark:hover:bg-white/10'"
+                  : isAirplaySelected(item)
+                    ? 'border-[#EC4141]/50 bg-[#EC4141]/10'
+                    : 'border-gray-200/50 bg-white/40 hover:border-[#EC4141]/30 hover:bg-white/70 dark:border-white/8 dark:bg-white/5 dark:hover:bg-white/10'"
                 :disabled="!!connectingKey"
                 @click="connect(item)"
               >
                 <div class="flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 dark:bg-white/8 shrink-0">
-                  <Speaker class="h-4.5 w-4.5 text-gray-500 dark:text-white/50" />
+                  <Speaker class="h-4.5 w-4.5" :class="isAirplaySelected(item) ? 'text-[#EC4141]' : 'text-gray-500 dark:text-white/50'" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="text-[13px] font-medium text-gray-800 dark:text-white/85 truncate">
                     {{ item.name }}
                   </div>
                   <div class="text-[10px] text-gray-400 dark:text-white/35 truncate">
-                    {{ item.sub }}
+                    {{ isAirplaySelected(item) ? '已连接 · 点按断开' : item.sub }}
                   </div>
                 </div>
                 <Loader2 v-if="connectingKey === item.key" class="h-4 w-4 animate-spin text-[#EC4141]" />
