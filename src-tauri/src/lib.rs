@@ -1,5 +1,7 @@
 // 模块布局：按「运行时骨架 → 音频/媒体 → 窗口体系 → 工具与系统」的顺序登记。
 mod app_runtime; mod app_menu; mod audio_convert; mod audio_trim; mod autostart;
+#[cfg(target_os = "macos")]
+mod dock_menu; // mac Dock 右键菜单与播放角标
 mod airplay; // AirPlay v1 (RAOP) 音频发送端
 pub mod cloud; // 网盘业务（十盘，TS 经 cloud_proxy command 调用）
 pub(crate) mod control_channel; pub(crate) mod crash_log; mod custom_fonts; mod database; pub(crate) mod dlna;

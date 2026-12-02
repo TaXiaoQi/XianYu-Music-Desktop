@@ -147,7 +147,7 @@ truce-rack = { path = "vendor/truce-rack/crates/truce-rack", features = ["au", "
 # （wry 已依赖 objc2-app-kit 0.3，此处仅声明特性启用 NSWindow/NSColor 绑定）
 # NSAnimationContext：双击标题栏最大化/还原时包一层 implicit animation，与绿灯动画一致
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSColor", "NSWindow", "NSView", "NSAnimationContext", "NSWorkspace", "NSRunningApplication", "libc"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSColor", "NSWindow", "NSView", "NSAnimationContext", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSMenu", "NSMenuItem", "NSDockTile", "libc"] }
 # 同上需同步切 WKWebView 的 drawsBackground（wry 透明窗口的核心透明开关）
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSValue", "NSKeyValueCoding", "NSString", "NSLocale", "NSGeometry"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebView"] }

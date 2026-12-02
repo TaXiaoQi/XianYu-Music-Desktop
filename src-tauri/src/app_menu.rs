@@ -356,12 +356,15 @@ fn build_and_apply<R: Runtime>(
     Ok(())
 }
 
-/// 按语言构建并挂载菜单（记录语言，供托盘状态变化时刷新复用）
+/// 按语言构建并挂载菜单（记录语言，供托盘状态变化时刷新复用）。
+/// Dock 菜单仅 mac 有效，签名收敛为具体 AppHandle（Dock 模块静态量要求）。
 #[cfg(target_os = "macos")]
-pub fn apply_app_menu<R: Runtime>(app: &AppHandle<R>, language: &str) -> tauri::Result<()> {
+pub fn apply_app_menu(app: &AppHandle, language: &str) -> tauri::Result<()> {
     if let Ok(mut cached) = MENU_LANGUAGE.lock() {
         *cached = Some(language.to_string());
     }
+    // Dock 右键菜单文案与语言同步（内部重建菜单）
+    crate::dock_menu::apply_language(app, language);
     let text = MenuText::for_language(language);
     let app_name = if language == "en-US" { APP_NAME_EN } else { APP_NAME };
     let state = current_native_tray_menu_state(app);
@@ -384,7 +387,7 @@ pub fn refresh_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 /// 非 mac 平台占位：无原生菜单栏概念，保持默认（不渲染任何菜单）
 #[cfg(not(target_os = "macos"))]
-pub fn apply_app_menu<R: Runtime>(_app: &AppHandle<R>, _language: &str) -> tauri::Result<()> {
+pub fn apply_app_menu(_app: &AppHandle, _language: &str) -> tauri::Result<()> {
     Ok(())
 }
 

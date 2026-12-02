@@ -750,6 +750,10 @@ pub(crate) fn setup_app( // setup_app
     // 网络代理必须在构造任何 HTTP client 之前确定，故放在 setup 的第一步。
     crate::netproxy::load(app.handle());
 
+    // mac Dock 右键菜单与播放角标（仅 macOS；内部经 run_on_main_thread 收拢）
+    #[cfg(target_os = "macos")]
+    crate::dock_menu::init(app.handle());
+
     // 远程曲库运行时注入：keyring 凭据存储 + 带代理支持的 WebDAV 共享客户端
     // （依赖上一步的 netproxy 配置，须在其后执行）。
     crate::remote::init_remote_runtime();
@@ -995,6 +999,9 @@ pub(crate) fn update_native_tray_menu(
     if let Err(error) = crate::app_menu::refresh_app_menu(&app) {
         eprintln!("[菜单] 刷新 mac 应用菜单失败: {error}");
     }
+    // mac：Dock 菜单播放/暂停文案与角标跟随播放状态（内部按值变化去抖）
+    #[cfg(target_os = "macos")]
+    crate::dock_menu::update_play_state(&app, state.is_playing);
     Ok(())
 }
 
