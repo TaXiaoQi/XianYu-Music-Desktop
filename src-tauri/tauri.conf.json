@@ -103,6 +103,9 @@
         "headerImage": "icons/header.bmp",
         "sidebarImage": "icons/sidebar.bmp"
       }
+    },
+    "macOS": {
+      "infoPlist": "macos-info.plist"
     }
   }
 }

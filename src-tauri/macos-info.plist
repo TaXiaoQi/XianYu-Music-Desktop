@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!-- xianyu:// URL scheme（macOS Shortcuts / 浏览器直达）：
+         xianyu://toggle|play|pause|next|prev 与 xianyu://play?path=...，
+         经 RunEvent::Opened → PendingDeepLinks → 前端 useDeepLinkBridge 分发 -->
+    <key>CFBundleURLTypes</key>
+    <array>
+      <dict>
+        <key>CFBundleURLName</key>
+        <string>com.xymusic.desktop</string>
+        <key>CFBundleURLSchemes</key>
+        <array>
+          <string>xianyu</string>
+        </array>
+      </dict>
+    </array>
+  </dict>
+</plist>

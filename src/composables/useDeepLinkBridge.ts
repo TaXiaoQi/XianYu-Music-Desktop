@@ -4,6 +4,7 @@ import { appApi } from '../services/tauri/appApi';
 import { lxSearch, type LxSearchResultItem, type LxSourceId } from '../services/domain/lxMusicSdk';
 import { getStoredPlugins, pluginMusicSearchWithDiagnostics } from '../services/domain/pluginEngine';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
+import { usePlayerCore } from '../features/playback/playerCore';
 import { useLibraryStore } from '../features/library/store';
 import { parseIntervalToSeconds } from '../utils/remoteSong';
 import { useToast } from './toast';
@@ -433,10 +434,68 @@ async function handleSongLink(raw: string) {
   if (action === 'import') router.push('/plugins');
 }
 
+/** 传输型深链动作（macOS Shortcuts / 命令行直达）：xianyu://toggle|play|pause|next|prev */
+const TRANSPORT_ACTIONS: ReadonlySet<string> = new Set([
+  'toggle',
+  'play',
+  'pause',
+  'next',
+  'prev',
+]);
+
+/**
+ * 传输型深链分发：返回 true 表示已消费（不再走分享链解析）。
+ * play 支持 ?path= 参数直达本地文件（复用外部路径入队通路）。
+ */
+async function tryHandleTransportLink(raw: string): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'xianyu:') return false;
+
+  const action = url.host.toLowerCase();
+  if (!TRANSPORT_ACTIONS.has(action)) return false;
+
+  const playback = usePlaybackController();
+
+  if (action === 'toggle') {
+    await playback.togglePlay();
+    return true;
+  }
+  if (action === 'pause') {
+    await playback.pauseSong();
+    return true;
+  }
+  if (action === 'next') {
+    await playback.nextSong();
+    return true;
+  }
+  if (action === 'prev') {
+    await playback.prevSong();
+    return true;
+  }
+
+  // play：带 path 参数直达本地文件；否则等价于播放/恢复
+  const targetPath = decodeOnce(url.searchParams.get('path') ?? '').trim();
+  if (targetPath) {
+    const { handleExternalPaths } = usePlayerCore().libraryDomain;
+    await handleExternalPaths([targetPath], { source: 'open' });
+    return true;
+  }
+  await playback.togglePlay();
+  return true;
+}
+
 async function consumePendingDeepLinks() {
   try {
     const links = await appApi.consumePendingDeepLinks();
     for (const link of links) {
+      if (await tryHandleTransportLink(link)) {
+        continue;
+      }
       await handleSongLink(link);
     }
   } catch (error) {

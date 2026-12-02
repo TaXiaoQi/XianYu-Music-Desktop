@@ -233,7 +233,9 @@ fn reveal_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) { // 实现
 }
 
 pub(crate) fn emit_tray_action<R: tauri::Runtime>(app: &tauri::AppHandle<R>, action: &str) {
-    let _ = app.emit(APP_TRAY_MENU_EVENT, action);
+    // 与前端 useTrayMenuEvents 监听契约一致：{action, payload} 对象
+    //（payload 为 null——原生菜单事件无附加参数）
+    let _ = app.emit(APP_TRAY_MENU_EVENT, serde_json::json!({ "action": action, "payload": null }));
 }
 
 fn emit_tray_menu_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, x: f64, y: f64) { // 实现
@@ -726,6 +728,17 @@ pub(crate) fn handle_opened_urls<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>, // 实现
     urls: Vec<tauri::Url>,
 ) {
+    // URL scheme 深链（macOS Shortcuts/浏览器直达）：xianyu://play|pause|...
+    // 与分享链共用 PendingDeepLinks 通路，前端 useDeepLinkBridge 分发
+    let deep_links: Vec<String> = urls
+        .iter()
+        .map(|url| url.to_string())
+        .filter(|text| text.starts_with(DEEP_LINK_SCHEME))
+        .collect();
+    if !deep_links.is_empty() {
+        queue_deep_links(app, deep_links);
+    }
+
     let paths: Vec<String> = urls
         .iter()
         .filter_map(|url| url.to_file_path().ok())
