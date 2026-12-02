@@ -13,14 +13,14 @@ import {
 } from './index';
 
 describe('QUALITY_META / ALL_QUALITY_KEYS', () => {
-  it('覆盖全部 13 档且 rank 递增（spatial 与 atmos 同级）', () => {
-    expect(ALL_QUALITY_KEYS).toHaveLength(13);
+  it('覆盖全部 15 档且 rank 递增（spatial 与 atmos 同级）', () => {
+    expect(ALL_QUALITY_KEYS).toHaveLength(15);
     const ranks = ALL_QUALITY_KEYS.map(q => QUALITY_META[q].rank);
-    // spatial 与 atmos 同级（rank 均为 10），其余档位 rank 唯一
-    expect(new Set(ranks).size).toBe(12);
+    // spatial 与 atmos 同级（rank 均为 11），其余档位 rank 唯一
+    expect(new Set(ranks).size).toBe(14);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     expect(ranks[0]).toBe(1);
-    expect(ranks[12]).toBe(12);
+    expect(ranks[14]).toBe(14);
     expect(normalizeQualityKey('spatial')).toBe('spatial');
     expect(QUALITY_META.spatial.label).toBe('空间音频');
     // 同级紧邻 atmos 展示（稳定排序保持声明顺序）
@@ -33,7 +33,7 @@ describe('QUALITY_META / ALL_QUALITY_KEYS', () => {
   });
 
   it('BAKA_PLUGIN_QUALITY_KEYS 仅 mgg→96k', () => {
-    expect(BAKA_PLUGIN_QUALITY_KEYS).toHaveLength(13);
+    expect(BAKA_PLUGIN_QUALITY_KEYS).toHaveLength(15);
     expect(BAKA_PLUGIN_QUALITY_KEYS).toContain('96k');
     expect(BAKA_PLUGIN_QUALITY_KEYS).not.toContain('mgg');
   });
@@ -46,7 +46,7 @@ describe('qualityKeyToMfQuality（MF 四级入参键）', () => {
     expect(qualityKeyToMfQuality('192k')).toBe('low');
     expect(qualityKeyToMfQuality('320k')).toBe('standard');
     expect(qualityKeyToMfQuality('flac')).toBe('high');
-    for (const q of ['flac24bit', 'hires', 'vinyl', 'master', 'dolby', 'atmos', 'atmos_plus']) {
+    for (const q of ['flac24bit', 'hires', 'vinyl', 'master', 'dolby', 'dts', 'atmos', 'atmos_plus', 'atmos_pro']) {
       expect(qualityKeyToMfQuality(q)).toBe('super');
     }
   });
@@ -64,9 +64,11 @@ describe('BAKA_TO_LEGACY_QUALITY_MAP / qualityKeyToBakaLegacyQuality', () => {
       hires: 'super',
       vinyl: 'super',
       dolby: 'super',
+      dts: 'super',
       atmos: 'super',
       spatial: 'super',
       atmos_plus: 'super',
+      atmos_pro: 'super',
       master: 'super',
     });
   });

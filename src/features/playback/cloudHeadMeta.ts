@@ -7,7 +7,7 @@
 
 import { reactive } from 'vue';
 import { emit, listen } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
+import { tauriInvoke } from '../../services/tauri/invoke';
 import type { Song } from '../../types';
 import {
   CloudPlayContext,
@@ -62,9 +62,7 @@ const scheduled = new Set<string>();
 // 启动期加载本地索引（懒触发）：命中即前端直接 emit 回填，零网络。
 let indexPromise: Promise<Record<string, CloudMetaPayload>> | null = null;
 const metaIndex = (): Promise<Record<string, CloudMetaPayload>> => {
-  indexPromise ??= invoke<Record<string, CloudMetaPayload>>(
-    'load_cloud_meta_index',
-  )
+  indexPromise ??= tauriInvoke('load_cloud_meta_index')
     .then((idx) => {
       hydrateMap(idx);
       return idx;
@@ -116,7 +114,7 @@ const scheduleCloudHeadMeta = (song: Song): void => {
         return;
       }
       const link = await resolveCloudDirectLink(ctx);
-      await invoke('probe_cloud_head_meta', {
+      await tauriInvoke('probe_cloud_head_meta', {
         url: link.url,
         headers: link.headers ?? null,
         cloudPath: song.path,
@@ -127,7 +125,7 @@ const scheduleCloudHeadMeta = (song: Song): void => {
       const why = e instanceof Error ? e.message : String(e);
       console.warn('[cloud-head] 头部元数据预探失败:', song.name, why);
       try {
-        await invoke('log_cloud_meta_diag', {
+        await tauriInvoke('log_cloud_meta_diag', {
           line: `[cloud-head] 预探失败 ${ctx.provider}/${ctx.accountId} «${song.name}»: ${why}`,
         });
       } catch {

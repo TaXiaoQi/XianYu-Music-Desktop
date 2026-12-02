@@ -1,6 +1,5 @@
 import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { availableMonitors, Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import { storeToRefs } from "pinia";
@@ -27,6 +26,7 @@ import {
 } from "../features/tray/actions";
 import { windowApi } from "../services/tauri/windowApi";
 import { appApi } from "../services/tauri/appApi";
+import { tauriInvoke } from "../services/tauri/invoke";
 
 interface TrayMenuAnchor {
     x: number;
@@ -525,9 +525,9 @@ export function useTrayMenuEvents(router: Router) {
         // 心跳：托盘右键由 Rust 端按心跳判定 webview 是否存活，崩溃后降级
         // 原生菜单保证退出可用；失败静默（命令不可用等场景不影响功能）
         heartbeatTimer = window.setInterval(() => {
-            void invoke("tray_heartbeat").catch(() => {});
+            void tauriInvoke("tray_heartbeat").catch(() => {});
         }, 5_000);
-        void invoke("tray_heartbeat").catch(() => {});
+        void tauriInvoke("tray_heartbeat").catch(() => {});
     });
 
     onUnmounted(() => {

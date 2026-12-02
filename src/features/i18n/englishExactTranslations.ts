@@ -2896,4 +2896,12 @@ export const exactEnglishTranslations: Record<string, string> = {
   "关闭选中": "Clear selection",
   "备注（可选）：说明这个链接是什么，如「小奇自建插件源」": "Note (optional): describe what this link is, e.g. a self-hosted plugin source",
   "网盘音源暂不支持批量操作，请单独删除": "Cloud-drive sources do not support batch operations yet. Delete them one by one.",
+  // 投屏弹窗与聚合输出（DlnaCastDialog.vue / SettingsAudioOutput.vue）
+  "投屏": "Cast",
+  "电视 / 盒子 · DLNA": "TV / Box · DLNA",
+  "音箱 · AirPlay": "Speaker · AirPlay",
+  "请确认电视/音箱已开启 DLNA 或 AirPlay 且与本机同一网络": "Make sure the TV/speaker has DLNA or AirPlay enabled and is on the same network as this computer",
+  "聚合输出（多设备同步）": "Aggregate output (multi-device sync)",
+  "勾选两台及以上输出设备后创建聚合设备，创建后自动切换为当前播放设备；销毁后设备恢复独立输出。": "Check two or more output devices to create an aggregate device; playback automatically switches to it, and devices return to standalone output after teardown.",
+  "销毁": "Teardown",
 };

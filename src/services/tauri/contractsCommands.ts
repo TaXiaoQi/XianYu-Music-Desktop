@@ -470,6 +470,34 @@ export interface TauriCommandMap {
   describe_foreground_window: { payload: undefined; response: ForegroundWindowInfo };
   start_tray_mouse_capture: { payload: { label: string }; response: void };
   stop_tray_mouse_capture: { payload: undefined; response: void };
+  /** 托盘自定义菜单窗口心跳（Rust 端按心跳判定 webview 存活，超时降级原生菜单） */
+  tray_heartbeat: { payload: undefined; response: void };
+  /** 网盘曲目头部元数据预探（Range 拉头 512KB 解析，经事件回填） */
+  probe_cloud_head_meta: {
+    payload: {
+      url: string;
+      headers: Record<string, string> | null;
+      cloudPath: string;
+      durationHint: number;
+    };
+    response: void;
+  };
+  /** 网盘元数据预探诊断日志（落盘 cloud_meta_probe.log） */
+  log_cloud_meta_diag: { payload: { line: string }; response: void };
+  /** 读取本地网盘元数据索引（cloud_meta_index.json，网盘路径 → 元数据） */
+  load_cloud_meta_index: {
+    payload: undefined;
+    response: Record<
+      string,
+      {
+        cloudPath: string;
+        url?: string;
+        lyricsRaw: string | null;
+        coverPath: string | null;
+        durationSecs: number | null;
+      }
+    >;
+  };
   get_window_material_capabilities: {
     payload: undefined;
     response: WindowMaterialCapabilities;

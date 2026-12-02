@@ -27,4 +27,12 @@ fn build_alac_encoder() {
     .define("TARGET_RT_LITTLE_ENDIAN", Some("1"))
     .flag_if_supported("-Wno-multichar");
   build.compile("alac_encoder");
+  // ALACEncoder.cpp/shim.cpp 是 C++：链接阶段需要 C++ 标准库，否则
+  // 可执行文件链接（cargo test/binary）报 operator new/vtable 未定义。
+  // dylib 链接允许未解析符号所以 cargo build --lib 不报错，具误导性。
+  if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+    println!("cargo:rustc-link-lib=c++");
+  } else if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+    println!("cargo:rustc-link-lib=stdc++");
+  }
 }
