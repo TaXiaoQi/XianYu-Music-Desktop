@@ -1403,6 +1403,8 @@ fn open_gapless_chain(
     user_volume,
     None,
     features,
+    // 独占管线按源声道协商设备，多声道原生直出；协商失败回退单链
+    true,
   )
   .ok_or_else(|| "无缝管线构建失败".to_string())
 }

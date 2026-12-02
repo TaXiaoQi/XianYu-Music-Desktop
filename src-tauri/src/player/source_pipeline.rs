@@ -22,10 +22,11 @@ pub(crate) struct GaplessChain {
     pub channels: u16,
 }
 
-/// 组装"解码 → 下混 → 攒块 → 跳静音 → 队列拼接 → 预读缓冲 → DSP 链 →
+/// 组装"解码 → 下混(可选) → 攒块 → 跳静音 → 队列拼接 → 预读缓冲 → DSP 链 →
 /// 限幅 → AB 循环"管线（不含 TimedSource 与输出 Sink）。
 /// 共享模式：feed_decoder_chain 补 TimedSource 后 append sink；
 /// 独占模式：链头直接作为 ExclusiveAudioFeed 音源（设备层对音源无感）。
+/// native_multichannel：真时 >2ch 不下混原生直出（独占按源声道协商设备）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_gapless_chain<R>(
     reader: R,
@@ -37,6 +38,7 @@ pub(crate) fn build_gapless_chain<R>(
     master_volume: Arc<AtomicU32>,
     origin_note: Option<String>,
     features: crate::player::types::PlaybackFeatures,
+    native_multichannel: bool,
 ) -> Option<GaplessChain>
 where
     R: Read + Seek + Send + Sync + 'static,
@@ -57,12 +59,15 @@ where
     };
     let rate = source.sample_rate();
     let channels = source.channels();
-    // 超过双声道的流（伪 6ch 全景声之类）rodio 不会自动下混，直接播会炸音，这里在样本层折成立体声
-    let downmixed_lanes: u32 = if channels > 2 { 2 } else { channels as u32 };
+    // 共享模式（native_multichannel=false）把 >2ch 在样本层折成立体声
+    // （伪 6ch 全景声之类 rodio 不会自动下混，直接播会炸音）；
+    // 独占管线模式可原生多声道直出（设备协商按源声道，失败由调用方回退）。
+    let output_lanes: u32 =
+        if channels > 2 && !native_multichannel { 2 } else { channels as u32 };
     live_progress.sample_rate.store(rate, Ordering::Relaxed);
     live_progress
         .channels
-        .store(downmixed_lanes, Ordering::Relaxed);
+        .store(output_lanes, Ordering::Relaxed);
 
     // rodio 对某些容器会给出 u32::MAX 纳秒哨兵当作"未知时长"，这里识别为 0
     let duration_secs = source
@@ -80,7 +85,7 @@ where
         .store(duration_secs.to_bits(), Ordering::Relaxed);
 
     let offset = resume_from.unwrap_or(Duration::ZERO);
-    let pre_skip = (offset.as_secs_f64() * rate as f64 * downmixed_lanes as f64).round() as u64;
+    let pre_skip = (offset.as_secs_f64() * rate as f64 * output_lanes as f64).round() as u64;
     live_progress
         .samples_played
         .store(pre_skip, Ordering::Relaxed);
@@ -90,7 +95,7 @@ where
     }
 
     let f32_source = source.convert_samples::<f32>();
-    let unified: Box<dyn Source<Item = f32> + Send> = if channels > 2 {
+    let unified: Box<dyn Source<Item = f32> + Send> = if channels > 2 && !native_multichannel {
         crate::player::dolby_bridge::log_bridge(&format!(
             "多声道流下混: {channels}ch → 2ch @ {rate}Hz"
         ));
@@ -98,6 +103,11 @@ where
             f32_source, channels,
         ))
     } else {
+        if channels > 2 {
+            crate::player::dolby_bridge::log_bridge(&format!(
+                "多声道原生直出: {channels}ch @ {rate}Hz"
+            ));
+        }
         Box::new(f32_source)
     };
 
@@ -117,14 +127,14 @@ where
         crate::player::buffered_source::SourceBlocks::new(offset_applied);
     let skipping = crate::player::silence_skip::SilenceSkipProducer::new(
         blocks,
-        downmixed_lanes as u16,
+        output_lanes as u16,
         rate,
         skip_state.clone(),
     );
     let queue = crate::player::queue_producer::QueueProducer::new(
         Box::new(skipping),
         rate,
-        downmixed_lanes as u16,
+        output_lanes as u16,
         (duration_secs > 0.0).then(|| Duration::from_secs_f64(duration_secs)),
         slot.clone(),
         transition.clone(),
@@ -135,7 +145,7 @@ where
     let watched = crate::player::buffered_source::BufferedSource::from_producer(
         Box::new(queue),
         rate,
-        downmixed_lanes as u16,
+        output_lanes as u16,
         (duration_secs > 0.0).then(|| Duration::from_secs_f64(duration_secs)),
         Some(live_progress.buffered.clone()),
     );
@@ -170,7 +180,7 @@ where
         },
         loudness: handle,
         rate,
-        channels: downmixed_lanes as u16,
+        channels: output_lanes as u16,
     })
 }
 
@@ -206,6 +216,8 @@ where
         master_volume,
         origin_note,
         features,
+        // 共享模式维持 >2ch 下混立体声（输出设备为混音流）
+        false,
     )?;
 
     let metered = TimedSource::new(
