@@ -137,6 +137,8 @@ export interface AirPlayDevicePayload {
 export interface AirPlayStatePayload {
   device: AirPlayDevicePayload | null;
   connected: boolean;
+  /** 断线重连/握手窗口中：前端应宽限等待而非立即判死重置。 */
+  reconnecting: boolean;
   playing: boolean;
   positionSecs: number;
   durationSecs: number;

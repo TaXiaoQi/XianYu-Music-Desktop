@@ -59,6 +59,10 @@ pub struct SessionShared {
     pub playing: AtomicBool,
     /// 已建立 RAOP 会话（连接成功后置位）。
     pub connected: AtomicBool,
+    /// 握手/断线重连窗口（前端轮询宽限：不抛错不重置）。
+    pub reconnecting: AtomicBool,
+    /// 会话最终死亡（握手重试耗尽；get_state 报未连接，前端走既有重置路径）。
+    pub dead: AtomicBool,
     pub volume_percent: AtomicU32,
 }
 
@@ -211,17 +215,19 @@ impl AirPlayCore {
     pub fn get_state() -> AirPlaySessionState {
         let guard = Self::shared().session.lock().unwrap_or_else(|e| e.into_inner());
         match guard.as_ref() {
-            Some(handle) => AirPlaySessionState {
+            Some(handle) if !handle.shared.dead.load(Ordering::Relaxed) => AirPlaySessionState {
                 device: Some(handle.device.clone()),
                 connected: handle.shared.connected.load(Ordering::Relaxed),
+                reconnecting: handle.shared.reconnecting.load(Ordering::Relaxed),
                 playing: handle.shared.playing.load(Ordering::Relaxed),
                 position_secs: handle.shared.position_secs(),
                 duration_secs: handle.shared.duration_secs(),
                 volume_percent: handle.shared.volume_percent.load(Ordering::Relaxed) as u8,
             },
-            None => AirPlaySessionState {
+            _ => AirPlaySessionState {
                 device: None,
                 connected: false,
+                reconnecting: false,
                 playing: false,
                 position_secs: 0.0,
                 duration_secs: 0.0,
@@ -237,6 +243,8 @@ impl AirPlayCore {
 pub struct AirPlaySessionState {
     pub device: Option<AirPlayDevice>,
     pub connected: bool,
+    /// 断线重连/握手窗口中：前端应宽限等待而非立即判死重置。
+    pub reconnecting: bool,
     pub playing: bool,
     pub position_secs: f64,
     pub duration_secs: f64,

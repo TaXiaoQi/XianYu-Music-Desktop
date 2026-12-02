@@ -537,15 +537,18 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
 
   async function pollAirplayOnce(): Promise<void> {
     const st = await airplayApi.getState();
-    // !connected 视为会话断开（连连续错误判定，走外层 reset 路径）
-    if (!st.connected) {
+    // !connected 且非重连窗口视为会话断开（连连续错误判定，走外层 reset 路径）；
+    // reconnecting（断线自动重连/慢握手）宽限等待，恢复后进度跳回恢复点
+    if (!st.connected && !st.reconnecting) {
       throw new Error('airplay disconnected');
     }
     consecutiveErrors = 0;
-    tvPosition.value = Math.max(0, st.positionSecs);
-    tvDuration.value = Math.max(0, st.durationSecs);
-    // 映射成 DLNA 语义字符串：弹窗与进度插值逻辑零改动
-    tvState.value = st.playing ? 'PLAYING' : 'PAUSED_PLAYBACK';
+    if (st.connected) {
+      tvPosition.value = Math.max(0, st.positionSecs);
+      tvDuration.value = Math.max(0, st.durationSecs);
+      // 映射成 DLNA 语义字符串：弹窗与进度插值逻辑零改动
+      tvState.value = st.playing ? 'PLAYING' : 'PAUSED_PLAYBACK';
+    }
     lastPollAt = Date.now();
   }
 

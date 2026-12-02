@@ -431,10 +431,76 @@ fn send_request(
 // 会话线程
 // ---------------------------------------------------------------------------
 
-/// 会话线程主循环：握手 → 等待/消费命令 → 推流。
-pub fn run_session(device: AirPlayDevice, cmd_rx: mpsc::Receiver<SessionCommand>, shared: Arc<SessionShared>) {
-    let stop = Arc::new(AtomicBool::new(false));
-    // 首个命令：StartPlayback（其余在会话内处理）。Stop/退出即终结线程。
+/// 握手最大尝试次数（含首次）。
+const MAX_HANDSHAKE_ATTEMPTS: u32 = 3;
+/// 断线恢复的进度回退补偿（s）：接收端缓冲约 200ms，避免恢复后重听一小段。
+const RESUME_BACKOFF_SECS: f64 = 0.2;
+
+/// 握手退避：1s / 2s / 4s（attempt 从 0 起，超出封顶）。
+fn backoff(attempt: u32) -> Duration {
+    Duration::from_millis(1000 << attempt.min(2))
+}
+
+/// 断线恢复起播位置：最后推送位置回退缓冲补偿，下限 0。
+fn resume_start_secs(position_secs: f64) -> f64 {
+    (position_secs - RESUME_BACKOFF_SECS).max(0.0)
+}
+
+/// 退避等待：期间 StartPlayback 可顶替待播曲目、Stop 即刻退出。
+/// 返回 false 表示收到 Stop 或命令通道关闭（终结线程）。
+fn backoff_wait(
+    cmd_rx: &mpsc::Receiver<SessionCommand>,
+    wait: Duration,
+    pending: &mut Option<(crate::dlna::MediaPayload, f64, bool)>,
+) -> bool {
+    let deadline = Instant::now() + wait;
+    while let Some(remain) = deadline.checked_duration_since(Instant::now()) {
+        match cmd_rx.recv_timeout(remain.min(Duration::from_millis(100))) {
+            Ok(SessionCommand::StartPlayback { media, start_secs }) => {
+                *pending = Some((media, start_secs, true));
+            }
+            Ok(SessionCommand::Stop) => return false,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+            Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+    true
+}
+
+/// 空闲保活等待：每秒醒来发一次 keep-alive——接收端空闲超时 20-30s，无保活
+/// 会话会在静默中被接收端 teardown（今天会话死亡的主窗口）。
+enum IdleWait {
+    Next(crate::dlna::MediaPayload, f64),
+    Stopped,
+    Dead,
+}
+
+fn idle_wait(session: &mut RaopSession, cmd_rx: &mpsc::Receiver<SessionCommand>) -> IdleWait {
+    loop {
+        match cmd_rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(SessionCommand::StartPlayback { media, start_secs }) => {
+                return IdleWait::Next(media, start_secs);
+            }
+            Ok(SessionCommand::Stop) => return IdleWait::Stopped,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return IdleWait::Stopped,
+            Ok(_) => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if session.keepalive().is_err() {
+                    return IdleWait::Dead;
+                }
+            }
+        }
+    }
+}
+
+/// 会话线程主循环（supervisor）：握手（退避重试）→ 推流/空闲保活 →
+/// 断线自动重连（携带当前曲目与恢复进度）→ 用户断开或重试耗尽时终结。
+/// 首个命令：StartPlayback（其余在会话内处理）。Stop/退出即终结线程。
+pub fn run_session(
+    device: AirPlayDevice,
+    cmd_rx: mpsc::Receiver<SessionCommand>,
+    shared: Arc<SessionShared>,
+) {
     let first = match cmd_rx.recv() {
         Ok(SessionCommand::StartPlayback { media, start_secs }) => Some((media, start_secs)),
         Ok(SessionCommand::Stop) | Err(_) => None,
@@ -444,69 +510,97 @@ pub fn run_session(device: AirPlayDevice, cmd_rx: mpsc::Receiver<SessionCommand>
         return;
     };
 
-    // 握手
-    let mut session = match RaopSession::perform(&device.ip, device.port) {
-        Ok(session) => session,
-        Err(error) => {
-            eprintln!("[airplay] 握手失败: {error}");
-            return;
-        }
-    };
-    shared.connected.store(true, Ordering::Release);
-    session.spawn_timing_loop(stop.clone());
+    // 跨重连状态：(载荷, 起播秒, 起播即播)；None = 空闲（仅保活）
+    let mut pending: Option<(crate::dlna::MediaPayload, f64, bool)> = Some((media, start_secs, true));
 
-    // 会话主循环：逐曲推流
-    let mut current = Some((media, start_secs));
     loop {
-        let Some((media, start_secs)) = current.take() else {
-            break;
-        };
-        let ended = push_media(&mut session, &cmd_rx, &shared, &media, start_secs, &stop);
-        match ended {
-            PushOutcome::TrackEnded => {
-                shared.playing.store(false, Ordering::Release);
-                // 空闲保活等待下一曲（StartPlayback）或 Stop：recv_timeout 循环，
-                // 每秒醒来发一次 keep-alive——接收端空闲超时 20-30s，无保活会话
-                // 会在静默中被接收端 teardown（今天会话死亡的主窗口）
-                let mut alive = true;
-                let next = loop {
-                    match cmd_rx.recv_timeout(Duration::from_secs(1)) {
-                        Ok(SessionCommand::StartPlayback { media, start_secs }) => {
-                            break Some((media, start_secs));
-                        }
-                        Ok(SessionCommand::Stop) | Err(_) => {
-                            alive = false;
-                            break None;
-                        }
-                        Ok(_) => continue,
-                        Err(mpsc::RecvTimeoutError::Timeout) => {
-                            if let Err(error) = session.keepalive() {
-                                eprintln!("[airplay] 空闲保活失败（会话终止）: {error}");
-                                alive = false;
-                                break None;
-                            }
-                        }
-                    }
-                };
-                current = next;
-                if !alive {
+        // —— 握手（含首次连接）：退避重试，窗口期前端按 reconnecting 宽限 ——
+        shared.reconnecting.store(true, Ordering::Release);
+        let mut session = None;
+        for attempt in 0..MAX_HANDSHAKE_ATTEMPTS {
+            match RaopSession::perform(&device.ip, device.port) {
+                Ok(s) => {
+                    session = Some(s);
                     break;
                 }
+                Err(error) => {
+                    eprintln!(
+                        "[airplay] 握手失败（第 {}/{} 次）: {error}",
+                        attempt + 1,
+                        MAX_HANDSHAKE_ATTEMPTS
+                    );
+                    if !backoff_wait(&cmd_rx, backoff(attempt), &mut pending) {
+                        shared.reconnecting.store(false, Ordering::Release);
+                        return; // 用户断开或通道关闭
+                    }
+                }
             }
-            PushOutcome::Stopped => break,
         }
-    }
+        let Some(mut session) = session else {
+            // 重试耗尽：会话死亡（get_state 报未连接，前端走既有重置路径）
+            eprintln!("[airplay] 握手重试耗尽，会话终止");
+            shared.reconnecting.store(false, Ordering::Release);
+            shared.dead.store(true, Ordering::Release);
+            return;
+        };
 
-    stop.store(true, Ordering::Release);
-    shared.connected.store(false, Ordering::Release);
-    shared.playing.store(false, Ordering::Release);
-    session.teardown();
+        shared.connected.store(true, Ordering::Release);
+        shared.reconnecting.store(false, Ordering::Release);
+        let stop = Arc::new(AtomicBool::new(false));
+        session.spawn_timing_loop(stop.clone());
+
+        // —— 推流 / 空闲保活 循环 ——
+        let connection_lost = loop {
+            if let Some((media, resume_secs, start_playing)) = pending.take() {
+                match push_media(
+                    &mut session,
+                    &cmd_rx,
+                    &shared,
+                    &media,
+                    resume_secs,
+                    start_playing,
+                    &stop,
+                ) {
+                    PushOutcome::TrackEnded => {
+                        shared.playing.store(false, Ordering::Release);
+                    }
+                    PushOutcome::Stopped => break false,
+                    PushOutcome::ConnectionLost => {
+                        // 恢复点 = 最后推送位置 − 0.2s；暂停态重连后保持暂停
+                        let resume = resume_start_secs(shared.position_secs());
+                        let was_playing = shared.playing.load(Ordering::Acquire);
+                        pending = Some((media, resume, was_playing));
+                        break true;
+                    }
+                }
+            }
+            match idle_wait(&mut session, &cmd_rx) {
+                IdleWait::Next(media, secs) => pending = Some((media, secs, true)),
+                IdleWait::Stopped => break false,
+                IdleWait::Dead => break true,
+            }
+        };
+
+        stop.store(true, Ordering::Release);
+        shared.connected.store(false, Ordering::Release);
+        shared.playing.store(false, Ordering::Release);
+        session.teardown();
+
+        if !connection_lost {
+            return; // 用户主动断开：终结线程
+        }
+        // 断线：回到握手循环（pending 已带当前曲目/进度或为空=空闲重连）
+    }
 }
 
-fn continue_awaiting_start(cmd_rx: &mpsc::Receiver<SessionCommand>) -> Option<(crate::dlna::MediaPayload, f64)> {
+fn continue_awaiting_start(
+    cmd_rx: &mpsc::Receiver<SessionCommand>,
+) -> Option<(crate::dlna::MediaPayload, f64)> {
     loop {
         match cmd_rx.recv() {
-            Ok(SessionCommand::StartPlayback { media, start_secs }) => return Some((media, start_secs)),
+            Ok(SessionCommand::StartPlayback { media, start_secs }) => {
+                return Some((media, start_secs))
+            }
             Ok(SessionCommand::Stop) | Err(_) => return None,
             Ok(_) => continue,
         }
@@ -516,19 +610,24 @@ fn continue_awaiting_start(cmd_rx: &mpsc::Receiver<SessionCommand>) -> Option<(c
 enum PushOutcome {
     TrackEnded,
     Stopped,
+    /// 连接异常（keep-alive 失败 / RECORD 失败 / RTP 连续发送失败）：
+    /// supervisor 携带当前曲目与进度自动重连。
+    ConnectionLost,
 }
 
-/// 推流一首曲子直到耗尽或收到停止类命令。
+/// 推流一首曲子直到耗尽、停止或连接异常。
 /// 本地文件与远程直链统一经 symphonia 解码（PcmSource 输出已是
 /// 44100Hz/2ch/i16 交织，与 ALAC 编码器输入对齐）。
-/// 已知取舍：qmc/ncm 加密直链与 dsd/ape/wv 格式无法解码（跳过收尾，不崩溃）；
+/// 已知取舍：qmc/ncm 远程加密直链无法解码（跳过收尾，不崩溃）；
 /// 远程流为全内存缓存（会话结束释放），越过流尾的前向 seek 会截断收尾。
+#[allow(clippy::too_many_arguments)]
 fn push_media(
     session: &mut RaopSession,
     cmd_rx: &mpsc::Receiver<SessionCommand>,
     shared: &Arc<SessionShared>,
     media: &crate::dlna::MediaPayload,
     start_secs: f64,
+    start_playing: bool,
     stop: &Arc<AtomicBool>,
 ) -> PushOutcome {
     let input = match SourceInput::from_media(media) {
@@ -550,22 +649,32 @@ fn push_media(
             (start_secs * AIRPLAY_RATE as f64 * AIRPLAY_CHANNELS as f64) as u64,
             Ordering::Release,
         );
+    } else {
+        shared.position_samples.store(0, Ordering::Release);
     }
 
-    // RECORD 起始（seq=0, rtptime 任意）+ 初始音量
-    session.record(0, session.rtptime).ok();
+    // RECORD 起始（seq=0, rtptime 任意）+ 初始音量；RECORD 失败即连接异常
+    if session.record(0, session.rtptime).is_err() {
+        eprintln!("[airplay] RECORD 失败，判定连接丢失");
+        return PushOutcome::ConnectionLost;
+    }
     session.set_volume_db(volume_db_for(shared)).ok();
+    let mut playing = start_playing;
+    shared.playing.store(playing, Ordering::Release);
 
     let mut marker = true;
     let mut send_anchor = Instant::now() + SEND_AHEAD;
-    let mut playing = true;
     let mut pending_seek: Option<f64> = None;
     let mut consecutive_send_failures = 0u32;
 
     loop {
-        // ---- keep-alive 调度（Instant 检查，未到间隔零开销）----
+        // ---- keep-alive 调度（Instant 检查，未到间隔零开销）；失败重试一次 ----
         if let Err(error) = session.keepalive() {
-            eprintln!("[airplay] 推流中 keep-alive 失败: {error}");
+            std::thread::sleep(Duration::from_millis(300));
+            if session.keepalive().is_err() {
+                eprintln!("[airplay] 推流中 keep-alive 连续失败: {error}");
+                return PushOutcome::ConnectionLost;
+            }
         }
 
         // ---- 命令轮询（非阻塞）----
@@ -575,7 +684,10 @@ fn push_media(
                 SessionCommand::Stop => return PushOutcome::Stopped,
                 SessionCommand::Pause => {
                     playing = false;
-                    session.flush(session.seq, session.rtptime).ok();
+                    if session.flush(session.seq, session.rtptime).is_err() {
+                        eprintln!("[airplay] 暂停 FLUSH 失败，判定连接丢失");
+                        return PushOutcome::ConnectionLost;
+                    }
                     shared.playing.store(false, Ordering::Release);
                 }
                 SessionCommand::Resume => {
@@ -612,7 +724,7 @@ fn push_media(
         }
 
         if !playing {
-            // 暂停态：空转等待（保持 timing/命令响应）
+            // 暂停态：空转等待（keep-alive / timing / 命令响应保持）
             std::thread::sleep(Duration::from_millis(30));
             continue;
         }
@@ -631,12 +743,13 @@ fn push_media(
                     Ok(()) => consecutive_send_failures = 0,
                     Err(error) => {
                         consecutive_send_failures += 1;
+                        // 连续 3 次 UDP 失败 = 网络栈异常信号（Wi-Fi 断开等）；
+                        // 单包抖动静默容错
                         if consecutive_send_failures >= 3 {
-                            // 连续 3 次 UDP 失败：网络栈异常信号（重连判据铺垫），
-                            // 常规单包抖动静默容错
                             eprintln!(
                                 "[airplay] RTP 连续发送失败 x{consecutive_send_failures}: {error}"
                             );
+                            return PushOutcome::ConnectionLost;
                         }
                     }
                 }
@@ -670,4 +783,26 @@ fn push_media(
 fn volume_db_for(shared: &Arc<SessionShared>) -> f32 {
     let percent = shared.volume_percent.load(Ordering::Relaxed) as f32;
     VOLUME_MIN_DB + (VOLUME_MIN_DB.abs()) * percent / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_sequence() {
+        assert_eq!(backoff(0), Duration::from_secs(1));
+        assert_eq!(backoff(1), Duration::from_secs(2));
+        assert_eq!(backoff(2), Duration::from_secs(4));
+        assert_eq!(backoff(3), Duration::from_secs(4), "超出封顶");
+        assert_eq!(backoff(99), Duration::from_secs(4));
+    }
+
+    #[test]
+    fn resume_start_secs_compensates_receiver_buffer() {
+        assert!((resume_start_secs(100.0) - 99.8).abs() < 1e-9);
+        assert_eq!(resume_start_secs(0.0), 0.0, "0 位置不回退为负");
+        assert_eq!(resume_start_secs(0.1), 0.0, "<0.2s 位置钳制为 0");
+        assert_eq!(resume_start_secs(0.19), 0.0);
+    }
 }
