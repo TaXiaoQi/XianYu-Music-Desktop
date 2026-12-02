@@ -1,6 +1,8 @@
 pub(crate) mod audio_head_cache;
 pub mod ab_loop;
 pub mod audio_diagnostics;
+#[cfg(target_os = "macos")]
+pub(crate) mod default_device_listener;
 pub mod buffered_source;
 pub(crate) mod cenc;
 pub mod channel_downmix;

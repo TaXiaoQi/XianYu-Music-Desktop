@@ -144,7 +144,18 @@ pub(crate) mod ffi {
 
   pub type AudioDeviceIOProcID = *mut c_void;
 
+  /// 属性监听回调（dispatch 队列上异步调用）。
+  pub type AudioObjectPropertyListenerBlock =
+    unsafe extern "C" fn(u32, *const AudioObjectPropertyAddress, *mut c_void);
+
   extern "C" {
+    pub fn AudioObjectAddPropertyListenerBlock(
+      inObjectID: AudioObjectID,
+      inAddress: *const AudioObjectPropertyAddress,
+      inDispatchQueue: *mut c_void,
+      inListener: AudioObjectPropertyListenerBlock,
+      inClientData: *mut c_void,
+    ) -> OSStatus;
     pub fn AudioObjectGetPropertyDataSize(
       inObjectID: AudioObjectID,
       inAddress: *const AudioObjectPropertyAddress,

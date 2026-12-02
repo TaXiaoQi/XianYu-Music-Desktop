@@ -41,6 +41,9 @@ const OUTPUT_RECOVERY_SPACING: Duration = Duration::from_millis(1000);
 
 pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
     let (command_tx, command_rx) = channel::<AudioCommand>();
+    // macOS：系统默认输出设备热切换监听（去抖 500ms 投递 DefaultDeviceChanged）
+    #[cfg(target_os = "macos")]
+    crate::player::default_device_listener::spawn_default_device_listener(command_tx.clone());
     let runtime_progress = Arc::new(SharedProgress {
         is_playing: Arc::new(AtomicBool::new(false)),
         total_duration_secs: Arc::new(AtomicU64::default()),
@@ -102,6 +105,9 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
         let mut watchdog_starve_marker: Option<std::time::Instant> = None;
         let mut watchdog_grace_marker: Option<std::time::Instant> = None;
         let mut stream_over_network = false;
+        // CoreAudio 监听器投递的默认设备变更标记（命令分支置位，节拍统一重建）
+        #[cfg(target_os = "macos")]
+        let mut default_device_event_pending = false;
         // 无缝播放/交叉淡入淡出/跳过静音：运行期特性参数 + 活动链的无缝装备
         let mut features = crate::player::types::PlaybackFeatures::default();
         let mut gapless_rig: Option<crate::player::source_pipeline::GaplessRig> = None;
@@ -894,6 +900,11 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                             AudioCommand::ClearAbLoop => {
                                 live_progress.ab_loop.clear();
                             }
+                            AudioCommand::DefaultDeviceChanged => {
+                                // 监听器去抖后的系统默认设备变更：只置标记，
+                                // 重建统一在下一轮节拍（Timeout 分支）完成
+                                default_device_event_pending = true;
+                            }
                         }));
                     if outcome.is_err() {
                         eprintln!(
@@ -902,6 +913,14 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => { // 实现
+                    #[cfg(target_os = "macos")]
+                    let listener_follow = default_device_event_pending;
+                    #[cfg(target_os = "macos")]
+                    {
+                        default_device_event_pending = false;
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    let listener_follow = false;
                     if chosen_device.is_none() {
                         let refreshed_default = default_output_device_name(&audio_host);
 
@@ -966,14 +985,16 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                             );
                         }
 
-                        // 系统默认设备换了且我们在裸奔跟随：整体重建输出链
-                        if audible
+                        // 系统默认设备换了且我们在裸奔跟随（轮询检测或监听器事件，
+                        // 暂停态也重建——恢复播放直接落新设备）：整体重建输出链
+                        if (audible
                             && should_restore_for_default_device_change(
                                 &chosen_device,
                                 &prior_system_default,
                                 &refreshed_default,
                                 &live_device_label,
-                            )
+                            ))
+                            || listener_follow
                         {
                             prior_system_default = refreshed_default;
                             if let Some(sink) = &sink_slot {

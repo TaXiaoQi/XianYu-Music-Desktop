@@ -264,6 +264,8 @@ pub enum AudioCommand { // AudioCommand
   SetAbLoop { a_secs: f64, b_secs: f64 },
   /// 清除 AB 循环。
   ClearAbLoop,
+  /// 系统默认输出设备变更（macOS CoreAudio 监听器投递，去抖后触发跟随重建）。
+  DefaultDeviceChanged,
 }
 
 /// 播放输入的三种落地形态。
