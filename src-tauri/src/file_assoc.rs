@@ -268,6 +268,103 @@ pub fn get_audio_file_associations() -> Vec<String> {
     platform::get()
 }
 
+/// mac「设为默认音频播放器」：对音频相关 UTI 调
+/// LSSetDefaultRoleHandlerForContentType（LaunchServices 用户级偏好，
+/// 无需提权）。文档关联本身由打包 Info.plist 的 CFBundleDocumentTypes
+/// 声明（见 macos-info.plist），mac 无注册表可逐格式勾选，此处全量设默认。
+#[cfg(target_os = "macos")]
+mod mac_default {
+    use std::ffi::{c_char, c_void, CString};
+    use std::ptr;
+
+    type CFStringRef = *const c_void;
+    type OSStatus = i32;
+
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+    extern "C" {
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            c_str: *const c_char,
+            encoding: u32,
+        ) -> CFStringRef;
+        fn CFRelease(cf: *const c_void);
+        fn LSSetDefaultRoleHandlerForContentType(
+            content_type: CFStringRef,
+            role: CFStringRef,
+            handler_bundle_id: CFStringRef,
+        ) -> OSStatus;
+    }
+
+    unsafe fn cf_string(value: &str) -> CFStringRef {
+        let c_str = CString::new(value).unwrap_or_default();
+        // allocator 传 NULL 等价 kCFAllocatorDefault
+        unsafe { CFStringCreateWithCString(ptr::null(), c_str.as_ptr(), K_CF_STRING_ENCODING_UTF8) }
+    }
+
+    /// 覆盖的 UTI：伞型 public.audio 承接 conformance 回退，具体 UTI 压过
+    /// 竞争应用注册的更精确 handler；public.mpeg-4 对齐 Windows 关联表的 mp4。
+    const AUDIO_CONTENT_TYPES: &[&str] = &[
+        "public.audio",
+        "public.mp3",
+        "public.mpeg-4-audio",
+        "public.aif-audio",
+        "com.microsoft.waveform-audio",
+        "public.mpeg-4",
+    ];
+
+    pub fn set_default_audio_player(bundle_id: &str) -> Result<(), String> {
+        unsafe {
+            // "all" 即 kLSRolesAll 的字符串值
+            let role_all = cf_string("all");
+            let handler = cf_string(bundle_id);
+            if role_all.is_null() || handler.is_null() {
+                for ptr in [role_all, handler] {
+                    if !ptr.is_null() {
+                        CFRelease(ptr);
+                    }
+                }
+                return Err("创建 CFString 失败".into());
+            }
+            let mut failed: Vec<String> = Vec::new();
+            for content_type in AUDIO_CONTENT_TYPES {
+                let ct = cf_string(content_type);
+                if ct.is_null() {
+                    failed.push((*content_type).to_string());
+                    continue;
+                }
+                let status = LSSetDefaultRoleHandlerForContentType(ct, role_all, handler);
+                CFRelease(ct);
+                if status != 0 {
+                    failed.push(format!("{content_type}({status})"));
+                }
+            }
+            CFRelease(role_all);
+            CFRelease(handler);
+            if failed.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("LaunchServices 设置失败: {}", failed.join(", ")))
+            }
+        }
+    }
+}
+
+/// bundle id 取运行实例配置（正式包即 com.xymusic.desktop）；仅打包 .app
+/// 生效——LaunchServices 按 bundle 注册，dev 裸二进制无 bundle 不适用。
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn set_macos_default_audio_player(app: tauri::AppHandle) -> Result<(), String> {
+    let bundle_id = app.config().identifier.clone();
+    mac_default::set_default_audio_player(&bundle_id)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+pub fn set_macos_default_audio_player(_app: tauri::AppHandle) -> Result<(), String> {
+    Err("仅 macOS 支持设为默认音频播放器".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -21,5 +21,7 @@ export const appApi = {
   setAudioFileAssociations: (enabled: string[], disabled: string[]) =>
     tauriInvoke('set_audio_file_associations', { enabled, disabled }),
   getAudioFileAssociations: () => tauriInvoke('get_audio_file_associations'),
+  /** mac：设为默认音频播放器（LaunchServices，仅打包 .app 生效） */
+  setMacosDefaultAudioPlayer: () => tauriInvoke('set_macos_default_audio_player'),
   wasLaunchedAtStartup: () => tauriInvoke('was_launched_at_startup'),
 };

@@ -195,6 +195,23 @@ const syncFileAssociationsFromSystem = async () => {
   }
 };
 
+// --- mac：设为默认音频播放器（LaunchServices 全量设默认，打包 .app 生效） ---
+const isSettingMacDefaultPlayer = ref(false);
+
+const setMacosDefaultAudioPlayer = async () => {
+  if (isSettingMacDefaultPlayer.value) return;
+  isSettingMacDefaultPlayer.value = true;
+  try {
+    await appApi.setMacosDefaultAudioPlayer();
+    showToast(t('toast.macDefaultPlayerSet'), 'success');
+  } catch (error) {
+    console.error('Failed to set default audio player:', error);
+    showToast(t('toast.macDefaultPlayerFailed'), 'error');
+  } finally {
+    isSettingMacDefaultPlayer.value = false;
+  }
+};
+
 async function handleGpuAccelerationChange() {
   const previous = settings.value.gpuAcceleration;
   const next = !previous;
@@ -595,12 +612,12 @@ onMounted(() => {
       </div>
     </section>
 
-    <section v-if="isWindowsPlatform" class="space-y-3">
+    <section class="space-y-3">
       <h2 class="text-sm font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
         <span class="w-1 h-4 bg-[#EC4141] rounded-full"></span>
         {{ t('general.fileAssoc') }}
       </h2>
-      <p class="text-xs leading-5 text-gray-500 dark:text-white/45">{{ t('general.fileAssocHint') }}</p>
+      <p class="text-xs leading-5 text-gray-500 dark:text-white/45">{{ isWindowsPlatform ? t('general.fileAssocHint') : t('general.fileAssocMacHint') }}</p>
       <div class="overflow-hidden rounded-xl bg-white/20 dark:bg-black/10 border border-gray-200/40 dark:border-gray-800/40">
         <div class="p-4 flex items-center justify-between gap-4 border-b border-gray-200/40 dark:border-gray-800/40 hover:bg-white/40 dark:hover:bg-white/10 transition-colors">
           <div class="min-w-0">
@@ -648,7 +665,9 @@ onMounted(() => {
             </Transition>
           </div>
         </div>
+        <!-- Windows：逐格式勾选「打开方式」候选（注册表机制） -->
         <button
+          v-if="isWindowsPlatform"
           type="button"
           class="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/40 dark:hover:bg-white/10"
           :aria-expanded="showFileAssocPanel"
@@ -664,7 +683,38 @@ onMounted(() => {
             aria-hidden="true"
           />
         </button>
-        <transition name="settings-pop-panel">
+        <!-- mac：LaunchServices 统一管理，全量设默认 + 只读格式清单 -->
+        <div
+          v-else
+          class="p-4 flex items-center justify-between gap-4 border-t border-gray-200/40 dark:border-gray-800/40 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
+        >
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ t('general.fileAssocMacSetDefault') }}</div>
+            <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400 break-words leading-relaxed">{{ t('general.fileAssocMacSetDefaultDesc') }}</div>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 rounded-lg bg-[#EC4141] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#d63838] disabled:opacity-60"
+            :disabled="isSettingMacDefaultPlayer"
+            @click="setMacosDefaultAudioPlayer"
+          >
+            {{ t('general.fileAssocMacSetDefault') }}
+          </button>
+        </div>
+        <div
+          v-if="!isWindowsPlatform"
+          class="p-4 border-t border-gray-200/40 dark:border-gray-800/40"
+        >
+          <div class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ t('general.fileAssocMacFormats') }}</div>
+          <div class="mt-2.5 flex flex-wrap gap-1.5">
+            <span
+              v-for="ext in AUDIO_FILE_ASSOCIATION_EXTENSIONS"
+              :key="ext"
+              class="rounded-md bg-black/5 px-2 py-1 text-xs font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300"
+            >{{ audioFileAssociationLabel(ext) }}</span>
+          </div>
+        </div>
+        <transition v-if="isWindowsPlatform" name="settings-pop-panel">
           <div v-if="showFileAssocPanel">
             <div class="flex items-center justify-end gap-2 border-t border-gray-200/40 px-4 py-2.5 dark:border-gray-800/40">
               <button
@@ -700,7 +750,10 @@ onMounted(() => {
           </div>
         </transition>
       </div>
-      <SettingHint severity="warning" :text="t('general.fileAssocNote')" />
+      <SettingHint
+        severity="warning"
+        :text="isWindowsPlatform ? t('general.fileAssocNote') : t('general.fileAssocMacNote')"
+      />
     </section>
 
     <section class="space-y-3"> 

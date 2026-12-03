@@ -911,6 +911,7 @@ export interface TauriCommandMap {
   get_launch_on_startup: { payload: undefined; response: boolean };
   set_audio_file_associations: { payload: { enabled: string[]; disabled: string[] }; response: void };
   get_audio_file_associations: { payload: undefined; response: string[] };
+  set_macos_default_audio_player: { payload: undefined; response: void };
   was_launched_at_startup: { payload: undefined; response: boolean };
   // ============ 网络代理 ============
   get_network_proxy: { payload: undefined; response: NetworkProxyState };

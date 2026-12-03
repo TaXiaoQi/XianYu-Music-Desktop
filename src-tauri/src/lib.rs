@@ -39,6 +39,7 @@ use autostart::{
 use file_assoc::{
     get_audio_file_associations,
     set_audio_file_associations,
+    set_macos_default_audio_player,
 };
 use install_language::{
     get_install_language,
@@ -831,6 +832,7 @@ pub fn run() { // run
             was_launched_at_startup,
             get_audio_file_associations,
             set_audio_file_associations,
+            set_macos_default_audio_player,
             set_sleep_timer,
             clear_sleep_timer,
             get_sleep_timer,
