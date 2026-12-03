@@ -1481,11 +1481,13 @@
   // {ok:false,error:{code,message}}。这里包装成 musicfree 兼容实例
   // （search/getMediaSource/getLyric），上层 Dart 调用链无需感知差异。
 
+  // 音质：规范 7.2 标准键（96k~master）直接透传，插件内部自行转换上游码
+  // （规范 7.3 quality 必须如实）；仅宿主私有档做收敛映射
   var ANIME_QUALITY_MAP = {
     mgg: '128k', '128k': '128k', '192k': '192k', '320k': '320k',
     flac: 'flac', flac24bit: 'flac24bit',
-    hires: 'flac24bit', vinyl: 'flac24bit', dolby: 'flac24bit',
-    atmos: 'flac24bit', atmos_plus: 'flac24bit', master: 'flac24bit',
+    hires: 'hires', vinyl: 'vinyl', dolby: 'dolby',
+    atmos: 'atmos', atmos_plus: 'atmos_plus', master: 'master',
     '24bit': 'flac24bit', hifi: 'flac24bit',
     low: '128k', standard: '320k', high: 'flac', super: 'flac24bit',
   };
@@ -1516,10 +1518,19 @@
   var ANIME_CATALOG_METHODS = [
     'getTopLists', 'getTopListDetail', 'getMusicSheetInfo', 'getArtistWorks',
     'getArtistInfo', 'getAlbumInfo', 'getMusicComments', 'getMvSource',
+    'importPlaylist', 'getRecommendSheetTags', 'getRecommendSheetsByTag',
   ];
 
   function makeAnimeAdapter(instance, meta) {
     var singlePlatform = meta.platform && meta.platform !== 'all' ? String(meta.platform) : null;
+    // meta.capabilities 宽容判定（规范示例声明大小写不一，统一按小写比较）
+    var hasCap = function (name) {
+      if (!Array.isArray(meta.capabilities)) return false;
+      for (var i = 0; i < meta.capabilities.length; i++) {
+        if (String(meta.capabilities[i]).toLowerCase() === name) return true;
+      }
+      return false;
+    };
     // 歌词 action 能力记忆：0=lyricBoth/未知, 1=lyricWord, 2=lyric
     var lyricActionMode = 0;
     // 词级时间戳检测：kw/wy 服务端返回的逐字 Enhanced LRC 常把 format 标成 lrc
@@ -1625,6 +1636,8 @@
       // 原始统一入口透传：桌面端 animeCall 直接调 call 解包信封；
       // 包装后的 musicfree 语义方法（search/getMediaSource/getLyric）见下
       call: instance.call,
+      // 原始实例引用：__xySetUserVars 需按规范调用 configure(o) 注入配置
+      __animeRaw: instance,
       version: meta.version,
       author: meta.author,
       description: meta.description,
@@ -1636,6 +1649,14 @@
         ? meta.platforms.map(String)
         : [String(meta.platform || 'all')],
       userVariables: meta.userVariables,
+      // 规范 3.2：配置经 configure(o) 注入运行时 cfg，不落盘到插件文件；
+      // 注入失败静默（插件可能未实现 configure）
+      configure: function (vars) {
+        if (vars && typeof instance.configure === 'function') {
+          try { instance.configure(vars); } catch (e) { /* 插件自吞 */ }
+        }
+        return this;
+      },
 
       search: function (query, page, type) {
         if (type && type !== 'music') {
@@ -1663,7 +1684,7 @@
         var params = { id: musicItem && musicItem.id, quality: toAnimeQuality(quality) };
         var p = resolvePlatform(musicItem);
         if (p) params.platform = p;
-        return callAction('musicUrl', params).then(function (env) {
+        return callAction('musicurl', params).then(function (env) {
           if (!env.url) throw new Error('[anime] musicUrl 失败: 响应缺少 url');
           return { url: String(env.url), quality: env.quality ? String(env.quality) : undefined };
         });
@@ -1697,19 +1718,19 @@
             return { line: l, word: null };
           }).catch(function () { return { line: null, word: null }; });
         } else if (lyricActionMode === 1) {
-          p = callAction('lyricWord', base).then(function (w) {
+          p = callAction('lyricword', base).then(function (w) {
             return {
               line: w && w.lrc ? { lrc: w.lrc, translation: w.translation || '', romanization: w.romanization || '' } : null,
               word: w || null,
             };
           }).catch(function () { return { line: null, word: null }; });
         } else {
-          p = callAction('lyricBoth', base).catch(function () { return null; }).then(function (both) {
+          p = callAction('lyricboth', base).catch(function () { return null; }).then(function (both) {
             var line = both && both.line && both.line.lrc ? both.line : null;
             var word = both && both.word ? both.word : null;
             // lyricBoth 部分成功（line 有、word 缺或逐行回退）时单独补次 lyricWord 争取逐字
             if (line && !(word && word.lrc && WORD_TIMING_RE.test(String(word.lrc)))) {
-              return callAction('lyricWord', base).then(function (w) {
+              return callAction('lyricword', base).then(function (w) {
                 if (w && w.lrc && WORD_TIMING_RE.test(String(w.lrc))) {
                   lyricActionMode = 1;
                   return { line: line, word: w };
@@ -1721,7 +1742,7 @@
             }
             if (line || word) return { line: line, word: word };
             var wordFallback = function () {
-              return callAction('lyricWord', base).then(function (w) {
+              return callAction('lyricword', base).then(function (w) {
                 if (w && w.lrc) {
                   lyricActionMode = 1;
                   return {
@@ -1784,7 +1805,7 @@
         var params = { id: pickId(topListItem), page: page || 1, limit: 30 };
         var p = resolvePlatform(topListItem);
         if (p) params.platform = p;
-        return callAction('toplistSongs', params).then(envToList);
+        return callAction('toplistsongs', params).then(envToList);
       },
 
       // 歌单详情+歌曲
@@ -1792,7 +1813,44 @@
         var params = { id: pickId(sheetItem), page: page || 1, limit: 30 };
         var p = resolvePlatform(sheetItem);
         if (p) params.platform = p;
-        return callAction('playlistDetail', params).then(envToList);
+        return callAction('playlistdetail', params).then(envToList);
+      },
+
+      // 歌单导入（am v2.1.0+ importPlaylist）：分享链接/分享文案/纯数字歌单ID →
+      // 歌单元数据+歌曲。纯数字ID必须带 platform，聚合插件无固化平台时交由
+      // 服务端报错提示；服务端按链接域名自动识别平台，短链自动跟随重定向
+      importPlaylist: function (urlOrText) {
+        var input = String(urlOrText || '').trim();
+        var params = { url: input, limit: 100 };
+        if (singlePlatform) params.platform = singlePlatform;
+        // 分页拉全曲目（limit≤100/页）；页数兜底防上游 hasMore 异常死循环
+        var maxPages = 50;
+        var step = function (page, list, hasMore, total) {
+          if (!hasMore || page >= maxPages) return Promise.resolve(list);
+          var p = {};
+          for (var k in params) p[k] = params[k];
+          p.page = page + 1;
+          return callAction('importplaylist', p).then(function (env) {
+            if (!env || !Array.isArray(env.list) || !env.list.length) return list;
+            list = list.concat(env.list);
+            return step(page + 1, list, env.hasMore !== false && (!total || list.length < total), total);
+          });
+        };
+        return callAction('importplaylist', params).then(function (first) {
+          var list = Array.isArray(first.list) ? first.list.slice() : [];
+          var total = Number(first.total) || 0;
+          return step(1, list, first.hasMore !== false && (!total || list.length < total), total).then(function (all) {
+            return {
+              id: first.id != null ? String(first.id) : input,
+              title: first.title || '',
+              cover: first.cover || '',
+              creator: first.creator || '',
+              desc: first.desc || '',
+              total: total,
+              list: all.map(injectPlatform),
+            };
+          });
+        });
       },
 
       // 歌手热门歌曲（music）/ 歌手专辑列表（album）
@@ -1800,7 +1858,7 @@
         var params = { id: pickId(artistItem), page: page || 1, limit: 30 };
         var p = resolvePlatform(artistItem);
         if (p) params.platform = p;
-        var action = type === 'album' ? 'artistAlbums' : 'artist';
+        var action = type === 'album' ? 'artistalbums' : 'artist';
         return callAction(action, params).then(function (env) {
           var out = envToList(env);
           if (type === 'album') {
@@ -1826,7 +1884,7 @@
           if (env.desc) return base(env.desc);
           var descParams = { id: params.id };
           if (p) descParams.platform = p;
-          return callAction('artistDesc', descParams).then(function (dEnv) {
+          return callAction('artistdesc', descParams).then(function (dEnv) {
             return base(dEnv.intro || dEnv.desc || '');
           }).catch(function () {
             return base('');
@@ -1858,6 +1916,24 @@
         });
       },
 
+      // 推荐歌单（am recommend 按 tag 推荐）：宿主无 tag 列表 action，
+      // 暴露静态「全部」标签；仅 meta.capabilities 声明 recommend 时可用
+      getRecommendSheetTags: hasCap('recommend') ? function () {
+        return Promise.resolve({
+          defaultTag: '全部',
+          data: { hasTag: true, tags: [{ id: '全部', name: '全部', picture: '' }] },
+        });
+      } : undefined,
+
+      getRecommendSheetsByTag: hasCap('recommend') ? function (tag, page) {
+        var tagKey = tag && typeof tag === 'object'
+          ? String(tag.name || tag.id || '全部')
+          : String(tag || '全部');
+        var params = { tag: tagKey, page: page || 1, limit: 30 };
+        if (singlePlatform) params.platform = singlePlatform;
+        return callAction('recommend', params).then(envToList);
+      } : undefined,
+
       // MV：mvSearch 按歌名匹配 → mvUrl 取直链。宿主把空结果视为「无 MV」
       // （非异常），因此搜索无命中时返回 null 而非抛错，避免探测误判存疑
       getMvSource: function (musicItem, quality) {
@@ -1866,7 +1942,7 @@
         var params = { keyword: title, limit: 10 };
         var p = resolvePlatform(musicItem);
         if (p) params.platform = p;
-        return callAction('mvSearch', params).then(function (env) {
+        return callAction('mvsearch', params).then(function (env) {
           var list = Array.isArray(env.list) ? env.list : [];
           var t = title.toLowerCase();
           var artist = musicItem && musicItem.artist ? String(musicItem.artist).toLowerCase() : '';
@@ -1886,19 +1962,709 @@
             if (score > bestScore) { bestScore = score; best = it; }
           }
           if (!best) return null;
-          var urlParams = { id: best.id, videoQuality: toAnimeVideoQuality(quality) };
+          var vq = toAnimeVideoQuality(quality);
+          // 规范 §11.2：清晰度档位以 quality 传递（videoQuality 为旧约定兼容字段）
+          var urlParams = { id: best.id, quality: vq, videoQuality: vq };
           var mp = best.platform || p;
           if (mp) urlParams.platform = mp;
-          return callAction('mvUrl', urlParams).then(function (uEnv) {
+          return callAction('mvurl', urlParams).then(function (uEnv) {
             if (!uEnv || !uEnv.url) return null;
-            return { url: String(uEnv.url), quality: toAnimeVideoQuality(quality) };
+            return { url: String(uEnv.url), quality: vq };
           });
         });
       },
     };
   }
 
+  // ==================== Baka V2 插件适配器 ====================
+  // 规范：https://anime.xisb.cn/bakav2/doc.html
+  // V2 结构 = 首行 '// @baka-provider 2' + module.exports = { manifest, handlers }，
+  // handler 签名统一 (request, sdk)。这里把 handlers 包装成 musicfree 兼容实例
+  // （扁平方法），上层 TS/Dart baka 管理链路零改动；V1 扁平插件不再走本适配器。
+  // sdk 建立在既有原生桥之上（__xyNativeHttpRequest / Storage / Inflate / Log）。
+
+  var BAKA2_MARKER = '// @baka-provider 2';
+
+  function isBakaV2Script(script) {
+    if (typeof script !== 'string') return false;
+    var body = script.charCodeAt(0) === 0xfeff ? script.slice(1) : script;
+    // 首行精确匹配（允许行尾 \r）
+    var nl = body.indexOf('\n');
+    var first = nl < 0 ? body : body.slice(0, nl);
+    return first.replace(/\r$/, '') === BAKA2_MARKER;
+  }
+
+  function baka2ResolveHandler(handlers, capability) {
+    if (!handlers || typeof handlers !== 'object') return undefined;
+    if (capability.indexOf('.') < 0) {
+      var flat = handlers[capability];
+      return typeof flat === 'function' ? flat : undefined;
+    }
+    // 带点号能力名按嵌套对象解析（handlers.media.resolve）
+    var parts = capability.split('.');
+    var cur = handlers;
+    for (var i = 0; i < parts.length; i++) {
+      if (!cur || typeof cur !== 'object') return undefined;
+      cur = cur[parts[i]];
+    }
+    return typeof cur === 'function' ? cur : undefined;
+  }
+
+  function baka2ValidateManifest(manifest, handlers) {
+    if (!manifest || typeof manifest !== 'object') return '缺少 manifest';
+    if (!handlers || typeof handlers !== 'object') return '缺少 handlers';
+    if (manifest.apiVersion !== 2 || typeof manifest.apiVersion !== 'number') {
+      return 'manifest.apiVersion 必须是数值 2';
+    }
+    if (manifest.kind !== 'provider' && manifest.kind !== 'resolver') {
+      return 'manifest.kind 必须是 provider 或 resolver';
+    }
+    if (typeof manifest.id !== 'string' || manifest.id.length > 128
+      || !/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/.test(manifest.id)) {
+      return 'manifest.id 非法（≤128 字节，至少两段，每段小写字母开头）';
+    }
+    if (typeof manifest.name !== 'string' || !manifest.name.trim() || manifest.name.length > 128) {
+      return 'manifest.name 非法';
+    }
+    if (typeof manifest.author !== 'string' || manifest.author.length > 256) {
+      return 'manifest.author 非法';
+    }
+    if (typeof manifest.version !== 'string'
+      || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
+      return 'manifest.version 非法（需严格 SemVer）';
+    }
+    if ('platform' in manifest || 'providerId' in manifest || 'legacyPlatforms' in manifest) {
+      return 'manifest 含 V1 遗留字段 platform/providerId/legacyPlatforms';
+    }
+    if (manifest.kind === 'provider') {
+      if (typeof manifest.sourceId !== 'string' || !manifest.sourceId
+        || manifest.sourceId.length > 64 || !/^[a-z]/.test(manifest.sourceId)) {
+        return 'provider 缺少合法 sourceId（≤64 ASCII，小写字母开头）';
+      }
+      if ('sources' in manifest) return 'provider 禁止声明 sources';
+    } else {
+      if (!Array.isArray(manifest.sources) || manifest.sources.length === 0) {
+        return 'resolver 缺少非空 sources';
+      }
+      if ('sourceId' in manifest) return 'resolver 禁止声明 sourceId';
+    }
+    if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
+      return 'manifest.capabilities 必须为非空数组';
+    }
+    for (var i = 0; i < manifest.capabilities.length; i++) {
+      if (typeof baka2ResolveHandler(handlers, String(manifest.capabilities[i])) !== 'function') {
+        return '能力 "' + manifest.capabilities[i] + '" 缺少对应 handler';
+      }
+    }
+    return null;
+  }
+
+  // ---- hex / html 工具（sdk.bytes / sdk.text 用）----
+
+  function baka2Utf8ToHex(str) {
+    var bytes = utf8Encode(String(str));
+    var out = '';
+    for (var i = 0; i < bytes.length; i++) {
+      out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+    }
+    return out;
+  }
+
+  function baka2HexToUtf8(hex) {
+    var clean = String(hex || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+    if (clean.length % 2 !== 0) throw new Error('bytes.decode: 非法 hex');
+    var bytes = new Array(clean.length / 2);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+    }
+    return utf8Decode(bytes);
+  }
+
+  function baka2HexToBase64(hex) {
+    var clean = String(hex || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+    if (clean.length % 2 !== 0) throw new Error('bytes: 非法 hex');
+    var bin = '';
+    for (var i = 0; i < clean.length; i += 2) {
+      bin += String.fromCharCode(parseInt(clean.substr(i, 2), 16));
+    }
+    // 无 btoa（QuickJS），用 Buffer（postSetup 后可用）
+    var B = getBuffer();
+    if (!B) throw new Error('bytes: Buffer 未就绪');
+    var u8 = new Uint8Array(bin.length);
+    for (var j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+    return B.from(u8).toString('base64');
+  }
+
+  function baka2Base64ToHex(b64) {
+    var B = getBuffer();
+    if (!B) throw new Error('bytes: Buffer 未就绪');
+    var u8 = new Uint8Array(B.from(String(b64), 'base64'));
+    var out = '';
+    for (var i = 0; i < u8.length; i++) {
+      out += (u8[i] < 16 ? '0' : '') + u8[i].toString(16);
+    }
+    return out;
+  }
+
+  var BAKA2_HTML_ENTITIES = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    cent: '\u00a2', pound: '\u00a3', yen: '\u00a5', euro: '\u20ac',
+    copy: '\u00a9', reg: '\u00ae', trade: '\u2122', hellip: '\u2026',
+    mdash: '\u2014', ndash: '\u2013', lsquo: '\u2018', rsquo: '\u2019',
+    ldquo: '\u201c', rdquo: '\u201d', middot: '\u00b7',
+  };
+
+  function baka2DecodeHtml(str) {
+    return String(str == null ? '' : str).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, function (m, body) {
+      if (body.charAt(0) === '#') {
+        var isHex = body.charAt(1) === 'x' || body.charAt(1) === 'X';
+        var code = parseInt(body.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+        if (!isFinite(code) || code < 0 || code > 0x10ffff) return m;
+        try { return utf8Decode(utf8Encode(String.fromCodePoint(code))); } catch (e) { return m; }
+      }
+      var named = BAKA2_HTML_ENTITIES[body.toLowerCase()];
+      return named !== undefined ? named : m;
+    });
+  }
+
+  // ---- sdk 构建 ----
+
+  function baka2MakeSdk() {
+    var http = {
+      request: function (options) {
+        options = options || {};
+        var url = String(options.url || '');
+        if (!/^https?:\/\//i.test(url)) {
+          return Promise.reject(new Error('sdk.http.request: 非法 URL'));
+        }
+        var method = String(options.method || 'GET').toUpperCase();
+        var headers = {};
+        if (options.headers && typeof options.headers === 'object') {
+          for (var k in options.headers) {
+            if (Object.prototype.hasOwnProperty.call(options.headers, k) && options.headers[k] != null) {
+              headers[k] = String(options.headers[k]);
+            }
+          }
+        }
+        var body = options.body == null ? '' : String(options.body);
+        var timeoutMs = options.timeoutMs == null ? 20000 : Math.max(0, Number(options.timeoutMs) || 0);
+        if (timeoutMs > 60000) timeoutMs = 60000;
+        var responseType = options.responseType;
+        return nativeRequest(method, url, headers, body, timeoutMs, undefined, responseType === 'bytes').then(function (res) {
+          var rawText = res.body || '';
+          var out = {
+            status: res.status || 0,
+            headers: res.headers && typeof res.headers === 'object' ? res.headers : {},
+          };
+          var ct = String((out.headers && (out.headers['content-type'] || out.headers['Content-Type'])) || '').toLowerCase();
+          if (responseType === 'json') {
+            out.body = JSON.parse(rawText);
+          } else if (responseType === 'text') {
+            out.body = rawText;
+          } else if (responseType === 'bytes') {
+            out.body = res.bodyBase64 ? baka2Base64ToHex(res.bodyBase64) : baka2Utf8ToHex(rawText);
+          } else {
+            // 省略：按 Content-Type / 首字符自动判断
+            var first = rawText.replace(/^\s+/, '').charAt(0);
+            if (ct.indexOf('json') >= 0 || first === '{' || first === '[') {
+              try { out.body = JSON.parse(rawText); } catch (e) { out.body = rawText; }
+            } else {
+              out.body = rawText;
+            }
+          }
+          return out;
+        });
+      },
+    };
+
+    var bytes = {
+      decode: function (encoding, hex) {
+        var label = String(encoding || 'utf-8').toLowerCase();
+        if (label !== 'utf-8' && label !== 'utf8') {
+          // 非 UTF-8 文本解码走原生 TextDecoder 桥（gb18030 等）
+          var b64 = baka2HexToBase64(String(hex || ''));
+          return __xyNativeDecodeText(b64, String(encoding));
+        }
+        return baka2HexToUtf8(hex);
+      },
+      encode: function (encoding, text) {
+        var label = String(encoding || 'utf-8').toLowerCase();
+        if (label !== 'utf-8' && label !== 'utf8') {
+          throw new Error('sdk.bytes.encode: 仅支持 utf-8 编码');
+        }
+        return baka2Utf8ToHex(text);
+      },
+      decompress: function (algo, hex) {
+        var method = String(algo || '').toLowerCase();
+        if (method !== 'zlib' && method !== 'gzip' && method !== 'raw' && method !== 'deflate') {
+          throw new Error('sdk.bytes.decompress: 不支持 ' + algo);
+        }
+        var b64in = baka2HexToBase64(hex);
+        var b64out = __xyNativeInflate(method === 'deflate' ? 'raw' : method, b64in);
+        return baka2Base64ToHex(b64out);
+      },
+    };
+
+    var crypto = null;
+    var pkgs = typeof getPackages === 'function' ? getPackages() : null;
+    var CJS = pkgs && pkgs['crypto-js'];
+    if (CJS) {
+      var hashAlgos = { md5: 'MD5', sha1: 'SHA1', sha256: 'SHA256', sha512: 'SHA512', sha3: 'SHA3' };
+      var hmacAlgos = { md5: 'HmacMD5', sha1: 'HmacSHA1', sha256: 'HmacSHA256', sha512: 'HmacSHA512' };
+      crypto = {
+        hash: function (algo, data) {
+          var fn = hashAlgos[String(algo || '').toLowerCase()];
+          if (!fn) throw new Error('sdk.crypto.hash: 不支持 ' + algo);
+          return CJS[fn](String(data == null ? '' : data)).toString(CJS.enc.Hex);
+        },
+        hmacSha256: function (secret, data) {
+          return CJS.HmacSHA256(String(data == null ? '' : data), String(secret == null ? '' : secret)).toString(CJS.enc.Hex);
+        },
+        randomBytes: function (n) {
+          var count = Math.max(0, Math.min(65536, Math.floor(Number(n) || 0)));
+          var b64 = __xyNativeRandomBytes(count);
+          return baka2Base64ToHex(b64);
+        },
+        aesEncrypt: function (algo, keyHex, ivHex, dataHex) {
+          var a = String(algo || '').toLowerCase();
+          var mode = a.indexOf('cbc') >= 0 ? CJS.mode.CBC : (a.indexOf('cfb') >= 0 ? CJS.mode.CFB : (a.indexOf('ctr') >= 0 ? CJS.mode.CTR : CJS.mode.ECB));
+          var size = /-128/.test(a) ? 128 : /-192/.test(a) ? 192 : 256;
+          var key = CJS.enc.Hex.parse(String(keyHex || ''));
+          if (key.sigBytes * 8 !== size && key.sigBytes > 0) { /* 按传入长度使用 */ }
+          var cfg = { mode: mode, padding: CJS.pad.Pkcs7 };
+          if (mode !== CJS.mode.ECB) cfg.iv = CJS.enc.Hex.parse(String(ivHex || ''));
+          var data = CJS.enc.Hex.parse(String(dataHex || ''));
+          return CJS.AES.encrypt(data, key, cfg).ciphertext.toString(CJS.enc.Hex);
+        },
+        hmac: function (algo, secret, data) {
+          var fn = hmacAlgos[String(algo || '').toLowerCase()];
+          if (!fn) throw new Error('sdk.crypto.hmac: 不支持 ' + algo);
+          return CJS[fn](String(data == null ? '' : data), String(secret == null ? '' : secret)).toString(CJS.enc.Hex);
+        },
+      };
+    } else {
+      crypto = {
+        hash: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
+        hmacSha256: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
+        randomBytes: function (n) { return baka2Base64ToHex(__xyNativeRandomBytes(Math.max(0, Math.min(65536, Math.floor(Number(n) || 0))))); },
+        aesEncrypt: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
+      };
+    }
+
+    var storage = {
+      set: function (key, value) {
+        return Promise.resolve(__xyNativeStorageSet(String(key), value == null ? '' : String(value))).then(function (r) {
+          var v = JSON.parse(r);
+          if (!v || v.ok !== true) throw new Error('sdk.storage.set 失败');
+        });
+      },
+      get: function (key) {
+        return Promise.resolve(__xyNativeStorageGet(String(key))).then(function (r) {
+          var v = JSON.parse(r);
+          if (!v || v.ok !== true) throw new Error('sdk.storage.get 失败');
+          return v.data == null ? null : String(v.data);
+        });
+      },
+      remove: function (key) {
+        return Promise.resolve(__xyNativeStorageRemove(String(key))).then(function (r) {
+          var v = JSON.parse(r);
+          if (!v || v.ok !== true) throw new Error('sdk.storage.remove 失败');
+        });
+      },
+    };
+
+    var log = {
+      info: function () { __xyNativeLog('log', joinArgs(arguments)); },
+      warn: function () { __xyNativeLog('warn', joinArgs(arguments)); },
+      error: function () { __xyNativeLog('error', joinArgs(arguments)); },
+      debug: function () { __xyNativeLog('log', joinArgs(arguments)); },
+    };
+
+    var settings = new Proxy({}, {
+      get: function (target, prop) {
+        if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop)) {
+          return mfUserVars[prop];
+        }
+        return undefined;
+      },
+      has: function (target, prop) {
+        return typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop);
+      },
+      ownKeys: function () { return Object.keys(mfUserVars); },
+      getOwnPropertyDescriptor: function (target, prop) {
+        if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop)) {
+          return { configurable: true, enumerable: true, value: mfUserVars[prop], writable: false };
+        }
+        return undefined;
+      },
+    });
+
+    return Object.freeze({
+      http: Object.freeze(http),
+      bytes: Object.freeze(bytes),
+      text: Object.freeze({ decodeHtml: baka2DecodeHtml }),
+      crypto: Object.freeze(crypto),
+      storage: Object.freeze(storage),
+      settings: Object.freeze(settings),
+      log: Object.freeze(log),
+    });
+  }
+
+  // ---- V2 → 扁平方法适配器 ----
+
+  function baka2PageOf(result) {
+    if (Array.isArray(result)) return { items: result, nextCursor: null, total: result.length };
+    if (!result || typeof result !== 'object') return { items: [], nextCursor: null };
+    var items = Array.isArray(result.items) ? result.items : [];
+    return {
+      items: items,
+      nextCursor: result.nextCursor == null ? null : String(result.nextCursor),
+      total: result.total,
+    };
+  }
+
+  function baka2Limit(n) {
+    var v = Math.round(Number(n) || 30);
+    if (v < 1) v = 30;
+    return Math.min(100, v);
+  }
+
+  function baka2NormEntity(e, fallbackType) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return e;
+    // 保留源自定义字段（V2 规范：实体附加字段必须原样传递），仅补齐展示字段
+    var out = {};
+    for (var k in e) {
+      if (Object.prototype.hasOwnProperty.call(e, k)) out[k] = e[k];
+    }
+    out.type = e.type || fallbackType || 'music';
+    if (out.title == null) out.title = out.name != null ? String(out.name) : String(out.id != null ? out.id : '');
+    if (out.name == null) out.name = out.title;
+    if (out.cover == null && out.artwork != null) out.cover = out.artwork;
+    if (out.artwork == null && out.cover != null) out.artwork = out.cover;
+    if (out.duration == null && out.durationMs != null) out.duration = Math.floor(Number(out.durationMs) / 1000) || 0;
+    return out;
+  }
+
+  function baka2NormComment(c) {
+    if (!c || typeof c !== 'object') return c;
+    var user = c.user && typeof c.user === 'object' ? c.user : {};
+    return {
+      id: c.id != null ? String(c.id) : undefined,
+      nickName: String(c.nickName || c.nickname || user.nickname || user.name || c.author || '匿名'),
+      avatar: c.avatar || user.avatar || undefined,
+      comment: String(c.comment || c.content || c.text || ''),
+      like: Number(c.like != null ? c.like : (c.likes != null ? c.likes : (c.likeCount != null ? c.likeCount : 0))) || 0,
+      createAt: Number(c.createAt != null ? c.createAt : (c.createdAt != null ? c.createdAt : (c.time != null ? c.time : 0))) || 0,
+      location: c.location || undefined,
+      replies: Array.isArray(c.replies) ? c.replies.map(baka2NormComment) : undefined,
+    };
+  }
+
+  function makeBaka2Adapter(manifest, handlers) {
+    var caps = {};
+    for (var i = 0; i < manifest.capabilities.length; i++) {
+      caps[String(manifest.capabilities[i])] = true;
+    }
+    var has = function (cap) {
+      return !!caps[cap] && typeof baka2ResolveHandler(handlers, cap) === 'function';
+    };
+
+    // 页码 → cursor 记忆（V2 游标分页 vs 宿主页码分页）
+    var cursorCache = Object.create(null);
+    function pageCursor(key, page) {
+      var p = Math.max(1, Math.round(Number(page) || 1));
+      if (p <= 1) {
+        delete cursorCache[key];
+        return null;
+      }
+      var c = cursorCache[key];
+      return c == null ? undefined : c; // undefined = 没有下一页
+    }
+    function remember(key, nextCursor) {
+      cursorCache[key] = nextCursor;
+    }
+
+    var inst = {
+      __bakaV2: true,
+      __bakaManifest: manifest,
+      platform: manifest.sourceId || manifest.id,
+      version: manifest.version,
+      author: manifest.author,
+      description: manifest.description || '',
+    };
+
+    var callCap = function (cap, request) {
+      var h = baka2ResolveHandler(handlers, cap);
+      if (typeof h !== 'function') return Promise.reject(new Error('插件未实现能力: ' + cap));
+      var sdk = baka2MakeSdk();
+      var v;
+      try {
+        v = h.call(handlers, request, sdk);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      return Promise.resolve(v);
+    };
+
+    var callMembers = function (entity, kind, page, capKey) {
+      var id = entity && entity.id != null ? String(entity.id) : '';
+      var key = capKey + '|' + kind + '|' + id + '|' + (page || 1);
+      var cursor = pageCursor(capKey + '|' + kind + '|' + id, page);
+      if (cursor === undefined) return Promise.resolve({ data: [], isEnd: true });
+      return callCap('collections.members', {
+        entity: entity || {},
+        kind: kind,
+        cursor: cursor,
+        limit: 30,
+      }).then(function (r) {
+        var p = baka2PageOf(r);
+        remember(capKey + '|' + kind + '|' + id, p.nextCursor);
+        return { data: p.items.map(function (x) { return baka2NormEntity(x, 'music'); }), isEnd: p.nextCursor == null };
+      });
+    };
+
+    if (has('search')) {
+      inst.search = function (query, page, type) {
+        var kind = type ? String(type) : 'music';
+        var key = 'search|' + kind + '|' + String(query == null ? '' : query);
+        var cursor = pageCursor(key, page);
+        if (cursor === undefined) return Promise.resolve({ data: [], isEnd: true });
+        return callCap('search', {
+          query: String(query == null ? '' : query),
+          kind: kind,
+          cursor: cursor,
+          limit: 30,
+        }).then(function (r) {
+          var p = baka2PageOf(r);
+          remember(key, p.nextCursor);
+          return {
+            data: p.items.map(function (x) { return baka2NormEntity(x, kind); }),
+            isEnd: p.nextCursor == null,
+            total: p.total,
+          };
+        });
+      };
+    }
+
+    if (has('media.resolve')) {
+      inst.getMediaSource = function (musicItem, quality) {
+        return callCap('media.resolve', {
+          entity: musicItem || {},
+          quality: String(quality || ''),
+        }).then(function (r) {
+          if (!r || typeof r !== 'object' || !r.url) return null;
+          // 透传全部返回字段（headers/ekey 等扩展字段由宿主管理层消费）
+          var out = {};
+          for (var k in r) {
+            if (Object.prototype.hasOwnProperty.call(r, k)) out[k] = r[k];
+          }
+          if (out.quality == null) out.quality = String(quality || '');
+          return out;
+        });
+      };
+    }
+
+    if (has('entities.get')) {
+      inst.getMusicInfo = function (musicBase) {
+        return callCap('entities.get', { entity: musicBase || {} }).then(function (r) {
+          return r ? baka2NormEntity(r, 'music') : null;
+        });
+      };
+      inst.getArtistInfo = function (artistItem) {
+        return callCap('entities.get', { entity: artistItem || {} }).then(function (r) {
+          return r ? baka2NormEntity(r, 'artist') : null;
+        });
+      };
+    }
+
+    if (has('lyrics.get')) {
+      inst.getLyric = function (musicItem) {
+        return callCap('lyrics.get', { entity: musicItem || {} }).then(function (r) {
+          if (r == null) return null;
+          if (typeof r === 'string') return { rawLrc: r };
+          if (typeof r !== 'object') return null;
+          var out = {};
+          for (var k in r) {
+            if (Object.prototype.hasOwnProperty.call(r, k)) out[k] = r[k];
+          }
+          if (out.rawLrc == null) {
+            out.rawLrc = out.lyric != null ? out.lyric : (out.lrc != null ? out.lrc : (out.text != null ? out.text : ''));
+          }
+          if (out.translation == null && out.tlyric != null) out.translation = out.tlyric;
+          if (out.romanization == null && out.rlyric != null) out.romanization = out.rlyric;
+          return out;
+        });
+      };
+    }
+
+    if (has('comments.list')) {
+      inst.getMusicComments = function (musicItem, page) {
+        var cid = musicItem && musicItem.id != null ? String(musicItem.id) : '';
+        var key = 'comments|' + cid;
+        var cursor = pageCursor(key, page);
+        if (cursor === undefined) return Promise.resolve({ isEnd: true, data: [] });
+        return callCap('comments.list', {
+          entity: musicItem || {},
+          cursor: cursor,
+          limit: 20,
+          sort: null,
+        }).then(function (r) {
+          var p = baka2PageOf(r);
+          remember(key, p.nextCursor);
+          return { isEnd: p.nextCursor == null, data: p.items.map(baka2NormComment) };
+        });
+      };
+    }
+
+    if (has('discovery.charts')) {
+      inst.getTopLists = function () {
+        return callCap('discovery.charts', { cursor: null, limit: 30 }).then(function (r) {
+          var p = baka2PageOf(r);
+          return p.items.map(function (x) { return baka2NormEntity(x, 'sheet'); });
+        });
+      };
+      inst.getTopListDetail = function (topListItem, page) {
+        return callMembers(topListItem, 'music', page, 'toplist');
+      };
+    }
+
+    if (has('discovery.playlists')) {
+      inst.getRecommendSheetTags = function () {
+        return Promise.resolve({
+          defaultTag: '全部',
+          data: { hasTag: true, tags: [{ id: '全部', name: '全部', picture: '' }] },
+        });
+      };
+      inst.getRecommendSheetsByTag = function (tag, page) {
+        var key = 'playlists|' + String(tag && tag.id != null ? tag.id : tag || '');
+        var cursor = pageCursor(key, page);
+        if (cursor === undefined) return Promise.resolve({ data: [], isEnd: true });
+        return callCap('discovery.playlists', {
+          tag: tag && typeof tag === 'object' ? (tag.name != null ? String(tag.name) : String(tag.id || '')) : String(tag || ''),
+          cursor: cursor,
+          limit: 30,
+        }).then(function (r) {
+          var p = baka2PageOf(r);
+          remember(key, p.nextCursor);
+          return { data: p.items.map(function (x) { return baka2NormEntity(x, 'sheet'); }), isEnd: p.nextCursor == null };
+        });
+      };
+    }
+
+    if (has('collections.members')) {
+      inst.getMusicSheetInfo = function (sheetItem, page) {
+        return callMembers(sheetItem, 'sheet', page, 'sheet');
+      };
+      inst.getAlbumInfo = function (albumItem, page) {
+        return callMembers(albumItem, 'album', page, 'album');
+      };
+      inst.getArtistWorks = function (artistItem, page, type) {
+        return callMembers(artistItem, type === 'album' ? 'album' : 'music', page, 'artist');
+      };
+    }
+
+    if (has('links.share')) {
+      inst.getMusicDetailPageUrl = function (musicItem) {
+        return callCap('links.share', { entity: musicItem || {} }).then(function (r) {
+          if (typeof r === 'string') return r;
+          if (r && typeof r === 'object' && r.url) return String(r.url);
+          return null;
+        });
+      };
+    }
+
+    if (has('discovery.searchSuggestions')) {
+      inst.getSearchSuggestions = function (query) {
+        return callCap('discovery.searchSuggestions', { query: String(query || ''), cursor: null, limit: 10 }).then(function (r) {
+          var p = baka2PageOf(r);
+          return p.items.map(function (x) { return x && typeof x === 'object' ? String(x.keyword || x.query || x.title || x.name || '') : String(x || ''); });
+        });
+      };
+    }
+
+    if (has('discovery.hotSearch')) {
+      inst.getHotSearch = function () {
+        return callCap('discovery.hotSearch', { cursor: null, limit: 30 }).then(function (r) {
+          var p = baka2PageOf(r);
+          return p.items.map(function (x) { return x && typeof x === 'object' ? String(x.keyword || x.query || x.title || x.name || '') : String(x || ''); });
+        });
+      };
+    }
+
+    // 收集适配器实际暴露的方法名（供宿主 metadata._availableMethods 与 baka 识别使用）
+    var methods = [];
+    for (var mk = 0; mk < MF_ALL_METHOD_NAMES.length; mk++) {
+      if (typeof inst[MF_ALL_METHOD_NAMES[mk]] === 'function') methods.push(MF_ALL_METHOD_NAMES[mk]);
+    }
+    inst.__baka2Methods = methods;
+    return inst;
+  }
+
+  function baka2LoadScript(script, userVarsJson) {
+    try {
+      mfUserVars = JSON.parse(userVarsJson || '{}') || {};
+    } catch (e) {
+      mfUserVars = {};
+    }
+
+    var body = script.charCodeAt(0) === 0xfeff ? script.slice(1) : script;
+    var _module = { exports: {} };
+    // V2 沙箱：无 require / fetch / Buffer / process / TextEncoder / 定时器
+    var pluginFn;
+    try {
+      pluginFn = new Function(
+        'module', 'exports', 'console', 'URL',
+        '"use strict";\n' + body,
+      );
+    } catch (e) {
+      return G.__xyErr(e);
+    }
+
+    try {
+      pluginFn.call(_module.exports, _module, _module.exports, G.console, G.URL);
+    } catch (e) {
+      return G.__xyErr(e);
+    }
+
+    var exported = _module.exports;
+    var manifest = exported && exported.manifest;
+    var handlers = exported && exported.handlers;
+    if (!manifest || !handlers) {
+      return G.__xyErr(new Error('Baka V2 插件缺少 manifest 或 handlers 导出'));
+    }
+
+    var invalid = baka2ValidateManifest(manifest, handlers);
+    if (invalid) {
+      return G.__xyErr(new Error('Baka V2 manifest 校验失败: ' + invalid));
+    }
+
+    var adapter = makeBaka2Adapter(manifest, handlers);
+    mfInstance = adapter;
+
+    var userVariables = Array.isArray(manifest.userVariables) ? manifest.userVariables : undefined;
+    return JSON.stringify({
+      ok: true,
+      metadata: {
+        platform: manifest.sourceId || manifest.id,
+        pluginName: manifest.name,
+        version: manifest.version,
+        author: manifest.author,
+        description: manifest.description || '',
+        userVariables: userVariables,
+        hints: manifest.hints,
+        supportedSearchType: Array.isArray(manifest.supportedSearchType) ? manifest.supportedSearchType : ['music'],
+        supportedQualities: Array.isArray(manifest.supportedQualities) ? manifest.supportedQualities : null,
+        _availableMethods: adapter.__baka2Methods.slice(),
+        _bakaV2: true,
+      },
+    });
+  }
+
   G.__xyLoadMusicFree = function (script, userVarsJson) {
+    // Baka V2 插件（首行精确 '// @baka-provider 2'）走独立加载分支
+    if (isBakaV2Script(script)) {
+      return baka2LoadScript(script, userVarsJson);
+    }
     try {
       mfUserVars = JSON.parse(userVarsJson || '{}') || {};
     } catch (e) {
@@ -1951,6 +2717,10 @@
       ? animeMeta.platforms
       : (animeMeta && animeMeta.platform ? [animeMeta.platform] : null);
     mfInstance = isAnime ? makeAnimeAdapter(instance, animeMeta) : instance;
+    // 规范 3.2：am 配置在 call 调用时读，宿主在加载/每次更新变量时 configure 注入
+    if (isAnime && typeof mfInstance.configure === 'function') {
+      mfInstance.configure(mfUserVars);
+    }
 
     // anime 插件的方法枚举仍基于原始实例（只有 call）：
     // 桌面端 TS 侧靠 availableMethods 区分路由，若把适配器的
@@ -2005,6 +2775,11 @@
       mfUserVars = JSON.parse(userVarsJson || '{}') || {};
     } catch (e) {
       mfUserVars = {};
+    }
+    // am 插件：配置走 configure(o) 注入（规范 3.2），不读文件内默认值
+    if (mfInstance && mfInstance.__animeRaw
+      && typeof mfInstance.__animeRaw.configure === 'function') {
+      try { mfInstance.__animeRaw.configure(mfUserVars); } catch (e) { /* 插件自吞 */ }
     }
   };
 
@@ -2292,7 +3067,7 @@
           } else if (eventName === EVENT_NAMES.updateAlert) {
             // 对齐 lx-music-desktop：插件自报更新（updateAlert），载荷 { log, updateUrl }。
             // 每次脚本运行仅允许一次；log 必填且超长截断，updateUrl 非法则丢弃。
-            // 校验通过后经原生桥推给宿主展示更新提示（对齐 preload.js handleShowUpdateAlert）。
+            // 校验通过后经原生桥进入待处理队列，随 load/call 结果送达宿主前端。
             if (isShowedUpdateAlert) {
               reject(new Error('The update alert can only be called once.'));
               return;

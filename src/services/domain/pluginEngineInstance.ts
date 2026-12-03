@@ -92,7 +92,9 @@ export async function loadPluginFromScript(
 
         const source: import('../../types').PluginSource = {
           id: hash,
-          name: metadata.platform,
+          // baka v2 的 platform 是 sourceId（如 qq.v1，平台键非展示名），
+          // 展示名取 manifest.name（pluginName）；mf 插件无 pluginName 回落 platform
+          name: metadata.pluginName || metadata.platform,
           // Baka V2 插件（首行 '// @baka-provider 2'，沙箱标记 _bakaV2）：
           // 一等 baka 格式，走 BakaPluginManager 专用处理
           format: metadata._bakaV2 ? 'baka' : 'musicfree',

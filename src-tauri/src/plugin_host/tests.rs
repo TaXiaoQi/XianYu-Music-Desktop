@@ -6,6 +6,39 @@ use super::*;
         PluginEngine::with_emitter(None, None)
     }
 
+    // baka v2 首行标记脚本必须走 baka2 适配器分支并携带 _bakaV2 元数据：
+    // 此前 app 内嵌 shim 落后于 core 子模块（缺 baka2 分支），脚本掉进
+    // musicfree 分支报「插件缺少 platform 字段」而无法安装
+    #[tokio::test]
+    async fn load_baka_v2_marker_script() {
+        let script = concat!(
+            "// @baka-provider 2\n",
+            r#"module.exports = {
+                manifest: {
+                    apiVersion: 2,
+                    kind: 'provider',
+                    id: 'test.provider.l1',
+                    sourceId: 'test.v1',
+                    name: '测试[T]',
+                    author: 'tester',
+                    version: '1.0.0',
+                    capabilities: ['media.resolve'],
+                },
+                handlers: {
+                    media: {
+                        resolve: function () { return {}; },
+                    },
+                },
+            };"#,
+        );
+        let engine = engine();
+        let result = engine.load_musicfree("test-baka2", script, "{}").await;
+        assert!(result.ok, "load failed: {:?}", result.error);
+        let meta = result.metadata.unwrap();
+        assert_eq!(meta["_bakaV2"], true, "metadata._bakaV2 should be true");
+        assert_eq!(meta["platform"], "test.v1");
+    }
+
     #[tokio::test]
     async fn load_musicfree_synthetic_plugin() {
         let script = r#"
