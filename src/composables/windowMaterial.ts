@@ -129,7 +129,11 @@ async function toggleWindowShadowSafely(enabled: boolean): Promise<void> {
  */
 function awaitNextCompositorFrame(): Promise<void> {
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
-  if (!scheduleFrame) {
+  // macOS 的 WKWebView 在窗口未上屏（启动揭示前 visible:false）时会挂起
+  // 渲染 display link，rAF 永不回调；而启动揭示链要等主题同步完成后才
+  // show 窗口——「show 等材质、材质等 rAF」会互相等死。页面不可见时
+  // 退化为定时器，窗口显示后 visibilityState 变 visible 自然恢复真帧等待。
+  if (!scheduleFrame || document.visibilityState === 'hidden') {
     return new Promise((resolve) => { setTimeout(resolve, 16); });
   }
 

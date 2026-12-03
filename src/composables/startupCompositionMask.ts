@@ -10,7 +10,9 @@ function waitForStablePaint(): Promise<void> {
             typeof requestAnimationFrame === "function"
                 ? requestAnimationFrame
                 : null;
-        if (!scheduleFrame) {
+        // macOS 隐藏窗口 rAF 挂起（启动揭示前未上屏）：退化为定时器，
+        // 否则启动揭示链等首帧会与 show 窗口互相等死
+        if (!scheduleFrame || document.visibilityState === "hidden") {
             setTimeout(resolve, FALLBACK_FRAME_MS);
             return;
         }
