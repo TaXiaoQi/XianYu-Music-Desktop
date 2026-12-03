@@ -80,10 +80,8 @@ pub struct ReceiverStatus {
     pub packets_received: u64,
 }
 
-/// AirPlay 接收端单例。
-pub struct ReceiverCore {
-    inner: Mutex<Inner>,
-}
+/// AirPlay 接收端单例（状态挂 static Mutex，见 shared()）。
+pub struct ReceiverCore;
 
 struct Inner {
     enabled: bool,

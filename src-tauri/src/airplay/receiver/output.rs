@@ -5,9 +5,8 @@
 //! 乘系数实现（SET_PARAMETER volume dB → 线性增益）。
 
 use super::ReceiverShared;
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// 输出 Source：rodio 侧消费 44100Hz/2ch/i16 交织流。
@@ -109,15 +108,4 @@ impl Iterator for ReceiverSource {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
-}
-
-/// 消费 FIFO 的便捷采样帧读取（output 线程 rodio Sink 直接用 ReceiverSource，
-/// 本方法供测试/非 rodio 通路）。
-pub fn take_frames(
-    fifo: &Mutex<VecDeque<i16>>,
-    frames: usize,
-) -> Vec<i16> {
-    let mut guard = fifo.lock().unwrap_or_else(|e| e.into_inner());
-    let take = (frames * 2).min(guard.len());
-    guard.drain(..take).collect()
 }

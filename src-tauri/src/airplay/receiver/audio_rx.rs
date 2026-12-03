@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// 音频包重排窗口（BTreeMap 按 seq；乱序等待上限）。
 const REORDER_WINDOW: u16 = 64;
@@ -80,7 +80,7 @@ pub fn run_audio_rx(
 
     let mut pending: BTreeMap<u16, Vec<u8>> = BTreeMap::new();
     let mut next_seq: Option<u16> = None;
-    let mut replay: VecDeque<ReplayPacket> = VecDeque::with_capacity(REPLAY_PACKETS);
+    let _replay: VecDeque<ReplayPacket> = VecDeque::with_capacity(REPLAY_PACKETS);
     let mut buf = [0u8; 2048];
 
     // timing 应答线程（SETUP 宣告的 timing 端口即本套接字）

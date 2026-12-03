@@ -80,17 +80,7 @@ struct RtspRequest {
     #[allow(dead_code)]
     uri: String,
     cseq: u32,
-    headers: Vec<(String, String)>,
     body: String,
-}
-
-impl RtspRequest {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
 }
 
 /// 从流读一条请求（\r\n\r\n 分界 + Content-Length body）。
@@ -147,7 +137,6 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Result<RtspRequest, String
         method,
         uri,
         cseq,
-        headers,
         body: String::from_utf8_lossy(&body).into_owned(),
     })
 }

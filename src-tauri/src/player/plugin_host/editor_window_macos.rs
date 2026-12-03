@@ -209,7 +209,7 @@ pub fn open_editor(
         // 清理已创建的窗口
         let state_for_cleanup = SendTickState(state.clone());
         let _ = app.run_on_main_thread(move || {
-            with_window(&state_for_cleanup, |window| unsafe { window.close() });
+            with_window(&state_for_cleanup, |window| window.close());
         });
         remove_registry(&key);
         return Err(format!("编辑器心跳线程启动失败: {e}"));
@@ -228,12 +228,12 @@ fn remove_registry(key: &str) {
 /// 主线程 tick：状态机一拍。
 fn run_tick(state: &TickState) {
     if state.flags.focus_requested.swap(false, Ordering::AcqRel) {
-        with_window(state, |window| unsafe {
+        with_window(state, |window| {
             window.makeKeyAndOrderFront(None);
         });
     }
     if state.flags.close_requested.swap(false, Ordering::AcqRel) {
-        with_window(state, |window| unsafe {
+        with_window(state, |window| {
             window.close();
         });
         return;
@@ -260,7 +260,7 @@ fn run_tick(state: &TickState) {
                         pid = std::process::id(),
                         fmt = state.format
                     ));
-                    with_window(state, |window| unsafe { window.close() });
+                    with_window(state, |window| window.close());
                     finish(state);
                 }
                 // RACK_BUSY 未超时：等下一拍重试
@@ -271,7 +271,7 @@ fn run_tick(state: &TickState) {
                     pid = std::process::id(),
                     fmt = state.format
                 ));
-                with_window(state, |window| unsafe { window.close() });
+                with_window(state, |window| window.close());
                 finish(state);
             }
         }
@@ -295,7 +295,7 @@ fn run_tick(state: &TickState) {
             pid = std::process::id(),
             fmt = state.format
         ));
-        with_window(state, |window| unsafe { window.close() });
+        with_window(state, |window| window.close());
         finish(state);
         return;
     }
@@ -303,7 +303,7 @@ fn run_tick(state: &TickState) {
         let Some(view) = window.contentView() else {
             return (0u32, 0u32);
         };
-        let bounds = unsafe { view.bounds() };
+        let bounds = view.bounds();
         (bounds.size.width.max(0.0) as u32, bounds.size.height.max(0.0) as u32)
     });
     let mut last = state.last_size.lock().unwrap_or_else(|e| e.into_inner());
@@ -349,7 +349,7 @@ fn try_open_editor(state: &TickState) -> Result<(), String> {
     });
     match open_result {
         Some(Ok(size)) => {
-            with_window(state, |window| unsafe {
+            with_window(state, |window| {
                 window.setContentSize(NSSize::new(
                     (size.0.max(160)) as f64,
                     (size.1.max(100)) as f64,

@@ -160,12 +160,12 @@ fn list_audio_devices() -> Result<Vec<(AudioDeviceID, String, Option<String>)>, 
         (&mut name_ref as *mut *const c_void).cast::<c_void>(),
       );
       let name = if name_status == 0 && !name_ref.is_null() {
-        unsafe { cf_string_to_string(name_ref) }
+        cf_string_to_string(name_ref)
       } else {
         None
       };
       if !name_ref.is_null() {
-        unsafe { CFRelease(name_ref) };
+        CFRelease(name_ref);
       }
 
       let uid_address = property_address(kAudioDevicePropertyDeviceUID);
@@ -180,12 +180,12 @@ fn list_audio_devices() -> Result<Vec<(AudioDeviceID, String, Option<String>)>, 
         (&mut uid_ref as *mut *const c_void).cast::<c_void>(),
       );
       let uid = if uid_status == 0 && !uid_ref.is_null() {
-        unsafe { cf_string_to_string(uid_ref) }
+        cf_string_to_string(uid_ref)
       } else {
         None
       };
       if !uid_ref.is_null() {
-        unsafe { CFRelease(uid_ref) };
+        CFRelease(uid_ref);
       }
 
       if let Some(name) = name {
@@ -251,28 +251,26 @@ pub fn create_aggregate_device(
     created.push(uid_list_key);
     if uid_array.is_null() {
       for ptr in &created {
-        unsafe { CFRelease(*ptr) };
+        CFRelease(*ptr);
       }
-      unsafe { CFRelease(dict) };
+      CFRelease(dict);
       return Err("CFArrayCreateMutable 失败".into());
     }
     for uid in &sub_uids {
       let uid_value = cf_string(uid);
       created.push(uid_value);
-      unsafe { CFArrayAppendValue(uid_array, uid_value) };
+      CFArrayAppendValue(uid_array, uid_value);
     }
-    unsafe {
-      CFDictionarySetValue(dict, name_key, name_value);
-      CFDictionarySetValue(dict, uid_list_key, uid_array);
-    }
+    CFDictionarySetValue(dict, name_key, name_value);
+    CFDictionarySetValue(dict, uid_list_key, uid_array);
 
     let mut composite_id: AudioDeviceID = 0;
     let status = AudioHardwareCreateAggregateDevice(dict, &mut composite_id);
     for ptr in &created {
-      unsafe { CFRelease(*ptr) };
+      CFRelease(*ptr);
     }
-    unsafe { CFRelease(uid_array) };
-    unsafe { CFRelease(dict) };
+    CFRelease(uid_array);
+    CFRelease(dict);
     if status != 0 {
       return Err(format!("AudioHardwareCreateAggregateDevice failed: {status}"));
     }
