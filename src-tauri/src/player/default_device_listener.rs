@@ -8,9 +8,8 @@
 
 use super::types::AudioCommand;
 use crate::player::output::coreaudio_exclusive::ffi::{
-  AudioObjectAddPropertyListenerBlock, AudioObjectPropertyAddress, AudioObjectID, OSStatus,
-  kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
-  kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+  AudioObjectID, AudioObjectPropertyAddress, OSStatus, kAudioHardwarePropertyDefaultOutputDevice,
+  kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
 };
 use std::os::raw::c_void;
 use std::sync::mpsc::Sender;
@@ -26,24 +25,33 @@ struct DebounceSlot {
   signal: Condvar,
 }
 
-pub(crate) type ListenerBlock =
-  unsafe extern "C" fn(u32, *const AudioObjectPropertyAddress, *mut c_void);
+/// AudioObjectPropertyListenerProc：C 函数指针监听（块版本需要 ObjC block，
+/// 裸 fn 指针会被 runtime 当对象 retain 直接崩溃）。
+type ListenerProc =
+  unsafe extern "C" fn(AudioObjectID, u32, *const AudioObjectPropertyAddress, *mut c_void) -> OSStatus;
 
 extern "C" {
-  // libdispatch（libSystem 自带）：监听回调需要串行队列。
-  fn dispatch_queue_create(label: *const std::os::raw::c_char, attr: *const c_void) -> *mut c_void;
+  // 已弃用（10.11 起）但仍是稳定可用的 C 函数指针接口；块版本需要 ObjC block。
+  fn AudioObjectAddPropertyListener(
+    in_object_id: AudioObjectID,
+    in_address: *const AudioObjectPropertyAddress,
+    in_listener: ListenerProc,
+    in_client_data: *mut c_void,
+  ) -> OSStatus;
 }
 
 unsafe extern "C" fn default_device_changed_callback(
+  _object_id: AudioObjectID,
   _number_addresses: u32,
   _addresses: *const AudioObjectPropertyAddress,
   client_data: *mut c_void,
-) {
+) -> OSStatus {
   let slot = &*(client_data as *const DebounceSlot);
   if let Ok(mut guard) = slot.last_event.lock() {
     *guard = Some(Instant::now());
     slot.signal.notify_all();
   }
+  0
 }
 
 /// 注册系统默认输出设备变更监听并启动去抖投递线程。
@@ -65,11 +73,9 @@ pub(crate) fn spawn_default_device_listener(command_tx: Sender<AudioCommand>) {
     mElement: kAudioObjectPropertyElementMain,
   };
   unsafe {
-    let queue = dispatch_queue_create(b"xianyu.default-device-listener\0".as_ptr().cast(), std::ptr::null());
-    let status: OSStatus = AudioObjectAddPropertyListenerBlock(
+    let status: OSStatus = AudioObjectAddPropertyListener(
       kAudioObjectSystemObject as AudioObjectID,
       &address,
-      queue,
       default_device_changed_callback,
       // 进程生命周期监听：client_data 有意泄漏，随进程回收
       Arc::into_raw(slot.clone()) as *mut c_void,

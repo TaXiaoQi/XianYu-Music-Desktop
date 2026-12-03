@@ -89,10 +89,12 @@ mod imp {
 
     /// 构建菜单并挂到 NSApp.dockMenu；同时按 playing 更新角标（主线程）
     fn rebuild(mtm: MainThreadMarker, playing: bool) {
-        let Some(raw) = HANDLER.get().map(|addr| addr as *const usize as *mut DockMenuHandler)
-        else {
+        // 注意 get() 返回 &usize：必须先取值再转对象指针（此前误把槽位地址
+        // 当对象指针传给 setTarget:，AppKit 弱引用 storeWeak 直接崩溃）
+        let Some(addr) = HANDLER.get() else {
             return;
         };
+        let raw = *addr as *mut DockMenuHandler;
         let handler = unsafe { &*raw };
 
         let language = LANGUAGE
