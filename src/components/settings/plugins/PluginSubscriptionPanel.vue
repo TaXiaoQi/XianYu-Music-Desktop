@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Download, RefreshCw, Trash2 } from 'lucide-vue-next';
+import { Copy, Download, RefreshCw, Trash2 } from 'lucide-vue-next';
 import type { PluginSubscription } from '../../../types';
 import SettingHint from '../SettingHint.vue';
+import { useToast } from '../../../composables/toast';
+
+const { showToast } = useToast();
 
 const props = defineProps<{
   visible: boolean;
@@ -44,6 +47,16 @@ const newSubscriptionName = computed({
   get: () => props.newSubscriptionName,
   set: (value: string) => emit('update:newSubscriptionName', value),
 });
+
+async function copySubscriptionUrl(sub: PluginSubscription) {
+  if (!sub.url) return;
+  try {
+    await navigator.clipboard.writeText(sub.url);
+    showToast('订阅链接已复制', 'success');
+  } catch {
+    showToast('复制失败，请手动选择复制', 'error');
+  }
+}
 
 function formatRelativeTime(ts: number | undefined): string {
   if (!ts) return '';
@@ -160,6 +173,14 @@ function formatRelativeTime(ts: number | undefined): string {
                 <span class="truncate">上次同步: {{ formatRelativeTime(sub.lastSyncAt) }} · {{ sub.lastSyncCount ?? 0 }} 个</span>
               </div>
             </div>
+            <button
+              type="button"
+              class="settings-plugin-icon-button"
+              title="复制订阅链接"
+              @click="copySubscriptionUrl(sub)"
+            >
+              <Copy class="h-4 w-4" />
+            </button>
             <button
               type="button"
               class="settings-plugin-icon-button"
