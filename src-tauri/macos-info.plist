@@ -16,5 +16,64 @@
         </array>
       </dict>
     </array>
+
+    <!-- 音频文件关联（Finder 双击 / 右键「打开方式」）：扩展名与 Windows
+         bundle.fileAssociations 同一组。Tauri 的 fileAssociations 仅
+         NSIS 生效，mac 文档关联必须由 Info.plist 声明；双击打开事件经
+         RunEvent::Opened → handle_opened_urls → PendingOpenPaths 交前端
+         入队播放（按「打开本地音频默认 mini 小窗」设置决定形态）。
+         LSItemContentTypes 只列系统确有定义的 UTI，aac/flac/ogg/m4b 等
+         依赖 CFBundleTypeExtensions 扩展名匹配兜底 -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+      <dict>
+        <key>CFBundleTypeName</key>
+        <string>XianYu Music Audio</string>
+        <key>CFBundleTypeRole</key>
+        <string>Viewer</string>
+        <key>CFBundleTypeIconSystemGenerated</key>
+        <true/>
+        <key>LSHandlerRank</key>
+        <string>Default</string>
+        <key>CFBundleTypeExtensions</key>
+        <array>
+          <string>aac</string>
+          <string>aif</string>
+          <string>aiff</string>
+          <string>flac</string>
+          <string>m4a</string>
+          <string>m4b</string>
+          <string>mp3</string>
+          <string>mp4</string>
+          <string>oga</string>
+          <string>ogg</string>
+          <string>wav</string>
+        </array>
+        <key>LSItemContentTypes</key>
+        <array>
+          <string>public.mp3</string>
+          <string>public.mpeg-4-audio</string>
+          <string>public.aif-audio</string>
+          <string>com.microsoft.waveform-audio</string>
+          <string>public.mpeg-4</string>
+        </array>
+      </dict>
+      <dict>
+        <key>CFBundleTypeName</key>
+        <string>XianYu Music Plugin Script</string>
+        <key>CFBundleTypeRole</key>
+        <string>Viewer</string>
+        <key>CFBundleTypeIconSystemGenerated</key>
+        <true/>
+        <key>CFBundleTypeExtensions</key>
+        <array>
+          <string>js</string>
+        </array>
+        <key>LSItemContentTypes</key>
+        <array>
+          <string>com.netscape.javascript-source</string>
+        </array>
+      </dict>
+    </array>
   </dict>
 </plist>
