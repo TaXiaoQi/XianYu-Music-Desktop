@@ -301,6 +301,7 @@ commands.allow = [
   "dlna_cast_set_volume",
   "dlna_cast_get_state",
   "dlna_update_media_token",
+  "dlna_resolve_media_uri",
   "dlna_enable_renderer",
   "dlna_disable_renderer",
   "dlna_renderer_status",

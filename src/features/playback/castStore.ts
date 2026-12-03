@@ -648,11 +648,18 @@ export const useDlnaCastStore = defineStore('dlnaCast', () => {
     const { playbackApi } = await import('../../services/tauri/playbackApi');
     switch (cmd.type) {
       case 'loadUri': {
+        // 控制点推来的 res URL 是本机 httpd 的 /media/{token} 地址，
+        // 回查注册表落到本地文件/直链后本地播放（否则 Rust 播放器打不开 http URL）。
         const uri = (cmd.uri ?? '').trim();
         if (!isDlnaRemotePath(uri)) return;
+        const payload = await dlnaApi.resolveMediaUri(uri).catch(() => null);
+        const localPath = payload
+          ? (payload.kind === 'local' ? payload.path : payload.kind === 'remote' ? payload.url : null)
+          : null;
+        if (!localPath) return;
         if (isCasting.value) await disconnect(false);
         await playbackApi.playAudio({
-          path: uri,
+          path: localPath,
           title: cmd.title || 'DLNA 投放',
           artist: cmd.artist || 'Unknown Artist',
           album: cmd.album || 'Unknown Album',

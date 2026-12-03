@@ -96,6 +96,7 @@ use dlna::commands::{
     dlna_renderer_status,
     dlna_search_devices,
     dlna_update_media_token,
+    dlna_resolve_media_uri,
 };
 
 // ---- 命令导入：AirPlay v1 (RAOP) 投放 ----
@@ -576,6 +577,7 @@ pub fn run() { // run
             dlna_cast_set_volume,
             dlna_cast_get_state,
             dlna_update_media_token,
+            dlna_resolve_media_uri,
             dlna_enable_renderer,
             dlna_disable_renderer,
             dlna_renderer_status,

@@ -42,6 +42,9 @@ export const dlnaApi = {
     tauriInvoke('dlna_cast_get_state', { device }),
   updateMediaToken: (token: string, payload: DlnaMediaPayload): Promise<boolean> =>
     tauriInvoke('dlna_update_media_token', { token, payload }),
+  /** LoadUri 的 httpd URL 回查注册表载荷（本地文件/直链），落地本地播放。 */
+  resolveMediaUri: (uri: string): Promise<DlnaMediaPayload | null> =>
+    tauriInvoke('dlna_resolve_media_uri', { uri }),
   enableRenderer: (friendlyName: string, udn: string): Promise<number> =>
     tauriInvoke('dlna_enable_renderer', { friendlyName, udn }),
   disableRenderer: (): Promise<void> => tauriInvoke('dlna_disable_renderer', undefined),

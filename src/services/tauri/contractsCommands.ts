@@ -328,6 +328,7 @@ export interface TauriCommandMap {
   dlna_cast_set_volume: { payload: { device: DlnaDevicePayload; percent: number }; response: void };
   dlna_cast_get_state: { payload: { device: DlnaDevicePayload }; response: DlnaCastTransportState };
   dlna_update_media_token: { payload: { token: string; payload: DlnaMediaPayload }; response: boolean };
+  dlna_resolve_media_uri: { payload: { uri: string }; response: DlnaMediaPayload | null };
   dlna_enable_renderer: { payload: { friendlyName: string; udn: string }; response: number };
   dlna_disable_renderer: { payload: undefined; response: void };
   dlna_renderer_status: { payload: undefined; response: DlnaRendererStatus };

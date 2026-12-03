@@ -127,6 +127,13 @@ pub fn dlna_update_media_token(token: String, payload: MediaPayload) -> bool {
     DlnaCore::shared().update_media_token(&token, payload)
 }
 
+/// 解析渲染器收到的 LoadUri 媒体 URL（/media/{token}）为本地文件/直链载荷。
+/// 前端据此后落地本地播放（控制点遥控本机播放）。
+#[tauri::command]
+pub async fn dlna_resolve_media_uri(uri: String) -> Result<Option<MediaPayload>, String> {
+    Ok(DlnaCore::shared().resolve_media_token(&uri))
+}
+
 // ---------------- 接收端（DMR） ----------------
 
 #[tauri::command]
