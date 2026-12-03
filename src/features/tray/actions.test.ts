@@ -23,8 +23,6 @@ const createDeps = (
         openSettings: vi.fn().mockResolvedValue(undefined),
         quitApp: vi.fn().mockResolvedValue(undefined),
         toggleFavorite: vi.fn().mockResolvedValue(undefined),
-        seekTo: vi.fn().mockResolvedValue(undefined),
-        setVolume: vi.fn().mockResolvedValue(undefined),
         ...overrides,
     };
 };
@@ -69,20 +67,5 @@ describe("tray menu actions", () => {
         await handleTrayMenuAction("show-mini-player", deps);
         expect(deps.isMiniMode.value).toBe(false);
         expect(deps.revealMainWindow).toHaveBeenCalledTimes(1);
-    });
-
-    it("forwards seek-to and set-volume payloads with clamping", async () => {
-        const deps = createDeps();
-
-        await handleTrayMenuAction("seek-to", deps, 42.6);
-        await handleTrayMenuAction("set-volume", deps, 37);
-        // 非法 payload 回退到安全值
-        await handleTrayMenuAction("seek-to", deps, -5);
-        await handleTrayMenuAction("set-volume", deps, 180);
-
-        expect(deps.seekTo).toHaveBeenNthCalledWith(1, 42.6);
-        expect(deps.seekTo).toHaveBeenNthCalledWith(2, 0);
-        expect(deps.setVolume).toHaveBeenNthCalledWith(1, 37);
-        expect(deps.setVolume).toHaveBeenNthCalledWith(2, 100);
     });
 });

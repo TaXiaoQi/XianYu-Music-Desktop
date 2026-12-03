@@ -2914,7 +2914,6 @@ export const exactEnglishTranslations: Record<string, string> = {
   "次 · 重发包": " times · resent packets ",
   "当前无 AirPlay 推流会话": "No active AirPlay streaming session",
   "· 非交错": "· non-interleaved",
-  "进度与音量": "Progress and volume",
   "连接后本端播放将自动投到设备；AirPlay 音箱可多选组网同播，再次点按已连接音箱即断开。": "Local playback streams to connected devices. Select multiple AirPlay speakers for synchronized multi-room, tap a connected speaker again to disconnect.",
   "已连接 · 点按断开": "Connected · tap to disconnect",
   "台设备": " devices",

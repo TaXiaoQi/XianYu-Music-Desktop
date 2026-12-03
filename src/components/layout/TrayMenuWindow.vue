@@ -12,7 +12,6 @@ import {
 import type { Song } from '../../types';
 
 import TrayCommandList from './tray/TrayCommandList.vue';
-import TrayProgressRow from './tray/TrayProgressRow.vue';
 import TrayTrackHeader from './tray/TrayTrackHeader.vue';
 import TrayTransportDock from './tray/TrayTransportDock.vue';
 
@@ -26,9 +25,6 @@ const panel = reactive({
   loopMode: 0,
   markedFavorite: false,
   shrunkToMini: false,
-  positionSecs: 0,
-  durationSecs: 0,
-  volumePercent: 100,
 });
 
 const ingestSnapshot = (snapshot: TrayMenuStatePayload) => {
@@ -39,9 +35,6 @@ const ingestSnapshot = (snapshot: TrayMenuStatePayload) => {
   panel.loopMode = snapshot.playMode;
   panel.markedFavorite = snapshot.isFavorite;
   panel.shrunkToMini = snapshot.isMiniMode;
-  panel.positionSecs = snapshot.positionSecs ?? 0;
-  panel.durationSecs = snapshot.durationSecs ?? 0;
-  panel.volumePercent = snapshot.volumePercent ?? 100;
 };
 
 const hideWindow = () => {
@@ -73,14 +66,11 @@ const pollForegroundGuard = async () => {
   }
 };
 
-const dispatch = async (
-  action: TrayMenuAction,
-  opts: { keepOpen?: boolean; payload?: unknown } = {},
-) => {
+const dispatch = async (action: TrayMenuAction, opts: { keepOpen?: boolean } = {}) => {
   await emitTo(
     'main',
     APP_TRAY_MENU_EVENT,
-    { action, payload: opts.payload },
+    action,
   );
   if (opts.keepOpen !== true) {
     hideWindow();
@@ -163,14 +153,6 @@ const TRAY_GLASS = navigator.userAgent.includes('Macintosh');
   >
     <div class="trayCard" @pointerdown.self="hideWindow">
       <TrayTrackHeader :track="panel.track" :cover-art="panel.coverArt" @pointerdown="hideWindow" />
-
-      <TrayProgressRow
-        :position-secs="panel.positionSecs"
-        :duration-secs="panel.durationSecs"
-        :volume-percent="panel.volumePercent"
-        @seek="(seconds: number) => dispatch('seek-to', { keepOpen: true, payload: seconds })"
-        @volume="(percent: number) => dispatch('set-volume', { keepOpen: true, payload: percent })"
-      />
 
       <TrayTransportDock
         :playing="panel.spinning"
