@@ -30,7 +30,7 @@ function flip() {
   transition: all 180ms ease;
 }
 
-:global(.dark) .dlx-toggle-cell {
+html.dark .dlx-toggle-cell {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -40,7 +40,7 @@ function flip() {
   border-color: rgba(236, 65, 65, 0.35);
 }
 
-:global(.dark) .dlx-toggle-cell:hover {
+html.dark .dlx-toggle-cell:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(236, 65, 65, 0.35);
 }
@@ -53,7 +53,7 @@ function flip() {
   white-space: nowrap;
 }
 
-:global(.dark) .dlx-toggle-label {
+html.dark .dlx-toggle-label {
   color: rgba(255, 255, 255, 0.68);
 }
 </style>

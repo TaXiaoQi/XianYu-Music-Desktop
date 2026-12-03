@@ -1386,9 +1386,9 @@ const rowShiftStyle = (rowIdx: number, rowPath: string): Record<string, string |
   border: 3px solid transparent; background-color: rgba(0,0,0,.14); background-clip: content-box; border-radius: 9999px;
 }
 .song-list-scroll-container::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: rgba(236,65,65,.68); }
-:global(.dark) .song-list-scroll-container::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,.22); }
-:global(.dark) .song-list-scroll-container.song-list-scrollbar-active::-webkit-scrollbar-thumb { background-color: rgba(236,65,65,.72); }
-:global(.dark) .song-list-scroll-container::-webkit-scrollbar-thumb:hover { background-color: rgba(236,65,65,.82); }
+html.dark .song-list-scroll-container::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,.22); }
+html.dark .song-list-scroll-container.song-list-scrollbar-active::-webkit-scrollbar-thumb { background-color: rgba(236,65,65,.72); }
+html.dark .song-list-scroll-container::-webkit-scrollbar-thumb:hover { background-color: rgba(236,65,65,.82); }
 
 /* ===== 播放频谱与扫描动画 ===== */
 .spectrum-bar { animation: spectrum 1s ease-in-out infinite; }
@@ -1448,28 +1448,28 @@ const rowShiftStyle = (rowIdx: number, rowPath: string): Record<string, string |
 .index-nav-item-disabled { opacity: .25; cursor: not-allowed; pointer-events: none; }
 
 /* ===== 英雄卡暗色模式 ===== */
-:global(.dark) .library-hero-backdrop { background: rgba(2,6,23,.68); backdrop-filter: blur(4px); }
-:global(.dark) .library-hero-card { /* 样式 */
+html.dark .library-hero-backdrop { background: rgba(2,6,23,.68); backdrop-filter: blur(4px); }
+html.dark .library-hero-card { /* 样式 */
   border-color: rgba(255,255,255,.08);
   background: linear-gradient(180deg, rgba(12,18,28,.8), rgba(10,16,25,.84));
   box-shadow: 0 18px 44px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.05);
 }
-:global(.dark) .library-hero-card-success { background: linear-gradient(180deg, rgba(7,46,39,.84), rgba(8,58,47,.86)); }
-:global(.dark) .library-hero-card-error { background: linear-gradient(180deg, rgba(67,13,13,.84), rgba(82,18,18,.86)); }
-:global(.dark) .library-hero-title, /* 样式 */
-:global(.dark) .library-hero-progress-value { color: rgba(255,255,255,.96); }
-:global(.dark) .library-hero-phase { color: rgba(191,201,216,.8); }
-:global(.dark) .library-hero-card-success .library-hero-phase { color: rgba(110,231,183,.82); }
-:global(.dark) .library-hero-card-error .library-hero-phase { color: rgba(252,165,165,.88); }
-:global(.dark) .library-hero-progress-meta, /* 样式 */
-:global(.dark) .library-hero-progress-note { color: rgba(226,232,240,.72); }
+html.dark .library-hero-card-success { background: linear-gradient(180deg, rgba(7,46,39,.84), rgba(8,58,47,.86)); }
+html.dark .library-hero-card-error { background: linear-gradient(180deg, rgba(67,13,13,.84), rgba(82,18,18,.86)); }
+html.dark .library-hero-title, /* 样式 */
+html.dark .library-hero-progress-value { color: rgba(255,255,255,.96); }
+html.dark .library-hero-phase { color: rgba(191,201,216,.8); }
+html.dark .library-hero-card-success .library-hero-phase { color: rgba(110,231,183,.82); }
+html.dark .library-hero-card-error .library-hero-phase { color: rgba(252,165,165,.88); }
+html.dark .library-hero-progress-meta, /* 样式 */
+html.dark .library-hero-progress-note { color: rgba(226,232,240,.72); }
 
 /* ===== 字母索引暗色模式 ===== */
-:global(.dark) .index-nav-item { color: rgba(255,255,255,.72); }
-:global(.dark) .index-nav-item:hover { background: rgba(255,255,255,.1); color: rgba(255,255,255,.96); }
-:global(.dark) .index-nav-item-active { background: rgba(236,65,65,.24); color: #fda4af; }
-:global(.dark) .index-nav-item-hover { background: rgba(255,255,255,.1); color: rgba(255,255,255,.96); }
-:global(.dark) .index-nav-item-drag { background: rgba(255,255,255,.14); color: rgba(255,255,255,.98); }
+html.dark .index-nav-item { color: rgba(255,255,255,.72); }
+html.dark .index-nav-item:hover { background: rgba(255,255,255,.1); color: rgba(255,255,255,.96); }
+html.dark .index-nav-item-active { background: rgba(236,65,65,.24); color: #fda4af; }
+html.dark .index-nav-item-hover { background: rgba(255,255,255,.1); color: rgba(255,255,255,.96); }
+html.dark .index-nav-item-drag { background: rgba(255,255,255,.14); color: rgba(255,255,255,.98); }
 
 /* ===== 过渡动画 ===== */
 .index-bubble-enter-active, /* 样式 */
@@ -1491,8 +1491,8 @@ const rowShiftStyle = (rowIdx: number, rowPath: string): Record<string, string |
 .scan-progress-indeterminate { min-width: 28%; animation: scan-progress-indeterminate 1.1s ease-in-out infinite alternate; }
 @keyframes scan-progress-indeterminate { from { transform: translateX(-14%); } to { transform: translateX(14%); } }
 @keyframes scan-spin { to { transform: rotate(360deg); } }
-:global(.dark) .hero-secondary-btn { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.06); color: rgba(255,255,255,.9); }
-:global(.dark) .hero-secondary-btn:hover { background: rgba(255,255,255,.12); }
+html.dark .hero-secondary-btn { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.06); color: rgba(255,255,255,.9); }
+html.dark .hero-secondary-btn:hover { background: rgba(255,255,255,.12); }
 @keyframes spectrum { /* 样式 */
   0%,100% { height: 4px; }
   25% { height: 14px; } /* 样式 */

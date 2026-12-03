@@ -501,7 +501,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   transition: all 0.2s ease;
   cursor: pointer;
 }
-:global(.dark) .fb-type-btn,
+html.dark .fb-type-btn,
 .dark .fb-type-btn {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
@@ -517,7 +517,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(236, 65, 65, 0.08);
   box-shadow: 0 0 0 1px rgba(236, 65, 65, 0.15);
 }
-:global(.dark) .fb-type-btn--active,
+html.dark .fb-type-btn--active,
 .dark .fb-type-btn--active {
   border-color: rgba(236, 65, 65, 0.6);
   color: #ff6b6b;
@@ -545,7 +545,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   transition: all 0.2s ease;
   cursor: pointer;
 }
-:global(.dark) .fb-img-add-btn,
+html.dark .fb-img-add-btn,
 .dark .fb-img-add-btn {
   color: #ff6b6b;
   background: rgba(236, 65, 65, 0.1);
@@ -569,7 +569,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   overflow: hidden;
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
-:global(.dark) .fb-img-item,
+html.dark .fb-img-item,
 .dark .fb-img-item {
   border-color: rgba(255, 255, 255, 0.1);
 }
@@ -621,7 +621,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
-:global(.dark) .fb-modal,
+html.dark .fb-modal,
 .dark .fb-modal {
   background: #262626;
 }
@@ -637,7 +637,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-weight: 600;
   color: rgba(0, 0, 0, 0.85);
 }
-:global(.dark) .fb-modal-head h3,
+html.dark .fb-modal-head h3,
 .dark .fb-modal-head h3 {
   color: rgba(255, 255, 255, 0.9);
 }
@@ -652,7 +652,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   cursor: pointer;
   transition: all 0.2s ease;
 }
-:global(.dark) .fb-modal-close,
+html.dark .fb-modal-close,
 .dark .fb-modal-close {
   color: rgba(255, 255, 255, 0.55);
 }
@@ -660,7 +660,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(0, 0, 0, 0.06);
   color: rgba(0, 0, 0, 0.85);
 }
-:global(.dark) .fb-modal-close:hover,
+html.dark .fb-modal-close:hover,
 .dark .fb-modal-close:hover {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.9);
@@ -679,7 +679,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   color: rgba(0, 0, 0, 0.45);
   font-size: 13px;
 }
-:global(.dark) .fb-my-loading,
+html.dark .fb-my-loading,
 .dark .fb-my-loading {
   color: rgba(255, 255, 255, 0.45);
 }
@@ -697,7 +697,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-weight: 500;
   color: rgba(0, 0, 0, 0.55);
 }
-:global(.dark) .fb-my-empty p,
+html.dark .fb-my-empty p,
 .dark .fb-my-empty p {
   color: rgba(255, 255, 255, 0.55);
 }
@@ -705,7 +705,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-size: 12px;
   color: rgba(0, 0, 0, 0.35);
 }
-:global(.dark) .fb-my-empty span,
+html.dark .fb-my-empty span,
 .dark .fb-my-empty span {
   color: rgba(255, 255, 255, 0.35);
 }
@@ -720,7 +720,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   padding: 12px 14px;
   background: rgba(0, 0, 0, 0.02);
 }
-:global(.dark) .fb-my-item,
+html.dark .fb-my-item,
 .dark .fb-my-item {
   border-color: rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.03);
@@ -739,7 +739,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(236, 65, 65, 0.08);
   color: #ec4141;
 }
-:global(.dark) .fb-my-type,
+html.dark .fb-my-type,
 .dark .fb-my-type {
   background: rgba(236, 65, 65, 0.16);
   color: #ff6b6b;
@@ -755,7 +755,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(236, 65, 65, 0.1);
   color: #ec4141;
 }
-:global(.dark) .fb-status-pending,
+html.dark .fb-status-pending,
 .dark .fb-status-pending {
   background: rgba(236, 65, 65, 0.18);
   color: #ff6b6b;
@@ -764,7 +764,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(240, 150, 60, 0.12);
   color: #e8912d;
 }
-:global(.dark) .fb-status-processing,
+html.dark .fb-status-processing,
 .dark .fb-status-processing {
   background: rgba(240, 150, 60, 0.2);
   color: #ffb066;
@@ -773,7 +773,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(52, 199, 89, 0.12);
   color: #34c759;
 }
-:global(.dark) .fb-status-resolved,
+html.dark .fb-status-resolved,
 .dark .fb-status-resolved {
   background: rgba(52, 199, 89, 0.2);
   color: #5fe589;
@@ -782,7 +782,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(0, 0, 0, 0.06);
   color: rgba(0, 0, 0, 0.5);
 }
-:global(.dark) .fb-status-rejected,
+html.dark .fb-status-rejected,
 .dark .fb-status-rejected {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.5);
@@ -795,7 +795,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   word-break: break-word;
   white-space: pre-wrap;
 }
-:global(.dark) .fb-my-content,
+html.dark .fb-my-content,
 .dark .fb-my-content {
   color: rgba(255, 255, 255, 0.75);
 }
@@ -827,7 +827,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: #fff;
 }
-:global(.dark) .fb-my-img,
+html.dark .fb-my-img,
 .dark .fb-my-img {
   border-color: rgba(255, 255, 255, 0.1);
   background: #262626;
@@ -859,7 +859,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   flex-direction: column;
   gap: 4px;
 }
-:global(.dark) .fb-my-reply,
+html.dark .fb-my-reply,
 .dark .fb-my-reply {
   background: rgba(52, 199, 89, 0.12);
   border-color: rgba(52, 199, 89, 0.25);
@@ -869,7 +869,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-weight: 600;
   color: #34c759;
 }
-:global(.dark) .fb-my-reply-label,
+html.dark .fb-my-reply-label,
 .dark .fb-my-reply-label {
   color: #5fe589;
 }
@@ -877,7 +877,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   background: rgba(255, 59, 48, 0.08);
   border-color: rgba(255, 59, 48, 0.18);
 }
-:global(.dark) .fb-my-reply-reject,
+html.dark .fb-my-reply-reject,
 .dark .fb-my-reply-reject {
   background: rgba(255, 59, 48, 0.14);
   border-color: rgba(255, 59, 48, 0.28);
@@ -910,12 +910,12 @@ const myFeedbackTypeLabel = (type: string): string => {
 .fb-my-resolve-img:hover img {
   transform: scale(1.06);
 }
-:global(.dark) .fb-my-resolve-img,
+html.dark .fb-my-resolve-img,
 .dark .fb-my-resolve-img {
   border-color: rgba(255, 255, 255, 0.1);
   background: #262626;
 }
-:global(.dark) .fb-my-reply-reject .fb-my-reply-label,
+html.dark .fb-my-reply-reject .fb-my-reply-label,
 .dark .fb-my-reply-reject .fb-my-reply-label {
   color: #ff6b62;
 }
@@ -924,7 +924,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   line-height: 1.5;
   color: rgba(0, 0, 0, 0.7);
 }
-:global(.dark) .fb-my-reply span:last-child,
+html.dark .fb-my-reply span:last-child,
 .dark .fb-my-reply span:last-child {
   color: rgba(255, 255, 255, 0.7);
 }
@@ -933,7 +933,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-size: 11px;
   color: rgba(0, 0, 0, 0.35);
 }
-:global(.dark) .fb-my-meta,
+html.dark .fb-my-meta,
 .dark .fb-my-meta {
   color: rgba(255, 255, 255, 0.35);
 }
@@ -943,7 +943,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   display: flex;
   justify-content: flex-end;
 }
-:global(.dark) .fb-modal-foot,
+html.dark .fb-modal-foot,
 .dark .fb-modal-foot {
   border-top-color: rgba(255, 255, 255, 0.08);
 }
@@ -1059,7 +1059,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   text-align: center;
 }
-:global(.dark) .fb-done-modal,
+html.dark .fb-done-modal,
 .dark .fb-done-modal {
   background: #262626;
 }
@@ -1069,7 +1069,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   font-weight: 600;
   color: rgba(0, 0, 0, 0.85);
 }
-:global(.dark) .fb-done-title,
+html.dark .fb-done-title,
 .dark .fb-done-title {
   color: rgba(255, 255, 255, 0.9);
 }
@@ -1080,7 +1080,7 @@ const myFeedbackTypeLabel = (type: string): string => {
   color: rgba(0, 0, 0, 0.65);
   word-break: break-word;
 }
-:global(.dark) .fb-done-msg,
+html.dark .fb-done-msg,
 .dark .fb-done-msg {
   color: rgba(255, 255, 255, 0.68);
 }

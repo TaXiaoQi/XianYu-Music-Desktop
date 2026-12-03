@@ -519,7 +519,7 @@ onUnmounted(() => {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
-:global(.dark) .import-modal,
+html.dark .import-modal,
 .dark .import-modal {
   background: #262626;
 }
@@ -535,7 +535,7 @@ onUnmounted(() => {
   font-weight: 600;
   color: rgba(0, 0, 0, 0.85);
 }
-:global(.dark) .import-modal-head h3,
+html.dark .import-modal-head h3,
 .dark .import-modal-head h3 {
   color: rgba(255, 255, 255, 0.9);
 }
@@ -550,7 +550,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
 }
-:global(.dark) .import-modal-close,
+html.dark .import-modal-close,
 .dark .import-modal-close {
   color: rgba(255, 255, 255, 0.55);
 }
@@ -558,7 +558,7 @@ onUnmounted(() => {
   background: rgba(0, 0, 0, 0.06);
   color: rgba(0, 0, 0, 0.85);
 }
-:global(.dark) .import-modal-close:hover,
+html.dark .import-modal-close:hover,
 .dark .import-modal-close:hover {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.9);
@@ -579,7 +579,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
 }
-:global(.dark) .import-dropzone,
+html.dark .import-dropzone,
 .dark .import-dropzone {
   border-color: rgba(255, 255, 255, 0.15);
   background: rgba(255, 255, 255, 0.03);
@@ -603,7 +603,7 @@ onUnmounted(() => {
   font-weight: 500;
   color: rgba(0, 0, 0, 0.7);
 }
-:global(.dark) .import-dropzone-text,
+html.dark .import-dropzone-text,
 .dark .import-dropzone-text {
   color: rgba(255, 255, 255, 0.7);
 }
@@ -612,7 +612,7 @@ onUnmounted(() => {
   font-size: 12px;
   color: rgba(0, 0, 0, 0.4);
 }
-:global(.dark) .import-dropzone-hint,
+html.dark .import-dropzone-hint,
 .dark .import-dropzone-hint {
   color: rgba(255, 255, 255, 0.4);
 }

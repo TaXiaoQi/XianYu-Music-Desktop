@@ -52,7 +52,7 @@ const emit = defineEmits<{ select: [hex: string] }>();
   border: 1px solid rgba(229, 231, 235, 0.4);
   transition: all 180ms ease;
 }
-:global(.dark) .sw-cell {
+html.dark .sw-cell {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -60,7 +60,7 @@ const emit = defineEmits<{ select: [hex: string] }>();
   background: rgba(255, 255, 255, 0.3);
   border-color: rgba(236, 65, 65, 0.35);
 }
-:global(.dark) .sw-cell:hover {
+html.dark .sw-cell:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(236, 65, 65, 0.35);
 }
@@ -71,7 +71,7 @@ const emit = defineEmits<{ select: [hex: string] }>();
   user-select: none;
   white-space: nowrap;
 }
-:global(.dark) .sw-cell-label {
+html.dark .sw-cell-label {
   color: rgba(255, 255, 255, 0.68);
 }
 
@@ -99,14 +99,14 @@ const emit = defineEmits<{ select: [hex: string] }>();
   border-color: #fff !important;
   box-shadow: 0 0 0 2px #ec4141, 0 3px 8px rgba(236, 65, 65, 0.24) !important;
 }
-:global(.dark) .sw-preset {
+html.dark .sw-preset {
   border-color: rgba(0, 0, 0, 0.4);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2);
 }
-:global(.dark) .sw-preset:hover {
+html.dark .sw-preset:hover {
   box-shadow: 0 0 0 1.5px #ff8b8b, 0 2px 6px rgba(236, 65, 65, 0.2);
 }
-:global(.dark) .sw-preset--active {
+html.dark .sw-preset--active {
   box-shadow: 0 0 0 2px #ff8b8b, 0 3px 8px rgba(236, 65, 65, 0.3) !important;
 }
 
@@ -139,7 +139,7 @@ const emit = defineEmits<{ select: [hex: string] }>();
   background-size: 4px 4px;
   background-position: 0 0, 0 2px, 2px -2px, -2px 0;
 }
-:global(.dark) .sw-custom-fill {
+html.dark .sw-custom-fill {
   border-color: rgba(0, 0, 0, 0.4);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2);
 }
@@ -151,10 +151,10 @@ const emit = defineEmits<{ select: [hex: string] }>();
   transform: scale(1.15);
   box-shadow: 0 0 0 2px #ec4141, 0 3px 8px rgba(236, 65, 65, 0.24) !important;
 }
-:global(.dark) .sw-custom:hover {
+html.dark .sw-custom:hover {
   box-shadow: 0 0 0 1.5px #ff8b8b, 0 2px 6px rgba(236, 65, 65, 0.2);
 }
-:global(.dark) .sw-custom--active {
+html.dark .sw-custom--active {
   box-shadow: 0 0 0 2px #ff8b8b, 0 3px 8px rgba(236, 65, 65, 0.3) !important;
 }
 </style>

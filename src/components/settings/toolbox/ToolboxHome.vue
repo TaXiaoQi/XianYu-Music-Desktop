@@ -140,7 +140,7 @@ const toggleEntry = (entry: ToolEntry) => {
   background: rgba(255, 255, 255, 0.4);
 }
 
-:global(.dark) .toolbox-item:hover {
+html.dark .toolbox-item:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 </style>

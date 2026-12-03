@@ -849,57 +849,57 @@ onMounted(async () => {
   transform: scale(0.92) translateY(8px);
 }
 
-:global(.dark) .logout-confirm-card {
+html.dark .logout-confirm-card {
   background: #262626;
   color: rgba(255, 255, 255, 0.92);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .logout-confirm-icon {
+html.dark .logout-confirm-icon {
   background: rgba(236, 65, 65, 0.18);
   color: #ff8b8b;
 }
 
-:global(.dark) .logout-confirm-icon--success {
+html.dark .logout-confirm-icon--success {
   background: rgba(34, 197, 94, 0.18);
   color: #86efac;
 }
 
-:global(.dark) .logout-confirm-title {
+html.dark .logout-confirm-title {
   color: rgba(255, 255, 255, 0.96);
 }
 
-:global(.dark) .logout-confirm-desc {
+html.dark .logout-confirm-desc {
   color: rgba(255, 255, 255, 0.6);
 }
 
-:global(.dark) .logout-btn--ghost {
+html.dark .logout-btn--ghost {
   border-color: rgba(255, 255, 255, 0.12);
   color: rgba(255, 255, 255, 0.7);
 }
 
-:global(.dark) .logout-btn--ghost:hover {
+html.dark .logout-btn--ghost:hover {
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.96);
 }
 
-:global(.dark) .terms-card {
+html.dark .terms-card {
   background: #262626;
   color: rgba(255, 255, 255, 0.92);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .terms-header,
-:global(.dark) .terms-actions {
+html.dark .terms-header,
+html.dark .terms-actions {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .terms-close {
+html.dark .terms-close {
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.72);
 }
 
-:global(.dark) .terms-content {
+html.dark .terms-content {
   color: rgba(255, 255, 255, 0.68);
 }
 
@@ -960,7 +960,7 @@ onMounted(async () => {
   border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-:global(.dark) .avatar-menu-card {
+html.dark .avatar-menu-card {
   background: #262626;
   color: rgba(255, 255, 255, 0.92);
   border-color: rgba(255, 255, 255, 0.08);
@@ -976,7 +976,7 @@ onMounted(async () => {
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-:global(.dark) .avatar-menu-header {
+html.dark .avatar-menu-header {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -999,7 +999,7 @@ onMounted(async () => {
   background: rgba(0, 0, 0, 0.06);
 }
 
-:global(.dark) .avatar-menu-close:hover {
+html.dark .avatar-menu-close:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 

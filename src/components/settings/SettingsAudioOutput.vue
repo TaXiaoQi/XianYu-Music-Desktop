@@ -1780,7 +1780,7 @@ onScopeDispose(() => {
   background: rgba(255, 255, 255, 0.4);
 }
 
-:global(.dark) .desktop-setting-row:hover { /* 样式 */
+html.dark .desktop-setting-row:hover { /* 样式 */
   background: rgba(255, 255, 255, 0.1);
 }
 
@@ -1882,21 +1882,21 @@ onScopeDispose(() => {
   opacity: 0;
 }
 
-:global(.dark) .settings-expand-panel {
+html.dark .settings-expand-panel {
 }
 
-:global(.dark) .settings-number-input {
+html.dark .settings-number-input {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.92);
 }
 
-:global(.dark) .settings-number-input:focus {
+html.dark .settings-number-input:focus {
   border-color: rgba(236, 65, 65, 0.34);
   box-shadow: 0 0 0 3px rgba(236, 65, 65, 0.12);
 }
 
-:global(.dark) .settings-action-button--disabled {
+html.dark .settings-action-button--disabled {
   border-color: rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.45);
@@ -1924,12 +1924,12 @@ onScopeDispose(() => {
   background: rgba(156, 163, 175, 0.15);
 }
 
-:global(.dark) .volume-balance-hint-btn {
+html.dark .volume-balance-hint-btn {
   color: #9ca3af;
 }
 
-:global(.dark) .volume-balance-hint-btn:hover,
-:global(.dark) .volume-balance-hint-btn--active {
+html.dark .volume-balance-hint-btn:hover,
+html.dark .volume-balance-hint-btn--active {
   color: #d1d5db;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -1946,7 +1946,7 @@ onScopeDispose(() => {
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
 }
 
-:global(.dark) .volume-balance-popover {
+html.dark .volume-balance-popover {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(38, 38, 38, 0.95);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);

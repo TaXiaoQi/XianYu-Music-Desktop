@@ -29,7 +29,7 @@ defineProps<{ message: string; iconPath: string }>();
   color: rgb(156 163 175);
 }
 
-:global(.dark) .empty-hint {
+html.dark .empty-hint {
   color: rgb(107 114 128);
 }
 

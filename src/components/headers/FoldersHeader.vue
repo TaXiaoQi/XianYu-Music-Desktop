@@ -147,19 +147,19 @@ onUnmounted(() => window.removeEventListener('click', onDocClick));
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .liquid-glass { background: linear-gradient(135deg, rgba(235, 240, 255, 0.4), rgba(255, 255, 255, 0.2)); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-color: rgba(255, 255, 255, 0.6); color: #2563eb; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0 2px 8px rgba(255, 255, 255, 0.5); }
-:global(.dark) .liquid-glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)); color: #fff; border-color: rgba(255, 255, 255, 0.15); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+html.dark .liquid-glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)); color: #fff; border-color: rgba(255, 255, 255, 0.15); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
 .floating-action { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.55rem 0.9rem; border-radius: 9999px; line-height: 1; font-size: 0.875rem; color: rgb(75 85 99); transition: all 0.2s ease; }
 .floating-action:hover { background: rgba(255, 255, 255, 0.55); color: rgb(17 24 39); }
 .floating-action.danger { color: #dc2626; }
 .floating-action.danger:hover { background: rgba(254, 226, 226, 0.9); color: #b91c1c; }
 .floating-action.subtle { color: #ec4141; }
 .floating-action.subtle:hover { background: rgba(254, 242, 242, 0.9); }
-:global(.dark) .floating-action { color: rgba(255, 255, 255, 0.82); }
-:global(.dark) .floating-action:hover { background: rgba(255, 255, 255, 0.08); color: white; }
-:global(.dark) .floating-action.danger { color: #fca5a5; }
-:global(.dark) .floating-action.danger:hover { background: rgba(127, 29, 29, 0.45); color: #fecaca; }
-:global(.dark) .floating-action.subtle { color: #f87171; }
-:global(.dark) .floating-action.subtle:hover { background: rgba(127, 29, 29, 0.3); }
+html.dark .floating-action { color: rgba(255, 255, 255, 0.82); }
+html.dark .floating-action:hover { background: rgba(255, 255, 255, 0.08); color: white; }
+html.dark .floating-action.danger { color: #fca5a5; }
+html.dark .floating-action.danger:hover { background: rgba(127, 29, 29, 0.45); color: #fecaca; }
+html.dark .floating-action.subtle { color: #f87171; }
+html.dark .floating-action.subtle:hover { background: rgba(127, 29, 29, 0.3); }
 .floating-bar-enter-active, .floating-bar-leave-active { transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
 .floating-bar-enter-from, .floating-bar-leave-to { opacity: 0; transform: translateY(18px) scale(0.96); }
 .floating-bar-enter-to, .floating-bar-leave-from { opacity: 1; transform: translateY(0) scale(1); }

@@ -751,7 +751,7 @@ onUnmounted(() => {
   background: rgba(15, 23, 42, 0.035); /* 样式 */
 }
 
-:global(.dark) .footer-visibility-icon { background: rgba(255, 255, 255, 0.045); } /* 样式 */
+html.dark .footer-visibility-icon { background: rgba(255, 255, 255, 0.045); } /* 样式 */
 
 .footer-visibility-switch { /* 样式 */
   position: relative; /* 样式 */
@@ -765,7 +765,7 @@ onUnmounted(() => {
   transition: 180ms ease; /* 样式 */
 }
 
-:global(.dark) .footer-visibility-switch {
+html.dark .footer-visibility-switch {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.08);
 }

@@ -1135,7 +1135,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.4);
 }
 
-:global(.dark) .desktop-setting-row:hover {
+html.dark .desktop-setting-row:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 

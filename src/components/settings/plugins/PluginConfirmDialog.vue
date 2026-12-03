@@ -82,7 +82,7 @@ defineEmits<{
   text-align: center;
 }
 
-:global(.dark) .plugin-confirm-card {
+html.dark .plugin-confirm-card {
   background: rgba(31, 33, 38, 0.82);
   border-color: rgba(255, 255, 255, 0.08);
   color: #f3f4f6;
@@ -108,7 +108,7 @@ defineEmits<{
   color: #1f2937;
 }
 
-:global(.dark) .plugin-confirm-title {
+html.dark .plugin-confirm-title {
   color: #f3f4f6;
 }
 
@@ -125,7 +125,7 @@ defineEmits<{
   color: rgba(75, 85, 99, 0.9);
 }
 
-:global(.dark) .plugin-confirm-desc {
+html.dark .plugin-confirm-desc {
   color: rgba(209, 213, 219, 0.85);
 }
 
@@ -139,7 +139,7 @@ defineEmits<{
   border-radius: 0 0 16px 16px;
 }
 
-:global(.dark) .plugin-confirm-actions {
+html.dark .plugin-confirm-actions {
   background: rgba(255, 255, 255, 0.05);
 }
 
@@ -165,13 +165,13 @@ defineEmits<{
   background: rgba(255, 255, 255, 0.92);
 }
 
-:global(.dark) .plugin-confirm-btn--ghost {
+html.dark .plugin-confirm-btn--ghost {
   background: rgba(255, 255, 255, 0.08);
   color: rgba(229, 231, 235, 0.9);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .plugin-confirm-btn--ghost:hover {
+html.dark .plugin-confirm-btn--ghost:hover {
   background: rgba(255, 255, 255, 0.14);
 }
 

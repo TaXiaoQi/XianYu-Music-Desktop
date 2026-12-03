@@ -539,12 +539,12 @@ const finalizeRemove = async () => {
     background: rgba(255, 255, 255, 0.4);
 }
 
-:global(.dark) .network-share-row {
+html.dark .network-share-row {
     border-color: rgba(31, 41, 55, 0.4);
     background: rgba(0, 0, 0, 0.1);
 }
 
-:global(.dark) .network-share-row:hover {
+html.dark .network-share-row:hover {
     background: rgba(255, 255, 255, 0.1);
 }
 

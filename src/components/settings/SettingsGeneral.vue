@@ -937,7 +937,7 @@ onMounted(() => {
   box-shadow: none; /* 样式 */
 }
 
-:global(.dark) .settings-action-button--disabled {
+html.dark .settings-action-button--disabled {
   border-color: rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.45);
@@ -952,7 +952,7 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-:global(.dark) .stream-cache-input-wrap {
+html.dark .stream-cache-input-wrap {
   color: rgba(255, 255, 255, 0.55);
 }
 

@@ -117,7 +117,7 @@ async function resetWindowBounds() {
   font-weight: 700;
   color: #1f2937;
 }
-:global(.dark) .wr-title {
+html.dark .wr-title {
   color: #e5e7eb;
 }
 .wr-tick {
@@ -134,7 +134,7 @@ async function resetWindowBounds() {
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(229, 231, 235, 0.4);
 }
-:global(.dark) .wr-card {
+html.dark .wr-card {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -151,7 +151,7 @@ async function resetWindowBounds() {
 .wr-row:hover {
   background: rgba(255, 255, 255, 0.4);
 }
-:global(.dark) .wr-row:hover {
+html.dark .wr-row:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 .wr-row-label {
@@ -160,7 +160,7 @@ async function resetWindowBounds() {
   font-weight: 500;
   color: #1f2937;
 }
-:global(.dark) .wr-row-label {
+html.dark .wr-row-label {
   color: #e5e7eb;
 }
 

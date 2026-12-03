@@ -294,7 +294,7 @@ watch(
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.26);
 }
 
-:global(.dark) .human-captcha-card {
+html.dark .human-captcha-card {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(17, 24, 39, 0.9);
   color: #f9fafb;
@@ -336,7 +336,7 @@ watch(
   line-height: 1;
 }
 
-:global(.dark) .human-captcha-close {
+html.dark .human-captcha-close {
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -347,7 +347,7 @@ watch(
   line-height: 1.7;
 }
 
-:global(.dark) .human-captcha-desc {
+html.dark .human-captcha-desc {
   color: rgba(249, 250, 251, 0.62);
 }
 
@@ -365,7 +365,7 @@ watch(
   font-weight: 700;
 }
 
-:global(.dark) .human-captcha-question {
+html.dark .human-captcha-question {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
 }
@@ -381,7 +381,7 @@ watch(
   background: rgba(0, 0, 0, 0.03);
 }
 
-:global(.dark) .human-captcha-provider {
+html.dark .human-captcha-provider {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
 }
@@ -430,7 +430,7 @@ watch(
   border-bottom-color: #ec4141;
 }
 
-:global(.dark) .human-captcha-input {
+html.dark .human-captcha-input {
   border-bottom-color: rgba(255, 255, 255, 0.18);
 }
 
@@ -462,7 +462,7 @@ watch(
   color: inherit;
 }
 
-:global(.dark) .human-captcha-secondary {
+html.dark .human-captcha-secondary {
   background: rgba(255, 255, 255, 0.08);
 }
 

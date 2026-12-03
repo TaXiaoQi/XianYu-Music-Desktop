@@ -84,7 +84,7 @@ const atMax = computed(() => props.modelValue >= props.max);
   transition: all 180ms ease;
 }
 
-:global(.dark) .dlx-slider-cell {
+html.dark .dlx-slider-cell {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -94,7 +94,7 @@ const atMax = computed(() => props.modelValue >= props.max);
   border-color: rgba(236, 65, 65, 0.35);
 }
 
-:global(.dark) .dlx-slider-cell:hover {
+html.dark .dlx-slider-cell:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(236, 65, 65, 0.35);
 }
@@ -107,7 +107,7 @@ const atMax = computed(() => props.modelValue >= props.max);
   white-space: nowrap;
 }
 
-:global(.dark) .dlx-slider-label {
+html.dark .dlx-slider-label {
   color: rgba(255, 255, 255, 0.68);
 }
 
@@ -131,13 +131,13 @@ const atMax = computed(() => props.modelValue >= props.max);
   background: rgba(236, 65, 65, 0.08);
 }
 
-:global(.dark) .dlx-step-btn {
+html.dark .dlx-step-btn {
   color: rgba(255, 255, 255, 0.55);
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-:global(.dark) .dlx-step-btn:hover:not(:disabled) {
+html.dark .dlx-step-btn:hover:not(:disabled) {
   color: #ec4141;
   border-color: rgba(236, 65, 65, 0.5);
   background: rgba(236, 65, 65, 0.12);

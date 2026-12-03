@@ -244,7 +244,7 @@ onUnmounted(() => {
   box-shadow: 0 26px 70px rgba(15, 23, 42, 0.22);
 }
 
-:global(.dark) .dlx-overlay {
+html.dark .dlx-overlay {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(18, 18, 20, 0.92);
 }
@@ -279,7 +279,7 @@ onUnmounted(() => {
   word-break: keep-all;
 }
 
-:global(.dark) .dlx-color-row {
+html.dark .dlx-color-row {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.88);

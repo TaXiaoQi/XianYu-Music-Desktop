@@ -53,7 +53,7 @@ function shortLabel(label: string) {
   border: 1px solid rgba(229, 231, 235, 0.4);
   transition: all 180ms ease;
 }
-:global(.dark) .al-cell {
+html.dark .al-cell {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -61,7 +61,7 @@ function shortLabel(label: string) {
   background: rgba(255, 255, 255, 0.3);
   border-color: rgba(236, 65, 65, 0.35);
 }
-:global(.dark) .al-cell:hover {
+html.dark .al-cell:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(236, 65, 65, 0.35);
 }
@@ -72,7 +72,7 @@ function shortLabel(label: string) {
   user-select: none;
   white-space: nowrap;
 }
-:global(.dark) .al-cell-label {
+html.dark .al-cell-label {
   color: rgba(255, 255, 255, 0.68);
 }
 
@@ -85,7 +85,7 @@ function shortLabel(label: string) {
   height: 28px;
   box-sizing: border-box;
 }
-:global(.dark) .al-seg {
+html.dark .al-seg {
   background: rgba(0, 0, 0, 0.1);
   border-color: rgba(31, 41, 55, 0.4);
 }
@@ -105,14 +105,14 @@ function shortLabel(label: string) {
   transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
   user-select: none;
 }
-:global(.dark) .al-seg-btn {
+html.dark .al-seg-btn {
   color: rgba(255, 255, 255, 0.68);
 }
 .al-seg-btn:hover {
   color: #ec4141;
   background: rgba(255, 255, 255, 0.5);
 }
-:global(.dark) .al-seg-btn:hover {
+html.dark .al-seg-btn:hover {
   color: #ff8b8b;
   background: rgba(255, 255, 255, 0.05);
 }
@@ -121,7 +121,7 @@ function shortLabel(label: string) {
   color: #ec4141 !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(15, 23, 42, 0.03);
 }
-:global(.dark) .al-seg-btn--active {
+html.dark .al-seg-btn--active {
   background: rgba(255, 255, 255, 0.12) !important;
   color: #ff8b8b !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);

@@ -1023,33 +1023,33 @@ onMounted(() => {
   transform: scale(0.92) translateY(8px);
 }
 
-:global(.dark) .terms-card {
+html.dark .terms-card {
   background: #262626;
   color: rgba(255, 255, 255, 0.92);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .terms-header,
-:global(.dark) .terms-actions {
+html.dark .terms-header,
+html.dark .terms-actions {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:global(.dark) .terms-close {
+html.dark .terms-close {
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.72);
 }
 
-:global(.dark) .terms-btn--ghost {
+html.dark .terms-btn--ghost {
   border-color: rgba(255, 255, 255, 0.12);
   color: rgba(255, 255, 255, 0.7);
 }
 
-:global(.dark) .terms-btn--ghost:hover {
+html.dark .terms-btn--ghost:hover {
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.96);
 }
 
-:global(.dark) .terms-content {
+html.dark .terms-content {
   color: rgba(255, 255, 255, 0.68);
 }
 </style>

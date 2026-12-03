@@ -342,7 +342,7 @@ onUnmounted(cancelDragging);
   padding: 8px 14px;
 }
 
-:global(.dark) .topbar-preview-search {
+html.dark .topbar-preview-search {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.06);
 }
@@ -441,7 +441,7 @@ onUnmounted(cancelDragging);
   background: rgba(15, 23, 42, 0.035);
 }
 
-:global(.dark) .topbar-visibility-icon { background: rgba(255, 255, 255, 0.045); }
+html.dark .topbar-visibility-icon { background: rgba(255, 255, 255, 0.045); }
 
 .topbar-visibility-switch {
   position: relative;
@@ -455,7 +455,7 @@ onUnmounted(cancelDragging);
   transition: 180ms ease;
 }
 
-:global(.dark) .topbar-visibility-switch {
+html.dark .topbar-visibility-switch {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.08);
 }

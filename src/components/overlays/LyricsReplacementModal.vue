@@ -653,7 +653,7 @@ const handleApplyCandidate = async (candidate: LyricsSearchCandidate) => {
     transform: scaleX(1);
 }
 
-:global(.dark) .method-tab:hover { /* 样式 */
+html.dark .method-tab:hover { /* 样式 */
     color: rgb(229 231 235);
 }
 
@@ -706,7 +706,7 @@ const handleApplyCandidate = async (candidate: LyricsSearchCandidate) => {
     color: rgb(248 113 113);
 }
 
-:global(.dark) .plugin-tab:hover { /* 样式 */
+html.dark .plugin-tab:hover { /* 样式 */
     color: rgb(229 231 235);
 }
 
@@ -748,7 +748,7 @@ const handleApplyCandidate = async (candidate: LyricsSearchCandidate) => {
     cursor: wait;
 }
 
-:global(.dark) .candidate-row:hover:not(:disabled) { /* 样式 */
+html.dark .candidate-row:hover:not(:disabled) { /* 样式 */
     background: rgba(255, 255, 255, 0.045);
 }
 
