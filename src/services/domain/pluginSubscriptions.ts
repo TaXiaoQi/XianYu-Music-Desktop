@@ -1,7 +1,14 @@
 import type { PluginSource, PluginSubscription } from '../../types';
 import { pluginApi } from '../tauri/pluginApi';
 import { fetchWithTimeout } from './pluginFetch';
-import { getDownloadSkipSubUrls } from './pluginSyncState';
+import {
+  getDownloadSkipSubUrls,
+  isPluginSynced,
+} from './pluginSyncState';
+import {
+  readPluginIdAliases,
+  writePluginIdAliases,
+} from './pluginEngineBase';
 
 const PLUGIN_SUBSCRIPTIONS_KEY = 'xianyu_plugin_subscriptions';
 
@@ -17,6 +24,10 @@ export interface PluginSubscriptionServiceDeps {
   addPluginSource: (source: PluginSource) => void;
   getStoredPlugins: () => PluginSource[];
   compareVersions: (a: string, b: string) => number;
+  removePluginSource: (id: string) => void;
+  getPluginUserVariableValues: (id: string) => Record<string, string>;
+  setPluginUserVariableValues: (id: string, values: Record<string, string>) => void;
+  deleteCloudPlugins?: (ids: string[]) => Promise<unknown>;
 }
 
 export const createPluginSubscriptionService = ({
@@ -24,6 +35,10 @@ export const createPluginSubscriptionService = ({
   addPluginSource,
   getStoredPlugins,
   compareVersions,
+  removePluginSource,
+  getPluginUserVariableValues,
+  setPluginUserVariableValues,
+  deleteCloudPlugins,
 }: PluginSubscriptionServiceDeps) => {
   const getSubscriptions = (): PluginSubscription[] => {
     try {
@@ -165,10 +180,31 @@ export const createPluginSubscriptionService = ({
       return { ok: false, error: '插件加载失败' };
     }
 
-    if (!skipVersionCheck) {
-      const existing = getStoredPlugins().find(p => p.name === source.name);
-      if (existing && compareVersions(source.version, existing.version) <= 0) {
-        return { ok: false, error: `已存在 v${existing.version}，新版本未更高，已跳过` };
+    const existing = skipVersionCheck ? undefined : getStoredPlugins().find(p => p.name === source.name);
+    // 同名替换护栏只在格式相同时按版本号比较：订阅源跨格式迁移
+    // （如 MusicFree 兼容脚本 → Baka V2 首行标记脚本）会重置版本号，
+    // 若照搬比较（v1.3.5 > v1.0.7）旧格式插件将永远无法被替换
+    if (existing
+      && existing.format === source.format
+      && compareVersions(source.version, existing.version) <= 0) {
+      return { ok: false, error: `已存在 v${existing.version}，新版本未更高，已跳过` };
+    }
+
+    // 同名但 id 变更（格式迁移或脚本重写）：迁移旧记录，防重复卡片与失联引用；
+    // 与 performPluginUpdate 的换 id 流程保持一致（别名表/用户变量/云端记账）
+    if (existing && existing.id !== source.id) {
+      const aliases = { ...readPluginIdAliases() };
+      for (const [k, v] of Object.entries(aliases)) {
+        if (v === existing.id) delete aliases[k];
+      }
+      aliases[existing.id] = source.id;
+      writePluginIdAliases(aliases);
+      const oldUserVars = getPluginUserVariableValues(existing.id);
+      const wasSynced = isPluginSynced(existing.id);
+      removePluginSource(existing.id);
+      if (wasSynced) await deleteCloudPlugins?.([existing.id]);
+      if (Object.keys(oldUserVars).length > 0) {
+        setPluginUserVariableValues(source.id, oldUserVars);
       }
     }
 
@@ -384,6 +420,7 @@ export const createPluginSubscriptionService = ({
     removeSubscription,
     removeSubscriptionsByUrls,
     mergeSubscriptionsFromCloud,
+    installSinglePluginScript,
     installFromSubscriptionUrl,
     installAllSubscriptions,
   };

@@ -30,7 +30,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     return null;
   };
 
-  const parseSubscriptionItems = (content: string, subUrl?: string): Array<{ url: string; version?: string; name?: string }> => {
+  const parseSubscriptionItems = (content: string, subUrl?: string): Array<{ url: string; version?: string; name?: string; apiVersion?: number }> => {
     try {
       const json = JSON.parse(content);
       const list = Array.isArray(json) ? json : (json.plugins || json.plugin || json.packages || json.items || json.providers || json.platforms || json.sources || []);
@@ -40,7 +40,10 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
         const base = (subUrl || '').trim();
         return base + (base.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(p);
       };
-      const out: Array<{ url: string; version?: string; name?: string }> = [];
+      const readApiVersion = (it: any): number | undefined => (
+        typeof it?.apiVersion === 'number' ? it.apiVersion : undefined
+      );
+      const out: Array<{ url: string; version?: string; name?: string; apiVersion?: number }> = [];
       for (const it of list) {
         if (!it || typeof it !== 'object') continue;
         const p = String(it.p ?? it.platform ?? it.platformKey ?? it.package ?? '').trim();
@@ -49,6 +52,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
             url: joinP(p),
             version: typeof it.version === 'string' ? it.version.trim() : undefined,
             name: typeof it.name === 'string' ? it.name : undefined,
+            apiVersion: readApiVersion(it),
           });
           continue;
         }
@@ -57,6 +61,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
             url: it.url.trim(),
             version: typeof it.version === 'string' ? it.version.trim() : undefined,
             name: typeof it.name === 'string' ? it.name : undefined,
+            apiVersion: readApiVersion(it),
           });
         }
       }
@@ -66,8 +71,8 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     }
   };
 
-  const subscriptionContentCache = new Map<string, { at: number; items: Array<{ url: string; version?: string; name?: string }> }>();
-  const subscriptionFetchInFlight = new Map<string, Promise<{ at: number; items: Array<{ url: string; version?: string; name?: string }> }>>();
+  const subscriptionContentCache = new Map<string, { at: number; items: Array<{ url: string; version?: string; name?: string; apiVersion?: number }> }>();
+  const subscriptionFetchInFlight = new Map<string, Promise<{ at: number; items: Array<{ url: string; version?: string; name?: string; apiVersion?: number }> }>>();
   const SUB_CACHE_TTL_MS = 5 * 60_000;
 
   const getSubscriptionItems = async (subUrl: string) => {
@@ -116,13 +121,22 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     return null;
   };
 
+  // 订阅源跨格式迁移（如 MusicFree 兼容脚本 → apiVersion:2 的 Baka V2）：
+  // 服务端版本号会重置（v1.0.x < 已装的 mf v1.3.x），纯版本比较会永久跳过，
+  // 清单声明的目标格式与已装格式不同时直接视为有更新
+  const isFormatMigration = (
+    item: { apiVersion?: number },
+    source: PluginSource,
+  ): boolean => (item.apiVersion ?? 0) >= 2 && source.format !== 'baka';
+
   const checkPluginUpdate = async (source: PluginSource): Promise<PluginUpdateCheckResult | null> => {
     let updateUrl: string | undefined;
 
     const subPlugin = await findSubscriptionPlugin(source.filePath, source.name);
     if (subPlugin && subPlugin.version) {
-      const hasUpdate = compareVersions(subPlugin.version, source.version) > 0;
-      log(`[checkPluginUpdate] ${source.name} 订阅源(${subPlugin.subscriptionUrl}) 当前=${source.version} 远程=${subPlugin.version} 有更新=${hasUpdate}`);
+      const hasUpdate = isFormatMigration(subPlugin, source)
+        || compareVersions(subPlugin.version, source.version) > 0;
+      log(`[checkPluginUpdate] ${source.name} 订阅源(${subPlugin.subscriptionUrl}) 当前=${source.version} 远程=${subPlugin.version} 格式迁移=${isFormatMigration(subPlugin, source)} 有更新=${hasUpdate}`);
       if (!hasUpdate) {
         return {
           hasUpdate: false,
