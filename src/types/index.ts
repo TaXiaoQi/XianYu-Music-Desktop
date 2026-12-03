@@ -824,6 +824,8 @@ export interface AppSettings {
   sharePlaybackFailureBehavior: 'pause' | 'replace';
   dlnaRendererEnabled: boolean;
   dlnaRendererName: string;
+  airplayReceiverEnabled: boolean;
+  airplayReceiverName: string;
 }
 
 type DownloadFormat = 'flac' | 'mp3' | 'wav' | 'aac';

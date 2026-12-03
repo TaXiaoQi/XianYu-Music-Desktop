@@ -80,6 +80,7 @@ import type {
 import type {
   AirPlayDevicePayload,
   AirPlayStatePayload,
+  AirPlayReceiverStatusPayload,
   AudioDevice,
   AudioDeviceFormats,
   AudioDiagnosticsPayload,
@@ -377,6 +378,9 @@ export interface TauriCommandMap {
   get_audio_diagnostics: { payload: undefined; response: AudioDiagnosticsPayload };
   airplay_get_states: { payload: undefined; response: AirPlayStatePayload[] };
   airplay_disconnect_device: { payload: { deviceId: string }; response: void };
+  airplay_receiver_enable: { payload: { instanceName: string }; response: number };
+  airplay_receiver_disable: { payload: undefined; response: void };
+  airplay_receiver_status: { payload: undefined; response: AirPlayReceiverStatusPayload };
   set_playback_features: {
     payload: { crossfadeEnabled: boolean; crossfadeSeconds: number; skipSilenceEnabled: boolean };
     response: void;

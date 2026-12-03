@@ -287,6 +287,7 @@ export const defaultAppSettings: AppSettings = {
   gpuAcceleration: true, performanceMode: 'auto',
   checkUpdateOnStartup: true, showWelcomeToastOnStartup: true, writeArtistAvatarToTags: false,
   dlnaRendererEnabled: false, dlnaRendererName: '',
+  airplayReceiverEnabled: false, airplayReceiverName: '',
   download: defaultDownloadSettings, upload: defaultUploadSettings,
   plugins: defaultPluginSettings, autoSync: defaultAutoSyncConfig, logging: defaultLogSettings,
   songClickAction: 'double', shareLinkValidityMinutes: 120,

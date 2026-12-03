@@ -179,6 +179,19 @@ export interface AudioDiagnosticsPayload {
   airplay: AirPlayAudioDiagnostics | null;
 }
 
+// ===== AirPlay 接收端（与 Rust airplay/receiver/mod.rs serde camelCase 一致）=====
+
+export interface AirPlayReceiverStatusPayload {
+  enabled: boolean;
+  rtspPort: number;
+  /** 有推流端连入。 */
+  connected: boolean;
+  clientName: string;
+  playing: boolean;
+  volumePercent: number;
+  packetsReceived: number;
+}
+
 // ===== 控制通道（桌面 TCP 遥控，与 Rust control_channel/commands.rs 对齐，serde camelCase）=====
 
 interface ControlChannelDeviceEntry {

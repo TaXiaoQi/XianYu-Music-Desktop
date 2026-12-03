@@ -85,3 +85,29 @@ pub async fn airplay_get_state(_state: State<'_, crate::player::types::PlayerSta
 pub async fn airplay_get_states(_state: State<'_, crate::player::types::PlayerState>) -> Result<Vec<AirPlaySessionState>, String> {
     Ok(AirPlayCore::get_states())
 }
+
+// ---------------------------------------------------------------------------
+// 接收端（本机作为 AirPlay 音箱）
+// ---------------------------------------------------------------------------
+
+/// 启用接收端：mDNS 宣告 + RTSP 服务。返回 RTSP 端口。
+#[tauri::command]
+pub async fn airplay_receiver_enable(instance_name: String) -> Result<u16, String> {
+    tauri::async_runtime::spawn_blocking(move || super::receiver::ReceiverCore::enable(&instance_name))
+        .await
+        .map_err(|e| format!("AirPlay 接收端任务失败: {e}"))?
+}
+
+/// 停用接收端。
+#[tauri::command]
+pub async fn airplay_receiver_disable() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(super::receiver::ReceiverCore::disable)
+        .await
+        .map_err(|e| format!("AirPlay 接收端任务失败: {e}"))?
+}
+
+/// 接收端状态快照。
+#[tauri::command]
+pub async fn airplay_receiver_status() -> Result<super::receiver::ReceiverStatus, String> {
+    Ok(super::receiver::ReceiverCore::status())
+}

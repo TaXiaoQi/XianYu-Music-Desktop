@@ -1,7 +1,12 @@
 import { tauriInvoke } from './invoke';
-import type { AirPlayDevicePayload, AirPlayStatePayload, DlnaMediaPayload } from './contracts';
+import type {
+  AirPlayDevicePayload,
+  AirPlayReceiverStatusPayload,
+  AirPlayStatePayload,
+  DlnaMediaPayload,
+} from './contracts';
 
-export type { AirPlayDevicePayload, AirPlayStatePayload } from './contracts';
+export type { AirPlayDevicePayload, AirPlayStatePayload, AirPlayReceiverStatusPayload } from './contracts';
 
 /** AirPlay v1 (RAOP) 音频投屏 API（命令名与 Rust airplay/commands.rs 一一对应）。 */
 export const airplayApi = {
@@ -30,4 +35,12 @@ export const airplayApi = {
   /** 断开指定设备会话（多房间单设备断开）。 */
   disconnectDevice: (deviceId: string): Promise<void> =>
     tauriInvoke('airplay_disconnect_device', { deviceId }),
+
+  // —— 接收端（本机作为 AirPlay 音箱） ——
+  receiverEnable: (instanceName: string): Promise<number> =>
+    tauriInvoke('airplay_receiver_enable', { instanceName }),
+  receiverDisable: (): Promise<void> =>
+    tauriInvoke('airplay_receiver_disable', undefined),
+  receiverStatus: (): Promise<AirPlayReceiverStatusPayload> =>
+    tauriInvoke('airplay_receiver_status', undefined),
 };

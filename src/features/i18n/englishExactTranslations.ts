@@ -2918,4 +2918,9 @@ export const exactEnglishTranslations: Record<string, string> = {
   "连接后本端播放将自动投到设备；AirPlay 音箱可多选组网同播，再次点按已连接音箱即断开。": "Local playback streams to connected devices. Select multiple AirPlay speakers for synchronized multi-room, tap a connected speaker again to disconnect.",
   "已连接 · 点按断开": "Connected · tap to disconnect",
   "台设备": " devices",
+  "AirPlay 接收端": "AirPlay receiver",
+  "作为 AirPlay 音箱被投送": "Receive as an AirPlay speaker",
+  "开启后本机将作为 AirPlay 音箱出现在局域网中，iPhone/iPad/Mac 可从隔空播放列表直接把声音推到本机播放。": "When enabled this Mac appears as an AirPlay speaker on the network; iPhone/iPad/Mac can stream audio directly to it from the AirPlay menu.",
+  "设备名称（推送端看到的名字）": "Device name (shown to the sender)",
+  "仅支持 AirPlay v1 纯音频（同款实现：shairport-sync）；接收走独立输出通道，与投放/独占输出互不抢占。": "AirPlay v1 audio only (same approach as shairport-sync). Receiver uses an independent output path and never preempts casting or exclusive output.",
 };

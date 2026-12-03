@@ -98,25 +98,7 @@ void xy_alac_encoder_free(void *handle) {
     delete (ALACEncoder *)handle;
 }
 
-/* AG 参数初始化：Apple 源中定义于 codec/ag_dec.c（编码/解码共用），
- * 纯编码器链接面缺这两个符号，在此补齐（实现原样照搬）。 */
-#include "aglib.h"
-
-void set_standard_ag_params(AGParamRecPtr params, uint32_t fullwidth, uint32_t sectorwidth)
-{
-    set_ag_params(params, MB0, PB0, KB0, fullwidth, sectorwidth, MAX_RUN_DEFAULT);
-}
-
-void set_ag_params(AGParamRecPtr params, uint32_t m, uint32_t p, uint32_t k, uint32_t f, uint32_t s, uint32_t maxrun)
-{
-    params->mb = params->mb0 = m;
-    params->pb = p;
-    params->kb = k;
-    params->wb = (1u << params->kb) - 1;
-    params->qb = QB - params->pb;
-    params->fw = f;
-    params->sw = s;
-    params->maxrun = maxrun;
-}
+/* AG 参数初始化：Apple 源中定义于 codec/ag_dec.c（编码/解码共用）。
+ * 接收端（shim_dec.cpp + codec/ag_dec.c）链入后由 ag_dec.c 统一提供符号。 */
 
 } /* extern "C" */

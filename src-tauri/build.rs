@@ -12,11 +12,19 @@ fn build_alac_encoder() {
   let mut build = cc::Build::new();
   build
     .include("vendor/alac-encoder")
+    .include("vendor/alac-encoder/codec")
     .file("vendor/alac-encoder/shim.cpp")
     .file("vendor/alac-encoder/ALACEncoder.cpp")
     .file("vendor/alac-encoder/ag_enc.c")
     .file("vendor/alac-encoder/dp_enc.c")
     .file("vendor/alac-encoder/matrix_enc.c")
+    // 解码器（AirPlay 接收端）：shim_dec.cpp 封装 + Apple 官方解码源；
+    // ag_dec.c 同时提供 shim.cpp 原本补齐的 AG 参数符号（编解码共用）
+    .file("vendor/alac-encoder/shim_dec.cpp")
+    .file("vendor/alac-encoder/codec/ALACDecoder.cpp")
+    .file("vendor/alac-encoder/codec/ag_dec.c")
+    .file("vendor/alac-encoder/codec/dp_dec.c")
+    .file("vendor/alac-encoder/codec/matrix_dec.c")
     .file("vendor/alac-encoder/EndianPortable.c")
     .file("vendor/alac-encoder/ALACBitUtilities.c")
     // ALACEncoder.cpp 内含多字符常量 'dpge'（Windows 编译器会告警，不影响语义）
