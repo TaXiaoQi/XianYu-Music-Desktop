@@ -1,7 +1,10 @@
 // 模块布局：按「运行时骨架 → 音频/媒体 → 窗口体系 → 工具与系统」的顺序登记。
-mod app_runtime; mod app_menu; mod audio_convert; mod audio_trim; mod autostart;
+mod app_runtime; mod app_menu; mod app_nap; mod audio_convert; mod audio_trim; mod autostart;
 #[cfg(target_os = "macos")]
 mod dock_menu; // mac Dock 右键菜单与播放角标
+#[cfg(target_os = "macos")]
+mod handoff; // mac Handoff 接续接收（iOS 正在播 → Mac 曲库匹配续播）
+mod spotlight; // Spotlight 索引（mac 实装；非 mac 为空 stub command）
 mod airplay; // AirPlay v1 (RAOP) 音频发送端
 pub mod cloud; // 网盘业务（十盘，TS 经 cloud_proxy command 调用）
 pub(crate) mod control_channel; pub(crate) mod crash_log; mod custom_fonts; mod database; pub(crate) mod dlna;
@@ -70,6 +73,10 @@ use sleep_timer::{
     get_sleep_timer,
     run_sleep_action,
     set_sleep_timer,
+};
+use spotlight::{
+    spotlight_clear,
+    spotlight_index_song,
 };
 
 // ---- 命令导入：控制通道（手机端联动） ----
@@ -495,6 +502,9 @@ pub fn run() { // run
     let shortcut_plugin = tauri_plugin_global_shortcut::Builder::new().build();
     let opener_plugin = tauri_plugin_opener::init();
     let http_plugin = tauri_plugin_http::init();
+    // 系统通知插件（跨平台；macOS 走 UNUserNotification）：playerLifecycle
+    // 接续未命中 / LX 插件更新提示时经 notificationApi 发通知
+    let notification_plugin = tauri_plugin_notification::init();
 
     let desktop = {
         // debug 构建不挂单实例插件（见上方注释）
@@ -522,6 +532,7 @@ pub fn run() { // run
         .plugin(shortcut_plugin)
         .plugin(opener_plugin)
         .plugin(http_plugin)
+        .plugin(notification_plugin)
         .setup(|ctx| setup_app(ctx))
         // 应用菜单栏事件（mac 控制子菜单等）：与托盘原生菜单同一条前端通路
         .on_menu_event(|app, event| {
@@ -845,6 +856,8 @@ pub fn run() { // run
             clear_sleep_timer,
             get_sleep_timer,
             run_sleep_action,
+            spotlight_index_song, // Spotlight 索引当前曲（macOS；其余平台空操作）
+            spotlight_clear, // 清空 Spotlight 索引（macOS；其余平台空操作）
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

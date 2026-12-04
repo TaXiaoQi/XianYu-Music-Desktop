@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useToast } from './toast';
+import { notificationApi } from '../services/tauri/notificationApi';
 import { performPluginUpdate } from '../services/domain/pluginEngineStore';
 import { getStoredPlugins } from '../services/domain/pluginEngineBase';
 import { isLxPluginScript } from '../services/domain/lxPluginEngineBase';
@@ -50,6 +51,12 @@ function handleLxUpdateAlertPayload(raw: unknown): void {
 
   const pluginName = getStoredPlugins().find(p => p.id === pluginId)?.name ?? '';
   queue.value.push({ pluginId, pluginName, log, updateUrl });
+  // 同步补发一条系统通知：更新弹窗可能被未聚焦的应用遮挡，通知让用户
+  // 不错过插件更新（未授权/失败时 notificationApi 内部静默降级）
+  void notificationApi.sendNotification(
+    '插件更新',
+    `插件「${pluginName || pluginId}」发现新版本，可在应用内处理`,
+  );
 }
 
 /** 监听 Rust 插件引擎转发来的 LX 插件自报更新事件 */

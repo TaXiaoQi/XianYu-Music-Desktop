@@ -242,6 +242,8 @@ commands.allow = [
   "clear_sleep_timer",
   "get_sleep_timer",
   "run_sleep_action",
+  "spotlight_index_song", # Spotlight 索引当前曲（macOS；其余平台空操作 stub）
+  "spotlight_clear", # 清空 Spotlight 索引（macOS；其余平台空操作 stub）
   "plugin_http_request", # 插件 HTTP
   "plugin_http_request_binary", # 插件二进制请求
   "cloud_proxy", # 网盘业务代理（十盘业务下沉 Rust）

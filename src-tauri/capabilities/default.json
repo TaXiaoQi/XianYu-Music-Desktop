@@ -47,11 +47,12 @@
     "global-shortcut:allow-register-all", 
     "global-shortcut:allow-unregister", 
     "global-shortcut:allow-unregister-all", 
-    "opener:default", 
-    "dialog:default", 
+    "opener:default",
+    "dialog:default",
     "dialog:allow-message",
     "dialog:allow-confirm",
-    "window-state:default", 
+    "notification:default",
+    "window-state:default",
     "allow-app-commands"
   ]
 }

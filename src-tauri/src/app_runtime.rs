@@ -767,6 +767,10 @@ pub(crate) fn setup_app( // setup_app
     #[cfg(target_os = "macos")]
     crate::dock_menu::init(app.handle());
 
+    // mac Handoff 接续接收（仅 macOS；同上主线程收拢）
+    #[cfg(target_os = "macos")]
+    crate::handoff::init(app.handle());
+
     // 远程曲库运行时注入：keyring 凭据存储 + 带代理支持的 WebDAV 共享客户端
     // （依赖上一步的 netproxy 配置，须在其后执行）。
     crate::remote::init_remote_runtime();
@@ -1015,6 +1019,9 @@ pub(crate) fn update_native_tray_menu(
     // mac：Dock 菜单播放/暂停文案与角标跟随播放状态（内部按值变化去抖）
     #[cfg(target_os = "macos")]
     crate::dock_menu::update_play_state(&app, state.is_playing);
+    // App Nap 抑制：播放中挂 NSProcessInfo activity（允许系统休眠，仅本进程
+    // 不被 App Nap 挂起；内部按已持/未持幂等去重，非 mac 为空 stub）
+    crate::app_nap::set_active(&app, state.is_playing);
     Ok(())
 }
 

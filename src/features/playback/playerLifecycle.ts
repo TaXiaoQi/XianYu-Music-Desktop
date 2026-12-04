@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { onMounted, onScopeDispose, watch, type Ref } from "vue";
 import { storeToRefs } from "pinia";
 
@@ -22,9 +23,11 @@ import {
     createEqualizerSignature,
 } from "../../services/tauri/playbackApi";
 import { sessionApi } from "../../services/tauri/sessionApi";
+import { notificationApi } from "../../services/tauri/notificationApi";
 import { remoteLibraryApi } from "../../services/tauri/remoteLibraryApi";
 import { useCollectionsStore } from "../collections/store";
 import { useLibraryStore } from "../library/store";
+import { useToast } from "../../composables/toast";
 import { usePlaybackStore } from "./store";
 import { usePlaybackSessionSync } from "./usePlaybackSessionSync";
 import { useSoundEffectStore } from "./soundEffectStore";
@@ -52,11 +55,18 @@ interface LibraryScanBatchPayload {
     folder_total: number;
 }
 
+interface HandoffPlaybackPayload {
+    title: string | null;
+    artist: string | null;
+    path: string | null;
+}
+
 interface CreatePlayerLifecycleDeps {
     bootstrapLibrary: () => Promise<void>;
     togglePlay: () => void | Promise<void>;
     nextSong: () => void;
     prevSong: () => void;
+    playSong: (song: Song) => void | Promise<void>;
     seekTo: (time: number) => void | Promise<void>;
     stopPlayback: () => void | Promise<void>;
     applyLibraryScanBatch: (payload: LibraryScanBatchPayload) => void;
@@ -255,6 +265,7 @@ export const createPlayerLifecycle = ({
     togglePlay,
     nextSong,
     prevSong,
+    playSong,
     seekTo,
     stopPlayback,
     applyLibraryScanBatch,
@@ -275,6 +286,7 @@ export const createPlayerLifecycle = ({
 }: CreatePlayerLifecycleDeps) => {
     let lifecycleInitDone = false;
     let disposeSessionSync: (() => void) | null = null;
+    const { showToast } = useToast();
     const collectionsStore = useCollectionsStore();
     const libraryStore = useLibraryStore();
     const playbackStore = usePlaybackStore();
@@ -408,6 +420,68 @@ export const createPlayerLifecycle = ({
         await bootstrapLibrary();
     });
 
+    const normalizeText = (value: string) => value.trim().toLowerCase();
+
+    /**
+     * Handoff 接续（Rust handoff.rs emit `handoff:playback`）：iPhone 正在播
+     * 的歌在 Mac 曲库中按元数据匹配续播。两端曲库相互独立，iOS 本地 path
+     * 仅同名同路径时直接命中；否则按 title（含包含关系，容忍文件名差异）+
+     * artist 评分取最优。无命中时 toast 提示，不打断当前播放。
+     */
+    const handleHandoffPlayback = (payload: HandoffPlaybackPayload) => {
+        const songList = libraryStore.songList;
+        if (payload.path) {
+            const pathHit = songList.find((song) => song.path === payload.path);
+            if (pathHit) {
+                void playSong(pathHit);
+                return;
+            }
+        }
+        const handoffTitle = normalizeText(payload.title ?? "");
+        if (!handoffTitle) {
+            return;
+        }
+        const handoffArtist = normalizeText(payload.artist ?? "");
+        let best: { song: Song; score: number } | null = null;
+        for (const song of songList) {
+            const songTitle = normalizeText(song.title || song.name || "");
+            if (!songTitle) {
+                continue;
+            }
+            const titleExact = songTitle === handoffTitle;
+            const titleFuzzy =
+                songTitle.includes(handoffTitle) ||
+                handoffTitle.includes(songTitle);
+            if (!titleExact && !titleFuzzy) {
+                continue;
+            }
+            const artistNames = [
+                song.artist,
+                ...(song.artist_names ?? []),
+                ...(song.effective_artist_names ?? []),
+            ]
+                .map(normalizeText)
+                .filter(Boolean);
+            const artistMatch =
+                !!handoffArtist && artistNames.includes(handoffArtist);
+            const score = (titleExact ? 2 : 0) + (artistMatch ? 1 : 0);
+            if (!best || score > best.score) {
+                best = { song, score };
+            }
+        }
+        if (best) {
+            void playSong(best.song);
+        } else {
+            showToast(`接续播放：曲库中未找到「${payload.title ?? ""}」`);
+            // 应用可能未被用户注视（Handoff/Spotlight 触发场景），补一条系统
+            // 通知避免错过；未授权/失败时 notificationApi 内部静默降级
+            void notificationApi.sendNotification(
+                "接续播放",
+                `曲库中未找到「${payload.title ?? ""}」`,
+            );
+        }
+    };
+
     const init = () => {
         if (lifecycleInitDone) {
             return;
@@ -430,6 +504,9 @@ export const createPlayerLifecycle = ({
             }),
             listen("player:prev", () => {
                 prevSong();
+            }),
+            listen<HandoffPlaybackPayload>("handoff:playback", (event) => {
+                handleHandoffPlayback(event.payload);
             }),
             listen<number>("player:seek-to", (event) => {
                 const time = Number(event.payload);
@@ -581,6 +658,61 @@ export const createPlayerLifecycle = ({
 
             playerStorage.remove(lastSongPathKey);
             playerStorage.remove(legacyLastSongKey);
+        });
+
+        // Spotlight 索引（macOS，spotlight.rs command）：切歌且非空时把当前
+        // 曲写入系统 Spotlight，搜索结果点击回流走 handoff:playback 的 path
+        // 精确命中分支。500ms 去抖（快速切歌只索引最终落点）+ 同 path 跳过；
+        // 当前曲清空（播放队列自然耗尽）或组件销毁（应用退出）时清空索引。
+        let lastSpotlightPath = "";
+        let spotlightIndexTimer: ReturnType<typeof setTimeout> | null = null;
+        const clearSpotlightIndex = () => {
+            if (!lastSpotlightPath) {
+                return;
+            }
+            lastSpotlightPath = "";
+            void invoke("spotlight_clear").catch((error) => {
+                console.warn("Failed to clear Spotlight index:", error);
+            });
+        };
+        watch(currentSong, (song) => {
+            if (spotlightIndexTimer) {
+                clearTimeout(spotlightIndexTimer);
+                spotlightIndexTimer = null;
+            }
+            const path = song?.path ?? "";
+            if (!song || !path) {
+                clearSpotlightIndex();
+                return;
+            }
+            if (path === lastSpotlightPath) {
+                return;
+            }
+            spotlightIndexTimer = setTimeout(() => {
+                spotlightIndexTimer = null;
+                // 去抖窗口内可能又切了歌：只索引仍有效的当前曲
+                if (
+                    currentSong.value?.path !== path ||
+                    path === lastSpotlightPath
+                ) {
+                    return;
+                }
+                lastSpotlightPath = path;
+                void invoke("spotlight_index_song", {
+                    path,
+                    title: song.title || song.name,
+                    artist: song.artist,
+                    duration: song.duration,
+                }).catch((error) => {
+                    console.warn("Failed to index song in Spotlight:", error);
+                });
+            }, 500);
+        });
+        watch(playQueuePaths, (queue) => {
+            // 队列清空且无在播曲 → 索引已无意义，清掉（仅当前曲时保留）
+            if (queue.length === 0 && !currentSong.value) {
+                clearSpotlightIndex();
+            }
         });
 
         const updateDominantColors = async (cover: string) => {
@@ -937,6 +1069,13 @@ export const createPlayerLifecycle = ({
             }
             persistCurrentPlaybackTime();
             void playbackApi.setPreventSleep(false).catch(() => {});
+            // 应用退出：清空 Spotlight 索引（无在播曲后条目已无回流意义）
+            if (spotlightIndexTimer) {
+                clearTimeout(spotlightIndexTimer);
+                spotlightIndexTimer = null;
+            }
+            lastSpotlightPath = "";
+            void invoke("spotlight_clear").catch(() => {});
             clearInterval(playbackTimePersistTimer);
             dominantColorTaskId += 1;
             dominantColorSignature = "";

@@ -105,7 +105,11 @@ function doBuild(arch, extraArgs) {
     for (const a of arches) {
       const triple = a === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin';
       run('rustup', ['target', 'add', triple]);
+      // lilv 库闭包打包进 bin/<name>-<triple>（externalBin 需要，先于 tauri build）
+      run(process.execPath, [path.join(__dirname, 'bundle-macos-lilv.js')]);
       tauri(['build', '--target', triple, '--config', 'src-tauri/tauri.macos.conf.json', ...extraArgs]);
+      // 去掉 hardened runtime 标志的重签名 + 接管 DMG 生成（move-bundles 之前）
+      run(process.execPath, [path.join(__dirname, 'sign-macos-app.js')]);
       moveBundles();
     }
   } else {

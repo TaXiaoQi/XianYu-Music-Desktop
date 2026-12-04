@@ -19,7 +19,16 @@
     ]
   },
   "bundle": {
-    "targets": ["app", "dmg"],
+    "targets": ["app"],
+    "externalBin": [
+      "bin/ffmpeg",
+      "bin/xianyu-tray-daemon",
+      "bin/liblilv-0.0.dylib",
+      "bin/libserd-0.0.dylib",
+      "bin/libsord-0.0.dylib",
+      "bin/libsratom-0.0.dylib",
+      "bin/libzix-0.0.dylib"
+    ],
     "resources": {
       "resources/macos-localization/zh-Hans.lproj/.keep": "zh-Hans.lproj/.keep",
       "resources/macos-localization/en.lproj/.keep": "en.lproj/.keep",

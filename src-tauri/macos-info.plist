@@ -2,6 +2,49 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
+    <!-- Handoff 接续接收：与 iOS 端 NSUserActivity.activityType 对齐
+         （cc.xymusic.mobile.playback）。系统据此在 Dock/程序坞显示
+         「在 Mac 上继续」图标；活动经 NSApplicationDidContinueUserActivity
+         通知进 handoff.rs，交前端按 title/artist 匹配曲库播放 -->
+    <!-- Spotlight 点击回流：CoreSpotlight 条目（spotlight.rs 写入）被点击时，
+         系统以 activityType = CSSearchableItemActionType
+         （com.apple.coreservices.searchable-item）回流本应用。按 Apple 要求，
+         该类型必须登记进 NSUserActivityTypes，系统才会向 App 派发 continue
+         activity；同样经 NSApplicationDidContinueUserActivity 通知进 handoff.rs
+         的 Spotlight 分支，按条目标识（= 歌曲 path）精确命中播放 -->
+    <key>NSUserActivityTypes</key>
+    <array>
+      <string>cc.xymusic.mobile.playback</string>
+      <string>com.apple.coreservices.searchable-item</string>
+    </array>
+
+    <!-- Services 菜单：Finder 选中音频文件 → 右键「服务」→「导入到弦予音乐」。
+         NSMessage="openFile" 是 AppKit 内置的服务提供者：系统把选中的文件
+         经 odoc Apple Event 走 application:openFiles: 派发 → tao 收为
+         RunEvent::Opened → handle_opened_urls → PendingOpenPaths → 前端入队
+         播放管线（与文件关联双击同一条通路）。NSRequiredContext 不设：不限定
+         选择上下文，凡匹配 NSSendTypes（NSFilenamesPboardType 文件名列表）
+         的选择都可触发。NSMenuItem 的 default 为默认标题（中文），English 键
+         提供英文环境下的本地化标题 -->
+    <key>NSServices</key>
+    <array>
+      <dict>
+        <key>NSMenuItem</key>
+        <dict>
+          <key>default</key>
+          <string>导入到弦予音乐</string>
+          <key>English</key>
+          <string>Import to XianYu Music</string>
+        </dict>
+        <key>NSMessage</key>
+        <string>openFile</string>
+        <key>NSSendTypes</key>
+        <array>
+          <string>NSFilenamesPboardType</string>
+        </array>
+      </dict>
+    </array>
+
     <!-- xianyu:// URL scheme（macOS Shortcuts / 浏览器直达）：
          xianyu://toggle|play|pause|next|prev 与 xianyu://play?path=...，
          经 RunEvent::Opened → PendingDeepLinks → 前端 useDeepLinkBridge 分发 -->

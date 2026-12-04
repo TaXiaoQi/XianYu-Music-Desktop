@@ -80,6 +80,7 @@ const buildLifecycleDeps = (loadLyrics = vi.fn()) => ({
     togglePlay: vi.fn(),
     nextSong: vi.fn(),
     prevSong: vi.fn(),
+    playSong: vi.fn(),
     seekTo: vi.fn(),
     stopPlayback: vi.fn(),
     applyLibraryScanBatch: vi.fn(),

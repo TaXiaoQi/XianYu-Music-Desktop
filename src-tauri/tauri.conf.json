@@ -8,7 +8,7 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
-    "beforeBundleCommand": "node scripts/copy-tray-daemon.js",
+    "beforeBundleCommand": "node scripts/copy-tray-daemon.js && node scripts/bundle-macos-lilv.js",
     "frontendDist": "../dist"
   },
   "app": {

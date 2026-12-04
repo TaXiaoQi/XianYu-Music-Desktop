@@ -104,6 +104,15 @@ function collectFreshBundles(srcDir, files) {
   for (const entry of entries) {
     const srcPath = path.join(srcDir, entry.name);
     if (entry.isDirectory()) {
+      // macOS 的 .app 本身是目录，也是需要归档的产物；其余目录继续递归
+      if (BUNDLE_EXTENSIONS.test(entry.name) && !HDIUTIL_TEMP_DMG.test(entry.name)) {
+        try {
+          const stat = fs.statSync(srcPath);
+          if (now - stat.mtimeMs <= FRESH_THRESHOLD_MS) {
+            files.push(srcPath);
+          }
+        } catch { /* ignore stat errors */ }
+      }
       collectFreshBundles(srcPath, files);
     } else if (BUNDLE_EXTENSIONS.test(entry.name) && !HDIUTIL_TEMP_DMG.test(entry.name)) {
       try {

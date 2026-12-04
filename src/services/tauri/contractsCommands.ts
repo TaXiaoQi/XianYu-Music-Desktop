@@ -128,6 +128,8 @@ export interface TauriCommandMap {
   clear_sleep_timer: { payload: undefined; response: void };
   get_sleep_timer: { payload: undefined; response: SleepTimerSnapshot | null };
   run_sleep_action: { payload: { action: SleepTimerAction }; response: void };
+  spotlight_index_song: { payload: { path: string; title: string; artist: string; duration: number }; response: void };
+  spotlight_clear: { payload: undefined; response: void };
   add_library_folder: { payload: { path: string }; response: void };
   remove_library_folder: { payload: { path: string }; response: void };
   get_library_hierarchy: { payload: undefined; response: FolderNode[] };

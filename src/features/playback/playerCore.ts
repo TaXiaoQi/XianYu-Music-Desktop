@@ -300,6 +300,7 @@ function createPlayerCore() {
     togglePlay,
     nextSong,
     prevSong,
+    playSong: song => playerPlayback.playSong(song),
     seekTo,
     stopPlayback,
     applyLibraryScanBatch,

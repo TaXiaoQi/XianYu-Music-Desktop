@@ -77,7 +77,9 @@ raw-window-handle = "0.6"
 regex = "1"
 thiserror = "2" 
 cpal = "0.15" 
-tauri-plugin-single-instance = "2" 
+tauri-plugin-single-instance = "2"
+# 系统通知（跨平台插件）：playerLifecycle 接续未命中 / LX 插件更新提示时发系统通知
+tauri-plugin-notification = "2"
 rayon = "1.10" 
 time = { version = "0.3", features = ["formatting", "parsing"] } 
 tauri-plugin-global-shortcut = "2.3.1" 
@@ -149,8 +151,15 @@ truce-rack = { path = "vendor/truce-rack/crates/truce-rack", features = ["au", "
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSColor", "NSWindow", "NSView", "NSAnimationContext", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSMenu", "NSMenuItem", "NSDockTile", "libc"] }
 # 同上需同步切 WKWebView 的 drawsBackground（wry 透明窗口的核心透明开关）
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSValue", "NSKeyValueCoding", "NSString", "NSLocale", "NSGeometry"] }
+# NSNotification：Handoff 接续接收（handoff.rs 观察
+# NSApplicationDidContinueUserActivityNotification，含 NSNotificationCenter）
+# NSProcessInfo：App Nap 抑制（app_nap.rs 用 beginActivityWithOptions:reason: 挂活动）
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSValue", "NSKeyValueCoding", "NSString", "NSLocale", "NSGeometry", "NSNotification", "NSProcessInfo"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebView"] }
+# Spotlight 索引（spotlight.rs）：把曲库歌曲写入系统 Spotlight，搜索结果点击经
+# activity 回流播放。0.3.x 与 objc2 0.6 / foundation 0.3 同生态；仅启用所需类，
+# 与上面 objc2-app-kit 同款按需 feature 风格（block2 供 completionHandler 回调块）
+objc2-core-spotlight = { version = "0.3", default-features = false, features = ["alloc", "std", "block2", "CSSearchableIndex", "CSSearchableItem", "CSSearchableItemAttributeSet", "CSSearchableItemAttributeSet_General", "CSSearchableItemAttributeSet_Media", "CSSearchableItemAttributeSet_Documents"] }
 
 [patch.crates-io]
 rodio = { path = "vendor/rodio-0.20.1" }
