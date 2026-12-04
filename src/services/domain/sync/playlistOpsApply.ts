@@ -2,11 +2,18 @@ import type { Playlist, Song } from '../../../types';
 import { syncPayloadToSong } from '../playlistSyncSong';
 import type { SyncOp, SyncSongPayload } from '../playlistSyncTypes';
 import { resolveLocalPath, type LibraryMatchIndex } from './libraryMatch';
+import { tauriInvoke } from '../../tauri/invoke';
 
 // ==================== v2 ops 应用（纯函数，PR-3 启用） ====================
 // 与 v1 下载合并（playlistSyncService.downloadPlaylists）同构：
 // diff 计算移到 Server，本模块负责把 ops 幂等地应用到本地歌单。
 // 匹配既有歌单时 cloudId 优先、云端快照 id 兜底（消除跨设备重复建单）。
+//
+// Core 下沉接入（XianYu-Music-Core music/playlist_sync_ops，commit 4145c2b）：
+// applySyncOps 为 Core 优先——target 提供 snapshotCoreState/commitCoreState
+// 快照钩子时走 Tauri command apply_sync_ops（Core 单点实现，行为已按桌面
+// 基准移植并由 Core 单测锁定）；Core 调用失败或钩子缺省时回退下方 TS 实现
+// （applySyncOpsLocal，行为不变）。
 
 export interface PlaylistMetaPatch {
   name?: string;
@@ -52,6 +59,22 @@ export interface SyncOpsTarget {
   createPlaylist(playlist: Playlist): void;
   writePlaylist(id: string, next: SyncOpsWriteState): void;
   setExtraSongs(songs: Song[]): void;
+  /** Core 路径钩子：提供当前客户端歌单状态快照（Core playlist_sync_ops 契约的 state）。
+   * 返回 null 表示当前不可快照（走 TS 实现）。 */
+  snapshotCoreState?(): SyncOpsStateSnapshot | null;
+  /** Core 路径钩子：把 Core 返回的新状态写回本地集合（仅 playlists 字段变化）。 */
+  commitCoreState?(next: SyncOpsStateSnapshot): void;
+}
+
+/** Core apply_sync_ops 的 state 契约（Core playlist_sync_ops.rs 模块文档冻结）。 */
+export interface SyncOpsStateSnapshot {
+  playlists: Array<Partial<Playlist> & { id?: string }>;
+  /** 本地曲库快照：云端路径 → 本地路径重映射用；缺省视为空曲库 */
+  library?: Song[];
+  /** 客户端 keep 集合：cloudId → 云歌曲元数据可解析的本地路径数组 */
+  cloudKeep?: Record<string, string[]>;
+  /** 客户端墓碑集合：cloudId → 本地已删未上报路径数组 */
+  pendingDeleted?: Record<string, string[]>;
 }
 
 export interface SyncOpsOutcome {
@@ -194,7 +217,148 @@ function buildNewPlaylist(cloudPl: {
   };
 }
 
-export function applySyncOps(ops: SyncOp[], target: SyncOpsTarget): SyncOpsOutcome {
+// ==================== Core 下沉接入（Core 优先，TS 回退） ====================
+
+/** Core apply_sync_ops 结果 JSON（命令返回 snake_case 字段，冻结）。 */
+interface CoreApplyResultJson {
+  new_state: { playlists?: Array<Record<string, unknown>> } & Record<string, unknown>;
+  created_playlists: number;
+  merged_playlists: number;
+  added_songs: number;
+  removed_songs: number;
+  extra_songs: Array<Record<string, unknown>>;
+}
+
+/**
+ * applySyncOps：Core 优先（Tauri command apply_sync_ops，Core 单点实现），
+ * 宿主不可用/快照钩子缺省/调用失败时回退本地 TS 实现（行为不变）。
+ */
+export async function applySyncOps(ops: SyncOp[], target: SyncOpsTarget): Promise<SyncOpsOutcome> {
+  if (target.snapshotCoreState && target.commitCoreState) {
+    try {
+      const viaCore = await applySyncOpsViaCore(ops, target);
+      if (viaCore) return viaCore;
+    } catch {
+      /* Core 不可用或提交失败：回退 TS 实现 */
+    }
+  }
+  return applySyncOpsLocal(ops, target);
+}
+
+/** Core 路径：快照 → command → 新状态写回。返回 null 表示无法快照。 */
+async function applySyncOpsViaCore(ops: SyncOp[], target: SyncOpsTarget): Promise<SyncOpsOutcome | null> {
+  const snapshotFn = target.snapshotCoreState;
+  if (!snapshotFn) return null;
+  const snapshot = snapshotFn();
+  if (!snapshot || !Array.isArray(snapshot.playlists)) return null;
+
+  // 标注原始路径：Core 会把 plugin:// 载荷转成 lx:// 并做曲库路径解析，
+  // 写回时需还原 TS syncPayloadToSong 的完整歌曲对象（lxExtra 等附加字段）。
+  const annotatedOps = JSON.parse(JSON.stringify(ops)) as Array<Record<string, any>>;
+  for (const op of annotatedOps) {
+    const payloads: Array<Record<string, any>> =
+      op?.type === 'create_playlist' ? op.playlist?.songs ?? [] : op?.type === 'add_songs' ? op.songs ?? [] : [];
+    for (const p of payloads) {
+      if (p && typeof p === 'object' && typeof p.path === 'string') p._lx_orig_path = p.path;
+    }
+  }
+
+  const raw = await tauriInvoke('apply_sync_ops', {
+    stateJson: JSON.stringify(snapshot),
+    opsJson: JSON.stringify(annotatedOps),
+  });
+  const result = JSON.parse(raw) as CoreApplyResultJson;
+
+  target.commitCoreState!(
+    commitCoreNewState(result.new_state, snapshot, target),
+  );
+  target.setExtraSongs((result.extra_songs ?? []).map(s => coreSongToSong(s)));
+
+  return {
+    createdPlaylists: result.created_playlists ?? 0,
+    mergedPlaylists: result.merged_playlists ?? 0,
+    addedSongs: result.added_songs ?? 0,
+    removedSongs: result.removed_songs ?? 0,
+  };
+}
+
+/** Core 产物歌曲（payload 克隆 + 关键字段覆写 + 路径已解析）→ TS 完整 Song 对象。 */
+function coreSongToSong(raw: unknown): Song {
+  const coreSong = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const origPath = typeof coreSong._lx_orig_path === 'string' && coreSong._lx_orig_path
+    ? coreSong._lx_orig_path
+    : coreSong.path;
+  const { _lx_orig_path: _omit, ...payloadRest } = coreSong;
+  const restored = syncPayloadToSong({ ...payloadRest, path: origPath } as SyncSongPayload);
+  // 路径以 Core 解析结果为准（songPaths 与歌曲元数据保持一致；Core 与桌面
+  // resolveLocalPath 同语义，测试锁定）
+  const resolved = typeof coreSong.path === 'string' ? coreSong.path : restored.path;
+  return resolved === restored.path ? restored : { ...restored, path: resolved };
+}
+
+const CORE_META_FIELDS = [
+  'name', 'renamedAt', 'cloudCoverUrl', 'sourcePluginId', 'sourceUrl', 'sourceRaw', 'cloudId', 'isCloud',
+] as const;
+
+function sameJsonish(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** 把 Core 新状态 diff 成逐歌单写回（新歌单 createPlaylist、既有歌单 writePlaylist）。 */
+function commitCoreNewState(
+  newState: CoreApplyResultJson['new_state'],
+  snapshot: SyncOpsStateSnapshot,
+  target: SyncOpsTarget,
+): SyncOpsStateSnapshot {
+  const origById = new Map<string, Partial<Playlist>>();
+  for (const pl of snapshot.playlists) {
+    if (pl.id) origById.set(pl.id, pl);
+  }
+  const outPlaylists: SyncOpsStateSnapshot['playlists'] = [];
+
+  for (const np of newState.playlists ?? []) {
+    const plId = typeof np.id === 'string' ? np.id : '';
+    const newPaths = Array.isArray(np.songPaths) ? (np.songPaths as string[]) : [];
+    const orig = plId ? origById.get(plId) : undefined;
+    const newSongsRaw = Array.isArray(np.songs) ? (np.songs as Array<Record<string, unknown>>) : undefined;
+    const newSongs = newSongsRaw?.map(s => coreSongToSong(s));
+
+    if (orig && plId) {
+      const origPaths = Array.isArray(orig.songPaths) ? orig.songPaths : [];
+      const origSongs = Array.isArray(orig.songs) ? orig.songs : undefined;
+      const songPathsChanged = !sameJsonish(newPaths, origPaths);
+      const songsChanged =
+        (newSongs?.length ?? 0) !== (origSongs?.length ?? 0)
+        || (newSongs ?? []).some((s, i) => s.path !== origSongs?.[i]?.path);
+      const meta: PlaylistMetaPatch = {};
+      for (const k of CORE_META_FIELDS) {
+        if (!sameJsonish(np[k], (orig as Record<string, unknown>)[k])) {
+          (meta as Record<string, unknown>)[k] = np[k];
+        }
+      }
+      outPlaylists.push(np as SyncOpsStateSnapshot['playlists'][number]);
+      if (songPathsChanged || songsChanged || Object.keys(meta).length > 0) {
+        target.writePlaylist(plId, {
+          songPaths: newPaths,
+          songs: songsChanged || songPathsChanged ? newSongs : origSongs,
+          meta,
+        });
+      }
+    } else {
+      target.createPlaylist({
+        ...(np as unknown as Playlist),
+        ...(newSongsRaw ? { songs: newSongs } : {}),
+      });
+      outPlaylists.push(np as SyncOpsStateSnapshot['playlists'][number]);
+    }
+  }
+
+  return { ...snapshot, playlists: outPlaylists };
+}
+
+// ==================== TS 实现（宿主不可用 fallback） ====================
+
+export function applySyncOpsLocal(ops: SyncOp[], target: SyncOpsTarget): SyncOpsOutcome {
   const outcome = emptyOutcome();
 
   for (const op of ops) {

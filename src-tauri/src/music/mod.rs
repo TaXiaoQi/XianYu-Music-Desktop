@@ -16,6 +16,7 @@ pub mod lyrics; // 实现
 pub mod palette;
 pub mod playlist_fetcher;
 pub mod scanner; // 实现
+pub mod sync_bridge; // Core 下沉接入（v2 歌单同步 ops 应用）Tauri command 薄暴露
 pub mod tags; // 实现
 pub mod types; // 实现
 pub mod url_resolver;
@@ -33,6 +34,7 @@ pub use core_bridge::{
   baka_to_mf_quality, normalize_quality_key, normalize_sheet_link_keyword, quality_candidates,
 };
 pub use cloud_bridge::{compare_versions_core, parse_share_link};
+pub use sync_bridge::apply_sync_ops;
 pub use lyric_fetcher::{decrypt_plugin_lyric, fetch_lyric_from_source};
 pub use lx_recommend_sheets::{lx_recommend_sheet_tags, lx_recommend_sheets_by_tag};
 pub use playlist_fetcher::fetch_playlist_from_source;

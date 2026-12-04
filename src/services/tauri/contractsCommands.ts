@@ -280,6 +280,11 @@ export interface TauriCommandMap {
     payload: { a: string; b: string };
     response: number;
   };
+  // ============ Core 下沉接入（XianYu-Music-Core music/playlist_sync_ops）============
+  apply_sync_ops: {
+    payload: { stateJson: string; opsJson: string };
+    response: string;
+  };
   save_auth_credentials: {
     payload: { token: string; user: unknown };
     response: void;

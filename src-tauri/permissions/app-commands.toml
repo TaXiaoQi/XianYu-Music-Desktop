@@ -27,6 +27,7 @@ commands.allow = [
   "baka_to_mf_quality",
   "normalize_sheet_link_keyword",
   "parse_share_link",
+  "apply_sync_ops",
   "compare_versions_core",
   "save_auth_credentials",
   "get_auth_credentials",

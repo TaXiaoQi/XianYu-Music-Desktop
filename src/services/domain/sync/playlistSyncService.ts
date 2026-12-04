@@ -314,6 +314,8 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       return;
     }
 
+    // Core 路径快照钩子：v2 ops 应用下沉到 Core（apply_sync_ops 单点），
+    // 快照缺省时 playlistOpsApply 自动回退 TS 实现。
     const target: SyncOpsTarget = {
       matchIndex,
       findByCloudId: cloudId => collections.playlists.find(p => p.cloudId === cloudId),
@@ -337,9 +339,28 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         if (meta.isCloud !== undefined) pl.isCloud = meta.isCloud;
       },
       setExtraSongs: songs => { for (const s of songs) library.setExtraSong(s); },
+      snapshotCoreState: () => {
+        const cloudKeep: Record<string, string[]> = {};
+        const pendingDeleted: Record<string, string[]> = {};
+        const cloudIds = new Set(collections.playlists.map(p => p.cloudId).filter((id): id is string => !!id));
+        for (const cid of cloudIds) {
+          const keepMap = getCloudKeepSongs(cid);
+          const keepPaths = Object.keys(keepMap).filter(p => keepMap[p]);
+          if (keepPaths.length > 0) cloudKeep[cid] = keepPaths;
+          const pending = [...getPendingDeletedSongs(cid)];
+          if (pending.length > 0) pendingDeleted[cid] = pending;
+        }
+        return {
+          playlists: collections.playlists,
+          library: library.songList,
+          cloudKeep,
+          pendingDeleted,
+        };
+      },
+      commitCoreState: () => { /* 写回已经由 createPlaylist/writePlaylist 落到集合 */ },
     };
 
-    const outcome = applySyncOps(filteredOps, target);
+    const outcome = await applySyncOps(filteredOps, target);
     result.downloadedPlaylists = outcome.createdPlaylists + outcome.mergedPlaylists;
     result.downloadedSongs = outcome.addedSongs;
     deps.log(`downloadPlaylists(v2): created=${outcome.createdPlaylists}, merged=${outcome.mergedPlaylists}, added=${outcome.addedSongs}, removed=${outcome.removedSongs}`);

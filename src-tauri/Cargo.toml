@@ -62,7 +62,9 @@ truce-rack = { path = "vendor/truce-rack/crates/truce-rack" }
 # 会让 exe 白涨约 5-8MB（封面只需 jpeg/png/webp）
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 urlencoding = "2" 
-rusqlite = { version = "0.38.0", features = ["bundled"] } 
+# 对齐 Core（2c21194 起 rusqlite 0.32.1 / libsqlite3-sys 0.30，links=sqlite3
+# 全图唯一）：桌面与 Core 必须共用同一份 libsqlite3-sys
+rusqlite = { version = "0.32.1", features = ["bundled"] }
 # 本地搜索归一化：NFKC/NFKD（全角半角、变音符）+ 繁转简（对齐 BakaMusic search-matcher）
 unicode-normalization = "0.1"
 fast2s = "0.3"

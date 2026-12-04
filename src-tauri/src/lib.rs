@@ -149,6 +149,7 @@ use host_crypto::{
 // ---- 命令导入：音乐库与歌曲元数据 ----
 use music::{ // 实现
     add_library_folder,
+    apply_sync_ops,
     authed_request,
     baka_to_mf_quality,
     batch_move_music_files,
@@ -558,6 +559,7 @@ pub fn run() { // run
             path_queries::path_within_root_scope,
             path_queries::path_under_root_prefix,
             authed_request,
+            apply_sync_ops,
             normalize_quality_key,
             quality_candidates,
             baka_to_mf_quality,
