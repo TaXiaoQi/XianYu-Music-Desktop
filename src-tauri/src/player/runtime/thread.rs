@@ -327,6 +327,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         worker_master_volume.clone(),
                                         dsd_passthrough_live,
                                         bit_perfect_live,
+                                        #[cfg(target_os = "macos")]
                                         features,
                                     ) {
                                         Ok(session) => {
@@ -510,6 +511,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                         worker_master_volume.clone(),
                                         dsd_passthrough_live,
                                         bit_perfect_live,
+                                        #[cfg(target_os = "macos")]
                                         features,
                                     ) {
                                         Ok(session) => {
@@ -907,8 +909,6 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                                 // 重建统一在下一轮节拍（Timeout 分支）完成
                                 default_device_event_pending = true;
                             }
-                            #[cfg(not(target_os = "macos"))]
-                            AudioCommand::DefaultDeviceChanged => { /* 非 mac 无监听器投递 */ }
                         }));
                     if outcome.is_err() {
                         eprintln!(

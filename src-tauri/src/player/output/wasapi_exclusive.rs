@@ -342,8 +342,6 @@ fn attempt_dop_playback(
           let _ = audio_client.reset_stream();
           return Ok(true);
         }
-        // LoadTrack 仅 macOS CoreAudio 实现：Windows 独占会话走 teardown 重建。
-        ExclusiveControl::LoadTrack { .. } => {}
         // DoP 直通不经过 DSP 链，参数类命令忽略。
         ExclusiveControl::SetVolumeBalance { .. } => {}
         ExclusiveControl::SetEqualizerSettings { .. } => {}
@@ -579,8 +577,6 @@ fn run_exclusive_playback( // run_exclusive_playback
           let _ = audio_client.reset_stream();
           return Ok(());
         }
-        // LoadTrack 仅 macOS CoreAudio 实现：Windows 独占会话走 teardown 重建。
-        ExclusiveControl::LoadTrack { .. } => {}
         ExclusiveControl::SetVolumeBalance {
           enabled,
           target_gain,

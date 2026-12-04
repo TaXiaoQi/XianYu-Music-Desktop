@@ -33,6 +33,8 @@ pub(super) fn launch_exclusive_session(
     master_volume: Arc<AtomicU32>,
     dsd_passthrough: bool,
     bit_perfect: bool,
+    // 管线特性参数仅 macOS Core Audio 管线路径消费（WASAPI/ALSA 不支持管线重建）
+    #[cfg(target_os = "macos")]
     features: crate::player::types::PlaybackFeatures,
 ) -> Result<ExclusivePlayback, String> {
     ExclusivePlayback::start(ExclusivePlayRequest {
@@ -49,8 +51,10 @@ pub(super) fn launch_exclusive_session(
         dsd_native_passthrough: dsd_passthrough,
         bit_perfect,
         // 无缝管线：bit_perfect 保持裸链（DSP 会破坏位完美语义），实现层再按
-        // DSD/协商失败回退
+        // DSD/协商失败回退。字段仅 macOS Core Audio 读取（WASAPI/ALSA 不支持管线）。
+        #[cfg(target_os = "macos")]
         pipeline: !bit_perfect,
+        #[cfg(target_os = "macos")]
         features,
     })
     .map_err(|error| error.to_string())
@@ -127,6 +131,7 @@ pub(super) fn rebuild_output_stack(
             master_volume.clone(),
             dsd_passthrough,
             bit_perfect,
+            #[cfg(target_os = "macos")]
             features,
         ) {
             Ok(session) => {

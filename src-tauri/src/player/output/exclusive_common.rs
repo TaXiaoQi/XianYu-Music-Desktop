@@ -26,14 +26,18 @@ pub(crate) struct ExclusivePlayRequest {
   pub dsd_native_passthrough: bool,
   pub bit_perfect: bool,
   /// 无缝管线模式（Core Audio 实现使用；bit_perfect 场景由调用方置 false）。
+  /// WASAPI/ALSA 不支持管线重建，字段仅在 macOS 编译。
+  #[cfg(target_os = "macos")]
   pub pipeline: bool,
   /// 预拼接/跳静音/交叉淡入淡出等特性参数（管线模式重建链时需要）。
+  #[cfg(target_os = "macos")]
   pub features: crate::player::types::PlaybackFeatures,
 }
 
 /// 独占会话产出的无缝装备槽：链构建（会话计划/seek 重建）时写入，
 /// 运行时线程取走后驱动 PrepareNext 预拼接与 transition 监听。
-/// 平台不支持管线（WASAPI/ALSA）时恒为 None。
+/// 仅 macOS Core Audio 实现管线（WASAPI/ALSA 走 teardown 重建，无此槽）。
+#[cfg(target_os = "macos")]
 pub(crate) type ExclusiveRigSlot = Arc<
   std::sync::Mutex<Option<(
     crate::player::source_pipeline::GaplessRig,
@@ -44,7 +48,8 @@ pub(crate) type ExclusiveRigSlot = Arc<
 /// 播放线程消费的控制命令。
 pub(crate) enum ExclusiveControl {
   Seek { time: Duration, is_playing: bool },
-  /// 原地换曲（免 teardown 重协商；仅 macOS CoreAudio 实现，其余平台忽略）。
+  /// 原地换曲（免 teardown 重协商；仅 macOS CoreAudio 实现并消费）。
+  #[cfg(target_os = "macos")]
   LoadTrack {
     path: String,
     start_time: Duration,
@@ -56,7 +61,8 @@ pub(crate) enum ExclusiveControl {
   SetSoundEffectSettings { settings: SoundEffectSettings },
 }
 
-/// LoadTrack 原地换曲请求（喂送线程经共享槽消费）。
+/// LoadTrack 原地换曲请求（喂送线程经共享槽消费；仅 macOS CoreAudio 实现）。
+#[cfg(target_os = "macos")]
 pub(crate) struct LoadTrackRequest {
   pub path: String,
   pub start_time: Duration,
@@ -162,6 +168,8 @@ impl ExclusiveAudioFeed {
 
   /// 无缝管线模式：链头直接作为音源（绕过 open() 的单文件解码链）。
   /// 进度统计/可视化由 read_frames_into 自行计数，链内无 TimedSource。
+  /// 仅 macOS Core Audio 管线路径调用。
+  #[cfg(target_os = "macos")]
   pub(crate) fn from_chain_parts(
     head: crate::player::source_pipeline::GaplessChainHead,
     normalizer_handle: crate::player::loudness::VolumeNormalizerHandle,
@@ -287,7 +295,8 @@ fn tpdf_dither() -> f32 {
 }
 
 /// 轻量探测音源采样率/声道（LoadTrack 免重协商的格式一致性核对）。
-/// 只开解码器读元数据，不触碰进度共享状态。
+/// 只开解码器读元数据，不触碰进度共享状态。仅 macOS CoreAudio 实现。
+#[cfg(target_os = "macos")]
 pub(crate) fn inspect_source_format(path: &str) -> Option<(u32, u16)> {
   let file = File::open(path).ok()?;
   let reader = BufReader::with_capacity(64 * 1024, file);
@@ -403,6 +412,8 @@ mod tests {
 
   /// from_chain_parts：合成源经 read_frames_into 喂送，断言样本计数、
   /// 耗尽标志与进度推进（独占无缝管线音源装配的核心契约）。
+  /// from_chain_parts 仅 macOS 管线路径使用，测试随实现平台门控。
+  #[cfg(target_os = "macos")]
   #[test]
   fn from_chain_feeds_samples_and_reports_ended() {
     use rodio::Source;

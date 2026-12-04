@@ -265,6 +265,8 @@ pub enum AudioCommand { // AudioCommand
   /// 清除 AB 循环。
   ClearAbLoop,
   /// 系统默认输出设备变更（macOS CoreAudio 监听器投递，去抖后触发跟随重建）。
+  /// 非 mac 无监听器，变体不编译。
+  #[cfg(target_os = "macos")]
   DefaultDeviceChanged,
 }
 

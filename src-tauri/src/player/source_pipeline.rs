@@ -18,7 +18,10 @@ pub(crate) struct GaplessChain {
     pub head: GaplessChainHead,
     pub rig: GaplessRig,
     pub loudness: VolumeNormalizerHandle,
+    /// 采样格式：仅 macOS Core Audio 管线重建时读取（Windows 走 teardown 重建）。
+    #[cfg(target_os = "macos")]
     pub rate: u32,
+    #[cfg(target_os = "macos")]
     pub channels: u16,
 }
 
@@ -179,7 +182,9 @@ where
             crossfade_ms,
         },
         loudness: handle,
+        #[cfg(target_os = "macos")]
         rate,
+        #[cfg(target_os = "macos")]
         channels: output_lanes as u16,
     })
 }
