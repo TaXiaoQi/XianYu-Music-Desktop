@@ -523,6 +523,16 @@ export const ALL_QUALITY_KEYS: QualityKey[] =
 export const ALL_QUALITY_KEYS_DESC: QualityKey[] = [...ALL_QUALITY_KEYS].reverse();
 export const BAKA_PLUGIN_QUALITY_KEYS: string[] = ALL_QUALITY_KEYS.map(q => q === 'mgg' ? '96k' : q);
 
+// Core 下沉音质判定（Rust 优先、TS 表降级为宿主不可用 fallback）：
+// 经 coreMusicApi 的预热缓存层复用 Core 单点实现（normalize_quality_key /
+// baka_to_mf_quality / quality_candidates）。注意 coreMusicApi → invoke →
+// contracts 仅 type-import 回本文件（编译期擦除），无运行时循环依赖。
+import {
+  warmCoreQualityCaches,
+  readCoreNormalizedQuality,
+  readCoreBakaLegacyQuality,
+} from '../services/tauri/coreMusicApi';
+
 export const BAKA_TO_LEGACY_QUALITY_MAP: Record<QualityKey, 'low' | 'standard' | 'high' | 'super'> = {
   mgg: 'low',
   '128k': 'low',
@@ -582,12 +592,36 @@ const QUALITY_KEY_ALIASES: Record<string, QualityKey> = {
   master: 'master',
 };
 
+// Core 预热探针键空间：梯子全键 + 插件键（96k）+ 全部别名键（有限集合）。
+const CORE_NORMALIZE_PROBE_KEYS: string[] = [...new Set([
+  ...ALL_QUALITY_KEYS,
+  ...BAKA_PLUGIN_QUALITY_KEYS,
+  ...Object.keys(QUALITY_KEY_ALIASES),
+])];
+const CORE_BAKA_LEGACY_PROBE_KEYS: string[] = [...ALL_QUALITY_KEYS];
+
+let coreQualityWarmStarted = false;
+/**
+ * 启动时预热 Core 音质判定缓存（fire-and-forget；失败静默回退 TS 表）。
+ * 由 main.ts 在应用启动时调用；测试/非 Tauri 环境下 invoke 失败即整表降级，
+ * 判定函数始终可用。不在判定函数内部懒触发，避免纯函数产生隐式 IPC。
+ */
+export function startCoreQualityWarm(): void {
+  if (coreQualityWarmStarted) return;
+  coreQualityWarmStarted = true;
+  warmCoreQualityCaches(CORE_NORMALIZE_PROBE_KEYS, CORE_BAKA_LEGACY_PROBE_KEYS).catch(() => {});
+}
+
 export function normalizeQualityKey(raw: unknown): QualityKey | null {
   if (typeof raw !== 'string') return null;
   const normalized = raw.trim().toLowerCase().replace(/\s+/g, '').replace(/-/g, '_');
   if (!normalized) return null;
-  if (normalized in QUALITY_META) return normalized as QualityKey;
-  return QUALITY_KEY_ALIASES[normalized] ?? null;
+  const tsResult = normalized in QUALITY_META
+    ? normalized as QualityKey
+    : QUALITY_KEY_ALIASES[normalized] ?? null;
+  // Core 命中优先；未就绪/未识别（含 Core 梯子暂缺的 spatial）回退 TS 表。
+  const core = readCoreNormalizedQuality(normalized);
+  return (core ?? tsResult) as QualityKey | null;
 }
 
 export function qualityKeyToBakaPluginQuality(q: QualityKey): string {
@@ -595,7 +629,9 @@ export function qualityKeyToBakaPluginQuality(q: QualityKey): string {
 }
 
 export function qualityKeyToBakaLegacyQuality(q: QualityKey): 'low' | 'standard' | 'high' | 'super' {
-  return BAKA_TO_LEGACY_QUALITY_MAP[q];
+  // Core 命中优先；未就绪/未识别（含 Core 暂缺的 spatial）回退 TS 表。
+  const core = readCoreBakaLegacyQuality(q);
+  return (core ?? BAKA_TO_LEGACY_QUALITY_MAP[q]) as 'low' | 'standard' | 'high' | 'super';
 }
 
 export function qualityKeyToLxQuality(q: QualityKey): string {
@@ -607,6 +643,12 @@ export function qualityKeyToLxQuality(q: QualityKey): string {
 export type OnlineDefaultQuality = QualityKey;
 export type OnlineFailureBehavior = 'skip' | 'stop' | 'autoswitch';
 export type OnlineQualityFallbackBehavior = 'pause' | 'lower' | 'higher';
+/**
+ * 在线播放候选序列。异步调用方应优先走 coreMusicApi.resolveOnlinePlayQualityViaCore
+ * （Core 单点 quality_candidates，仅在两端语义一致的子域启用，见其注释），
+ * 返回 null 时回退本同步实现。本函数保留为 sync 场景（pluginEngineBase 等）
+ * 与 fallback 的单点 TS 实现。
+ */
 export function resolveOnlinePlayQuality(
   preferred: QualityKey,
   available: QualityKey[] | null,
@@ -649,6 +691,13 @@ export function resolveOnlinePlayQuality(
   return result;
 }
 
+/**
+ * MF 四级入参键映射（rank 阈值）。Core music/quality 有同构实现
+ * quality_key_to_mf_quality，但桌面 src-tauri 尚未暴露对应 command
+ * （现有命令仅 normalize_quality_key / quality_candidates /
+ * baka_to_mf_quality），故暂保持 TS 实现；对全部 15 个已知档位与
+ * Core 结果一致（差异仅在未知键：Core 返回 standard，本函数按 rank 0 返 low）。
+ */
 export function qualityKeyToMfQuality(q: QualityKey): 'low' | 'standard' | 'high' | 'super' {
   const rank = QUALITY_META[q]?.rank ?? 0;
   if (rank >= 6) return 'super';

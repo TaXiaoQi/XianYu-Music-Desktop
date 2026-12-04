@@ -12,6 +12,7 @@ import {
   qualityKeyToMfQuality,
   resolveOnlinePlayQuality,
 } from '../../types';
+import { resolveOnlinePlayQualityViaCore } from '../tauri/coreMusicApi';
 import {
   isDegradedLossless,
   isViperEncodedStream,
@@ -254,7 +255,9 @@ export async function resolveOnlineQualityUrl(
     : await prepareResolveContext(song, requestedQuality);
   if (!ctx) return null;
 
-  const candidates = resolveOnlinePlayQuality(requestedQuality, availableQualities, fallbackBehavior);
+  // Core 单点候选序列优先（语义一致子域），宿主不可用/子域外回退 TS 实现。
+  const candidates = await resolveOnlinePlayQualityViaCore(requestedQuality, availableQualities, fallbackBehavior)
+    ?? resolveOnlinePlayQuality(requestedQuality, availableQualities, fallbackBehavior);
 
   for (const q of candidates) {
     const preResolved = sanitizeMediaUrl(preResolvedUrls?.[q]);

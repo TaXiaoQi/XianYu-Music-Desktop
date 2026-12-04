@@ -42,6 +42,151 @@ const CORE_PLATFORM_TO_SOURCE: Record<string, 'wy' | 'tx' | 'kw' | 'kg'> = {
   kugou: 'kg',
 };
 
+// ==================== 音质判定 Core 优先层（模块级缓存 + in-flight 去重） ====================
+//
+// types/index.ts 的 normalizeQualityKey / qualityKeyToBakaLegacyQuality 等
+// 同步判定函数经这里的「预热缓存」优先复用 Core 单点实现：首次调用时后台
+// 一次性拉取整个键空间的 Core 判定结果（键空间有限：梯子 15 键 + 别名表），
+// 之后同步读取缓存；宿主不可用（低版本宿主 / 调用失败）时保持 TS 本地表
+// fallback，行为不变。候选序列依赖动态入参，无法整表预热，走按签名缓存
+// 的单点调用（resolveOnlinePlayQualityViaCore）。
+
+export type CoreQualityCacheStatus = 'pending' | 'ready' | 'unavailable';
+
+/** normalize_quality_key 预热缓存：规范化输入 → Core 规范键（null = Core 未识别）。 */
+let normalizeQualityCache: Map<string, string | null> | null = null;
+let normalizeQualityStatus: CoreQualityCacheStatus = 'pending';
+/** baka_to_mf_quality 预热缓存：规范键 → legacy 档（null = Core 未识别，如 spatial）。 */
+let bakaLegacyCache: Map<string, string | null> | null = null;
+let bakaLegacyStatus: CoreQualityCacheStatus = 'pending';
+/** 预热 in-flight 去重：并发首次调用只发一轮 IPC。 */
+let warmInFlight: Promise<void> | null = null;
+
+/** 候选序列按签名缓存 + in-flight 去重（同一 preferred/policy/declared 只发一次 IPC）。 */
+const candidatesCache = new Map<string, string[]>();
+const candidatesInFlight = new Map<string, Promise<string[] | null>>();
+
+export function getCoreQualityCacheStatus(): { normalize: CoreQualityCacheStatus; bakaLegacy: CoreQualityCacheStatus } {
+  return { normalize: normalizeQualityStatus, bakaLegacy: bakaLegacyStatus };
+}
+
+/**
+ * 一次性预热两张 Core 判定表（normalize / baka legacy）。
+ * 探针键由 types 侧传入（避免 coreMusicApi 反向依赖 types 形成环）。
+ * 单表内任一调用失败即整表标记 unavailable，保持 TS fallback。
+ */
+export async function warmCoreQualityCaches(
+  normalizeProbeKeys: readonly string[],
+  bakaProbeKeys: readonly string[],
+): Promise<void> {
+  if (normalizeQualityStatus !== 'pending' && bakaLegacyStatus !== 'pending') return;
+  if (warmInFlight) return warmInFlight;
+  warmInFlight = (async () => {
+    // Promise.resolve().then 包一层：invoke 在非 Tauri 环境可能同步抛错。
+    const nSettled = await Promise.allSettled(
+      normalizeProbeKeys.map(k => Promise.resolve().then(() => normalizeQualityKeyViaCore(k))),
+    );
+    if (nSettled.every(s => s.status === 'fulfilled')) {
+      normalizeQualityCache = new Map(
+        normalizeProbeKeys.map((k, i) => [k, (nSettled[i] as PromiseFulfilledResult<string | null>).value]),
+      );
+      normalizeQualityStatus = 'ready';
+    } else {
+      normalizeQualityStatus = 'unavailable';
+    }
+
+    const bSettled = await Promise.allSettled(
+      bakaProbeKeys.map(k => Promise.resolve().then(() => bakaToMfQualityViaCore(k))),
+    );
+    if (bSettled.every(s => s.status === 'fulfilled')) {
+      bakaLegacyCache = new Map(
+        bakaProbeKeys.map((k, i) => [k, (bSettled[i] as PromiseFulfilledResult<string | null>).value]),
+      );
+      bakaLegacyStatus = 'ready';
+    } else {
+      bakaLegacyStatus = 'unavailable';
+    }
+  })()
+    .catch(() => {
+      normalizeQualityStatus = 'unavailable';
+      bakaLegacyStatus = 'unavailable';
+    })
+    .finally(() => { warmInFlight = null; });
+  return warmInFlight;
+}
+
+/**
+ * 同步读取 Core normalize 缓存。
+ * 返回 undefined = 缓存未就绪/键不在探针集（调用方回退 TS 表）；
+ * 返回 null = Core 明确未识别（调用方仍回退 TS 表，兼容 spatial 等 Core 暂缺键）。
+ */
+export function readCoreNormalizedQuality(normalizedInput: string): string | null | undefined {
+  if (normalizeQualityStatus !== 'ready' || !normalizeQualityCache) return undefined;
+  return normalizeQualityCache.get(normalizedInput);
+}
+
+/** 同步读取 Core baka legacy 缓存（语义同上）。 */
+export function readCoreBakaLegacyQuality(q: string): string | null | undefined {
+  if (bakaLegacyStatus !== 'ready' || !bakaLegacyCache) return undefined;
+  return bakaLegacyCache.get(q);
+}
+
+/** 候选序列单点调用（带签名缓存与 in-flight 去重）。失败返回 null，调用方回退 TS。 */
+export async function qualityCandidatesCached(
+  preferred: string,
+  policy: 'lower' | 'higher' | 'pause',
+  declaredKeys: string[],
+): Promise<string[] | null> {
+  const sig = `${preferred}\u0000${policy}\u0000${declaredKeys.join('\u0001')}`;
+  const hit = candidatesCache.get(sig);
+  if (hit) return hit;
+  const inFlight = candidatesInFlight.get(sig);
+  if (inFlight) return inFlight;
+  const p = Promise.resolve()
+    .then(() => qualityCandidatesViaCore(preferred, policy, declaredKeys))
+    .then((r) => {
+      if (Array.isArray(r) && r.length > 0) candidatesCache.set(sig, r);
+      return r;
+    })
+    .catch(() => null)
+    .finally(() => { candidatesInFlight.delete(sig); });
+  candidatesInFlight.set(sig, p);
+  return p;
+}
+
+/**
+ * resolveOnlinePlayQuality（types/index.ts）候选序列的 Core 优先版本。
+ * 仅在两端语义可证一致的子域启用 Core（其余返回 null，调用方回退 TS 实现）：
+ * - 非 pause（pause 两端同为 [preferred]，无需 IPC）；
+ * - available 非空且包含 preferred（preferred 不在可用集时两端兜底规则不同）；
+ * - 可用集不含 spatial（Core 梯子暂缺 spatial，序列会有差异，见任务差异清单）。
+ * 该子域内 Core quality_candidates(preferred, policy, declared=available)
+ * 与 TS resolveOnlinePlayQuality 输出严格一致（preferred 置顶 + 沿梯子过滤）。
+ */
+export async function resolveOnlinePlayQualityViaCore<K extends string>(
+  preferred: K,
+  availableKeys: readonly K[] | null,
+  fallbackBehavior: 'lower' | 'higher' | 'pause',
+): Promise<K[] | null> {
+  if (fallbackBehavior === 'pause') return null;
+  if (!availableKeys || availableKeys.length === 0) return null;
+  if (!availableKeys.includes(preferred)) return null;
+  if (preferred === 'spatial' || (availableKeys as readonly string[]).includes('spatial')) return null;
+  const core = await qualityCandidatesCached(preferred, fallbackBehavior, [...availableKeys]);
+  return (core && core.every(k => (availableKeys as readonly string[]).includes(k)) ? (core as K[]) : null);
+}
+
+/** 仅供测试：清空音质判定缓存层状态。 */
+export function resetCoreQualityCachesForTests(): void {
+  normalizeQualityCache = null;
+  normalizeQualityStatus = 'pending';
+  bakaLegacyCache = null;
+  bakaLegacyStatus = 'pending';
+  warmInFlight = null;
+  candidatesCache.clear();
+  candidatesInFlight.clear();
+}
+
 /**
  * parseLink 的 Core 优先版本：先调 Tauri command（Core 单点正则），
  * 失败或未识别（含酷狗 gcid 等桌面端特有条目，Core 未覆盖）时

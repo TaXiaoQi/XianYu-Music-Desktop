@@ -13,6 +13,7 @@ import { initFallbackModuleSync } from './services/fallbackModules/sync'
 import { reportError } from './services/domain/usageStats'
 import { installScrollbarController } from './utils/scrollbarController'
 import { setLoggerCallback } from './services/domain/pluginEngineBase'
+import { startCoreQualityWarm } from './types'
 
 const currentWindowLabel = (() => {
   try {
@@ -131,6 +132,10 @@ const pinia = createPinia()
 setActivePinia(pinia)
 
 installCriticalFirstPaintSync(router)
+
+// 预热 Core 音质判定缓存（normalize/legacy 表，fire-and-forget；
+// 宿主不可用时自动降级 TS 表，不阻塞启动）。
+startCoreQualityWarm()
 
 const formatComponentChain = (instance: unknown): string => {
   const names: string[] = []

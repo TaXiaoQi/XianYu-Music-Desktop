@@ -11,6 +11,7 @@ import {
   normalizeQualityKey,
   resolveOnlinePlayQuality,
 } from '../../types';
+import { resolveOnlinePlayQualityViaCore } from '../tauri/coreMusicApi';
 import { BakaPluginCore } from './bakaPluginManagerCore';
 import {
   log,
@@ -147,7 +148,9 @@ export class BakaPluginMedia extends BakaPluginCore {
     const effectiveAvailableQualities = availableQualities?.length ? availableQualities : declaredAvailableQualities;
 
     if (isQualityKey(quality) && effectiveAvailableQualities && effectiveAvailableQualities.length > 0) {
-      const resolvedKeys = resolveOnlinePlayQuality(quality, effectiveAvailableQualities, fallbackBehavior);
+      // Core 单点候选序列优先（语义一致子域），宿主不可用/子域外回退 TS 实现。
+      const resolvedKeys = await resolveOnlinePlayQualityViaCore<QualityKey>(quality, effectiveAvailableQualities, fallbackBehavior)
+        ?? resolveOnlinePlayQuality(quality, effectiveAvailableQualities, fallbackBehavior);
       for (const q of resolvedKeys) {
         tryPairs.push({ pluginQ: qualityKeyToPluginString(q), qualityKey: q });
       }
