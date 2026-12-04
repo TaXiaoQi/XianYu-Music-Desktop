@@ -30,8 +30,16 @@ import type {
   PluginAlbumResult,
   PluginArtistResult,
 } from './pluginCatalogShared';
-import { hostPlaylistDetailOrNull, parseLink, type PlaylistImportResult } from './playlistImportBase';
+import { hostPlaylistDetailOrNull, type ParsedLink, type PlaylistImportResult } from './playlistImportBase';
+import { parseLinkViaCore } from '../tauri/coreMusicApi';
 import { isQishuiKeyword, isQishuiSource } from './playlistImportQishui';
+
+/**
+ * parseLink 的 Core 下沉版：优先调 Tauri command（XianYu-Music-Core
+ * music/playlist_link 单点正则，与移动端同实现），失败或 Core 未覆盖的
+ * 桌面端特有条目（酷狗 gcid 等）回退 TS parseLink，行为不变。
+ */
+const normalizeSheetLink = async (input: string): Promise<ParsedLink | null> => parseLinkViaCore(input);
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -337,7 +345,7 @@ export async function pluginPlaylistSearch(
       // BakaMusic QQ[T]）的 URL 正则有缺陷（playlist.html?id=... 解析不出，
       // 只有 &id= 才命中），直接传 URL 会导致把链接当搜索词、导入到无关歌单。
       // 插件普遍支持纯数字 ID（musicfree 标准协议）。
-      const importKeyword = parseLink(keyword)?.playlistId ?? keyword;
+      const importKeyword = (await normalizeSheetLink(keyword))?.playlistId ?? keyword;
       try {
         const direct = await inst.instance.importMusicSheet(importKeyword);
         // 两种返回形态兼容：数组（musicfree 标准，无歌单元数据）或

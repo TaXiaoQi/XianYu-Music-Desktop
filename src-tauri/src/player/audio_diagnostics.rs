@@ -52,7 +52,11 @@ pub struct AudioDiagnostics {
 /// 聚合快照（命令层调用）。
 pub fn snapshot() -> AudioDiagnostics {
   AudioDiagnostics {
+    // 独占会话诊断仅 macOS Core Audio 独占后端写入（output 模块 macos 门控）
+    #[cfg(target_os = "macos")]
     exclusive: super::output::coreaudio_exclusive::diagnostics_snapshot(),
+    #[cfg(not(target_os = "macos"))]
+    exclusive: None,
     airplay: crate::airplay::AirPlayCore::diagnostics(),
   }
 }

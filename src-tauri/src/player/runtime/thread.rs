@@ -900,11 +900,15 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                             AudioCommand::ClearAbLoop => {
                                 live_progress.ab_loop.clear();
                             }
+                            // 仅 macOS 监听器投递（default_device_listener 为 macos 门控模块）
+                            #[cfg(target_os = "macos")]
                             AudioCommand::DefaultDeviceChanged => {
                                 // 监听器去抖后的系统默认设备变更：只置标记，
                                 // 重建统一在下一轮节拍（Timeout 分支）完成
                                 default_device_event_pending = true;
                             }
+                            #[cfg(not(target_os = "macos"))]
+                            AudioCommand::DefaultDeviceChanged => { /* 非 mac 无监听器投递 */ }
                         }));
                     if outcome.is_err() {
                         eprintln!(

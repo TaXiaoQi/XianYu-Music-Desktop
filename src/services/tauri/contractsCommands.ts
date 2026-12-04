@@ -258,6 +258,17 @@ export interface TauriCommandMap {
     payload: { action: string; body: Record<string, unknown>; fetchTimeoutMs?: number };
     response: { code: number; msg: string; data: unknown };
   };
+  // ============ Core 下沉接入（XianYu-Music-Core music/quality 与 music/playlist_link）============
+  normalize_quality_key: { payload: { raw: string }; response: string | null };
+  quality_candidates: {
+    payload: { preferred: string; policy: string; declaredKeys: string[] };
+    response: string[];
+  };
+  baka_to_mf_quality: { payload: { q: string }; response: string | null };
+  normalize_sheet_link_keyword: {
+    payload: { input: string };
+    response: { platform: string; id: string } | null;
+  };
   save_auth_credentials: {
     payload: { token: string; user: unknown };
     response: void;

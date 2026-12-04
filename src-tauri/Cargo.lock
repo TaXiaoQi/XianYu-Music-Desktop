@@ -7849,6 +7849,7 @@ dependencies = [
  "walkdir",
  "wavicle",
  "windows-sys 0.59.0",
+ "xy-plugin-host",
 ]
 
 [[package]]
@@ -7932,6 +7933,22 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "xy-plugin-host"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "encoding_rs",
+ "flate2",
+ "getrandom 0.3.4",
+ "reqwest 0.12.28",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
 
 [[package]]
 name = "yoke"
