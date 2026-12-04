@@ -1,4 +1,9 @@
 import type { PluginSource } from '../../types';
+import {
+  ensurePluginFormatRules,
+  getRemoteLxPatterns,
+  getRemoteSongLevelErrorPatterns,
+} from './pluginFormatRules';
 
 // ==================== 常量 ====================
 
@@ -143,6 +148,9 @@ export class LxSongLevelError extends Error {
   }
 }
 
+// 内置默认（fallback）：服务端 plugin_format_rules 下发规则不可用时使用。
+// 首次调用会异步触发规则热更（ensurePluginFormatRules），加载成功后
+// SONG_LEVEL_ERROR_PATTERNS 被下发规则覆盖，拉取失败保持内置默认。
 const SONG_LEVEL_ERROR_PATTERNS = [
   /歌曲不存在/i,
   /歌曲已下架/i,
@@ -159,12 +167,18 @@ const SONG_LEVEL_ERROR_PATTERNS = [
 ];
 
 export function isSongLevelError(message: string): boolean {
-  return SONG_LEVEL_ERROR_PATTERNS.some(pattern => pattern.test(message));
+  // 规则热更：服务端下发 songLevelErrorPatterns 优先，未加载回退内置默认
+  const remote = getRemoteSongLevelErrorPatterns();
+  const patterns = remote ?? SONG_LEVEL_ERROR_PATTERNS;
+  return patterns.some(pattern => pattern.test(message));
 }
 
 // ==================== 脚本格式检测 ====================
 
 export function isLxPluginScript(script: string): boolean {
+  // 规则热更：首次调用触发下发规则拉取（异步，不阻塞本次判定）；
+  // 已加载时用下发 lxPatterns 判定，拉取失败/未加载回退内置硬编码规则。
+  void ensurePluginFormatRules();
   const trimmed = script.trim();
 
   const hasMusicFreeExport = /\bmodule\.exports\s*[.=]/.test(trimmed) ||
@@ -173,6 +187,13 @@ export function isLxPluginScript(script: string): boolean {
   const hasMusicFreeSearch = /\bsearch\s*[=:]\s*function|\.search\s*=\s*(async\s+)?\(/.test(trimmed);
 
   if (hasMusicFreeExport || (hasMusicFreePlatform && hasMusicFreeSearch)) return false;
+
+  // 下发规则优先：任一 pattern 命中即判定为 lx（规则对齐内置实现，
+  // 服务端 rulesVersion 更新后无需发版即可识别 lx 变种）
+  const remotePatterns = getRemoteLxPatterns();
+  if (remotePatterns) {
+    return remotePatterns.some(pattern => pattern.test(trimmed));
+  }
 
   if (/\blx\s*\.\s*(on|send)\s*\(/.test(trimmed)) return true;
   if (/EVENT_NAMES\s*\.\s*request/.test(trimmed)) return true;

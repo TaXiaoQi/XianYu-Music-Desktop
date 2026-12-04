@@ -1,6 +1,7 @@
 import type { PluginSource, PluginSubscription } from '../../types';
 import { pluginApi } from '../tauri/pluginApi';
 import { fetchWithTimeout } from './pluginFetch';
+import { signedRequest } from '../auth/authService';
 import {
   getDownloadSkipSubUrls,
   isPluginSynced,
@@ -261,6 +262,61 @@ export const createPluginSubscriptionService = ({
     return out;
   };
 
+  /**
+   * 服务端解析订阅清单（plugin_subscription_resolve）：bakav2 拼包、
+   * 跨格式迁移豁免判定交由服务端单点实现。返回 items 非空（或 bakav2
+   * 端点）时按服务端清单逐包安装；失败（code 502/429、离线、超时）或
+   * 空清单（单脚本订阅等本地特有形状）时回退本地实现，返回 null 表示
+   * 「未命中服务端路径，走 fallback」。
+   */
+  const resolveSubscriptionViaServer = async (
+    url: string,
+    options: { onPluginProgress?: (done: number, total: number, name?: string) => void; skipVersionCheck: boolean },
+  ): Promise<SubscriptionInstallResult | null> => {
+    let data: { isBakav2?: boolean; items?: Array<{ url?: unknown; name?: unknown; version?: unknown; platform?: unknown; format?: unknown; apiVersion?: unknown }> };
+    try {
+      data = await signedRequest('plugin_subscription_resolve', { url }, { timeoutMs: 20000 });
+    } catch {
+      // 服务端失败或离线 → 本地 fallback
+      return null;
+    }
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const usable = items.filter(it => it && typeof it.url === 'string' && it.url.trim());
+    // 空清单且非 bakav2：可能是单脚本订阅（服务端不展开），交回本地实现
+    if (usable.length === 0 && !data?.isBakav2) return null;
+
+    const result: SubscriptionInstallResult = { successCount: 0, failCount: 0, names: [], errors: [] };
+    const total = usable.length;
+    let done = 0;
+    for (const item of usable) {
+      const label = (typeof item.name === 'string' && item.name.trim()) || String(item.platform ?? item.url);
+      try {
+        options.onPluginProgress?.(done, total, label);
+        const script = await fetchSubscriptionContent(String(item.url));
+        if (!script || !script.trim()) {
+          result.failCount++;
+          result.errors.push(`${label}: 获取脚本失败`);
+          continue;
+        }
+        const r = await installSinglePluginScript(script, String(item.url), options.skipVersionCheck);
+        if (r.ok) {
+          result.successCount++;
+          result.names.push(r.name || label);
+        } else {
+          result.failCount++;
+          result.errors.push(`${label}: ${r.error}`);
+        }
+      } catch (e: any) {
+        result.failCount++;
+        result.errors.push(`${label}: ${e?.message || e}`);
+      } finally {
+        done++;
+        options.onPluginProgress?.(done, total);
+      }
+    }
+    return result;
+  };
+
   const installFromSubscriptionUrl = async (
     url: string,
     options: {
@@ -270,6 +326,13 @@ export const createPluginSubscriptionService = ({
   ): Promise<SubscriptionInstallResult> => {
     const result: SubscriptionInstallResult = { successCount: 0, failCount: 0, names: [], errors: [] };
     const skipVersionCheck = !!options.skipVersionCheck;
+
+    // 服务端优先：清单解析/bakav2 拼包/跨格式迁移豁免单点化；失败回退本地
+    const serverResult = await resolveSubscriptionViaServer(url, {
+      onPluginProgress: options.onPluginProgress,
+      skipVersionCheck,
+    });
+    if (serverResult) return serverResult;
 
     const content = await fetchSubscriptionContent(url);
     if (!content || !content.trim()) {

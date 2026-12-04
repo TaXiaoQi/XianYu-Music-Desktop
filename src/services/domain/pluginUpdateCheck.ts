@@ -1,6 +1,7 @@
 import type { PluginSource } from '../../types';
 import { hostSha256Hex } from '../tauri/hostCryptoApi';
 import { fetchWithTimeout } from './pluginFetch';
+import { signedRequest } from '../auth/authService';
 import {
   compareVersions,
   extractMusicFreeVersion,
@@ -256,9 +257,110 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     };
   };
 
+  // 桌面端 PluginFormat → 服务端 plugin_update_check 的 format 取值
+  // （服务端 baka v2 记作 baka_v2）
+  const toServerFormat = (format: string): string => (
+    format === 'baka' ? 'baka_v2' : format
+  );
+
+  /**
+   * 服务端批量更新检查（plugin_update_check，单批≤50）：抓取、格式判定、
+   * baka_v2 格式迁移豁免、版本比较全部单点化在服务端。服务端失败或离线
+   * 时整体回退本地实现。hasUpdate=true 的条目仍需本地下载新脚本
+   * （服务端只给 updateUrl），下载失败时该插件回落本地逐个检查。
+   */
+  const checkAllPluginUpdatesViaServer = async (
+    plugins: PluginSource[],
+    results: Map<string, PluginUpdateCheckResult>,
+  ): Promise<boolean> => {
+    if (plugins.length === 0) return true;
+    const CHUNK = 50;
+    const serverResults = new Map<string, { hasUpdate: boolean; newVersion: string; updateUrl: string }>();
+    try {
+      for (let i = 0; i < plugins.length; i += CHUNK) {
+        const chunk = plugins.slice(i, i + CHUNK);
+        const data = await signedRequest<{ results: Array<{ id: string; hasUpdate: boolean; newVersion?: string; updateUrl?: string }> }>(
+          'plugin_update_check',
+          {
+            plugins: chunk.map(source => ({
+              id: source.id,
+              version: source.version,
+              format: toServerFormat(source.format),
+              // 订阅装成的插件 filePath 即订阅条目 URL；转正插件带 sourceUrl
+              srcUrl: source.sourceUrl || (source.filePath.startsWith('http') ? source.filePath : ''),
+            })),
+          },
+          { timeoutMs: 30000 },
+        );
+        for (const r of (Array.isArray(data?.results) ? data.results : [])) {
+          if (r && typeof r.id === 'string') {
+            serverResults.set(r.id, {
+              hasUpdate: !!r.hasUpdate,
+              newVersion: typeof r.newVersion === 'string' ? r.newVersion : '',
+              updateUrl: typeof r.updateUrl === 'string' ? r.updateUrl : '',
+            });
+          }
+        }
+      }
+    } catch (e: any) {
+      log(`[checkAllPluginUpdates] 服务端批量更新检查失败，回退本地实现: ${e?.message || e}`);
+      return false;
+    }
+
+    const fallbackToLocal: PluginSource[] = [];
+    for (const source of plugins) {
+      const r = serverResults.get(source.id);
+      if (!r) { fallbackToLocal.push(source); continue; }
+      if (!r.hasUpdate) {
+        results.set(source.id, {
+          hasUpdate: false,
+          currentVersion: source.version,
+          newVersion: r.newVersion || source.version,
+          newScript: null,
+          updateUrl: r.updateUrl || source.filePath,
+        });
+        updatePluginSource(source.id, { updateAvailable: false });
+        continue;
+      }
+      // 服务端判定有更新：按 updateUrl 拉新脚本供执行器安装
+      const newScript = r.updateUrl ? await fetchPluginScript(r.updateUrl) : null;
+      if (newScript) {
+        results.set(source.id, {
+          hasUpdate: true,
+          currentVersion: source.version,
+          newVersion: r.newVersion || source.version,
+          newScript,
+          updateUrl: r.updateUrl,
+        });
+        updatePluginSource(source.id, { updateAvailable: true });
+      } else {
+        // 新脚本下载失败：该插件回落本地检查链路
+        fallbackToLocal.push(source);
+      }
+    }
+    // 回落本地链路的插件逐个检查（新脚本下载失败 / 服务端无该条结果）
+    await Promise.all(fallbackToLocal.map(async (source) => {
+      try {
+        const result = await checkPluginUpdate(source);
+        if (result) {
+          results.set(source.id, result);
+          updatePluginSource(source.id, { updateAvailable: result.hasUpdate });
+        }
+      } catch (e: any) {
+        log(`[checkAllPluginUpdates] ${source.name} 本地回退检查失败: ${e?.message || e}`);
+      }
+    }));
+    return true;
+  };
+
   const checkAllPluginUpdates = async (): Promise<Map<string, PluginUpdateCheckResult>> => {
     const plugins = getStoredPlugins();
     const results = new Map<string, PluginUpdateCheckResult>();
+
+    // 服务端优先：批量检查单点化（bakav2 拼包/跨格式迁移豁免交由服务端）；
+    // 服务端失败或离线时整体回退本地实现（保留本地逻辑作 fallback，勿删）
+    const serverOk = await checkAllPluginUpdatesViaServer(plugins, results);
+    if (serverOk) return results;
 
     await Promise.allSettled(plugins.map(async (source) => {
       try {
