@@ -97,10 +97,10 @@
 git clone https://github.com/ShenYichenCN/XianYu-Music-Desktop.git
 cd XianYu-Music-Desktop
 npm install
+npm link    # 一次性：把 tauri 注册为全局命令（指向 scripts/tauri.js 分发器）
 
-npm run tauri dev    # 桌面端开发调试
-npm run tauri:dev:mac  # macOS 开发调试（tauri.dev.macos.conf.json 配置）
-npm run dev          # 仅浏览器调试前端
+tauri dev    # 桌面端开发调试（自动适配 Windows / macOS / Linux）
+npm run dev  # 仅浏览器调试前端
 ```
 
 ### 构建各平台安装包
@@ -113,20 +113,27 @@ powershell -ExecutionPolicy Bypass -File scripts\ffmpeg\build-audio-ffmpeg.ps1  
 
 - `tauri build` 对 `externalBin`（内置 ffmpeg）强校验，`src-tauri/bin/ffmpeg-<target-triple>` 缺失会直接报错；当前仓库附带 Windows x64 与 Linux x64（gnu）产物，mac 侧产物由 CI 构建时自动拉取；Windows ARM64 产物（约 4MB）用下方脚本重编（首次自动下载 llvm-mingw 交叉工具链）：`powershell -ExecutionPolicy Bypass -File scripts\ffmpeg\build-audio-ffmpeg.ps1 -Arch arm64`
 
-```bash
-npm run tauri build              # Windows 官网版（.exe，x64）
-npm run tauri:build:arm64        # Windows ARM64 版（骁龙 X / Surface 等设备，脚本自动补齐交叉编译工具链 PATH）
-npm run tauri:build:msix         # Windows 微软商店版（MSIX x64，与官网版互不影响）
-npm run tauri:build:msix:arm64   # Windows 微软商店版（MSIX ARM64）
-npm run tauri:build:linux        # Linux（.deb / .rpm / .AppImage）
-npm run tauri:build:mac          # macOS Intel（.app / .dmg，x86_64）
+所有 Tauri 命令统一走单入口分发器 `scripts/tauri.js`（`tauri <命令> [架构]`，首次使用需 `npm link` 注册；等价写法 `npm run tauri <命令> [架构]`），自动适配当前平台与架构：
 
-npm run tauri:build:mac:arm64    # macOS Apple Silicon（.app / .dmg，aarch64）
+```bash
+tauri dev                # 开发者调试（Windows / macOS / Linux 自动适配对应配置）
+
+tauri build              # 正式版包：当前平台 x86 + arm64 一起打
+tauri build x86          # 正式版包：当前平台仅 x86_64（Windows 官网版 .exe / macOS Intel / Linux x64）
+tauri build arm64        # 正式版包：当前平台仅 ARM64（Windows ARM64 骁龙 X / Surface，或 macOS Apple Silicon）
+
+tauri msix               # Windows 微软商店版（MSIX x64 + ARM64 一起打，与官网版互不影响）
+tauri msix x86           # Windows 微软商店版（MSIX 仅 x64）
+tauri msix arm64         # Windows 微软商店版（MSIX 仅 ARM64）
 ```
 
+- Windows：x64 直接 `tauri build`；ARM64 脚本自动补齐交叉编译工具链 PATH（clang-cl / cmake）
+- macOS：走 `tauri.macos.conf.json`，按目标架构 `rustup target add` + `--target`；ffmpeg sidecar 由 CI 构建时自动拉取
+- Linux：复用 `scripts/build-linux.js`（在 Windows 上自动转发 WSL 构建，.deb / .rpm / .AppImage）
+
 - 产物自动归档到 `releases/<平台>/`：`弦予音乐v<版本>-<平台>-<架构>.<扩展名>`（如 `弦予音乐v2.0.4-Desktop-X64.exe` / `弦予音乐v2.0.4-Desktop-ARM64.exe`，架构取自 Tauri 产物名，版本号取自 `version.ts`）
-- ARM64 交叉编译为一次性环境投入：VS Installer 安装「MSVC v143 ARM64 生成工具」与「C++ CMake 工具」组件 + 安装 [LLVM](https://github.com/llvm/llvm-project/releases)（ring 依赖 clang-cl），`tauri:build:arm64` 会自动补齐 PATH
-- MSIX 商店版分 x64 / ARM64 两条指令（`tauri:build:msix` / `tauri:build:msix:arm64`，基于 `@choochmeque/tauri-windows-bundle`）；ARM64 需 `rustup target add aarch64-pc-windows-msvc`，交叉编译工具链 PATH 由 `scripts/msix-bridge.js` 自动补齐（与 `tauri:build:arm64` 同款机制）；两个架构的 ffmpeg sidecar 仓库均已附带，产物从 `src-tauri/target/msix/` 自动归档到 `releases/windows/`（仅单架构 `.msix`，`.msixbundle` 合并包留原处）
+- ARM64 交叉编译为一次性环境投入：VS Installer 安装「MSVC v143 ARM64 生成工具」与「C++ CMake 工具」组件 + 安装 [LLVM](https://github.com/llvm/llvm-project/releases)（ring 依赖 clang-cl），`tauri build arm64` 会自动补齐 PATH
+- MSIX 商店版基于 `@choochmeque/tauri-windows-bundle`；ARM64 需 `rustup target add aarch64-pc-windows-msvc`，交叉编译工具链 PATH 由 `scripts/msix-bridge.js` 自动补齐；两个架构的 ffmpeg sidecar 仓库均已附带，产物从 `src-tauri/target/msix/` 自动归档到 `releases/windows/`（仅单架构 `.msix`，`.msixbundle` 合并包留原处）
 - MSIX 版通过 `store-build` 特性禁用应用内自更新（商店接管），版本号必须为纯数字四段正式版，Identity 与 Partner Center 配置绑定勿改
 - macOS 构建流程：`sync-version` → `rustup target add <target>` → `tauri build --target <target> --config src-tauri/tauri.macos.conf.json` → 产物归档；ffmpeg sidecar 由 CI 构建时自动拉取，本地无需准备
 - macOS 分发需签名与公证，未签名包首次打开右键绕过 Gatekeeper

@@ -4,21 +4,14 @@
   "version": "2.0.6",
   "license": "XSAL-1.0",
   "type": "module",
+  "bin": {
+    "tauri": "scripts/tauri.js"
+  },
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "pretauri": "node scripts/sync-version.js",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "tauri:dev:mac": "tauri dev --config src-tauri/tauri.dev.macos.conf.json",
-    "tauri:build:linux": "node scripts/build-linux.js",
-    "tauri:build:linux:arm64": "node scripts/build-linux.js arm64",
-    "tauri:build:mac": "node scripts/sync-version.js && rustup target add x86_64-apple-darwin && tauri build --target x86_64-apple-darwin --config src-tauri/tauri.macos.conf.json && node scripts/move-bundles.js --force",
-    "tauri:build:mac:arm64": "node scripts/sync-version.js && rustup target add aarch64-apple-darwin && tauri build --target aarch64-apple-darwin --config src-tauri/tauri.macos.conf.json && node scripts/move-bundles.js --force",
-    "tauri:build:arm64": "node scripts/build-arm64.js",
-    "tauri:build:store": "node scripts/sync-version.js && tauri build --config src-tauri/tauri.microsoftstore.conf.json --features store-build && node scripts/move-bundles.js --force && node scripts/rename-store-msi.js",
-    "posttauri": "node scripts/move-bundles.js",
+    "tauri": "node scripts/tauri.js",
     "lint": "eslint .",
     "clean": "bash scripts/clean.sh",
     "clean:linux": "bash scripts/clean-linux.sh",
@@ -32,9 +25,7 @@
     "release:minor": "npm version minor --no-git-tag-version --force",
     "release:major": "npm version major --no-git-tag-version --force",
     "release:set": "npm version",
-    "version:check": "node scripts/check-version.js",
-    "tauri:build:msix": "node scripts/sync-version.js && tauri-windows-bundle build --runner \"node scripts/msix-bridge.js\" && node scripts/move-msix.js",
-    "tauri:build:msix:arm64": "node scripts/sync-version.js && tauri-windows-bundle build --runner \"node scripts/msix-bridge.js\" --arch arm64 && node scripts/move-msix.js"
+    "version:check": "node scripts/check-version.js"
   },
   "dependencies": {
     "@tanstack/vue-virtual": "^3.13.13",

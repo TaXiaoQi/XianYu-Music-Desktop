@@ -57,7 +57,7 @@ jobs:
         run: npm ci
 
       - name: Build Tauri release
-        run: npm run tauri build
+        run: npm run tauri build x86
 
       - name: Stage release assets
         shell: pwsh
@@ -142,13 +142,12 @@ jobs:
           install -m 0755 "$TMP_DIR/ffmpeg" "src-tauri/bin/ffmpeg-${{ matrix.target }}"
 
       - name: Build Tauri release
-        # npm 脚本里硬编码了 target（tauri:build:mac=x86_64 / tauri:build:mac:arm64=aarch64），
-        # 追加 --target 参数只会落到行尾的 move-bundles 上，必须按架构选脚本。
+        # 统一入口 scripts/tauri.js：按 matrix 目标选择架构参数
         run: |
           if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            npm run tauri:build:mac:arm64
+            npm run tauri build arm64
           else
-            npm run tauri:build:mac
+            npm run tauri build x86
           fi
 
       - name: Stage release assets
@@ -209,7 +208,7 @@ jobs:
       - name: Build Tauri release
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npm run tauri:build:linux
+        run: npm run tauri build x86
 
       - name: Stage release assets
         run: |
