@@ -1,6 +1,15 @@
 // 移植自移动端 lib/src/cloud/share_link_parser.dart
 // 分享链接归属识别：输入任意分享 URL，识别属于哪张盘并提取分享码/提取码。
 // 具体解析（列文件/转存/直链）由各 provider.parseShareLink 完成。
+//
+// 入口 parseShareLink 为 Core 优先（XianYu-Music-Core cloud/parser.parse_share_url
+// 统一入口，commit 3ce1c80 下沉，经 Tauri command parse_share_link 调用）；
+// Core 未识别 / 宿主不可用 / 调用失败时回退下方 TS 正则表（12 盘形态保留，
+// parseUrlToProvider），行为不变。Core provider_id 与 TS providerId 字符串
+// 一一对应（baidu/aliyun/quark/uc/ecloud189/mobile139/thunder/pan123/pikpak/
+// lanzou/weiyun），映射核对与白名单适配在 coreMusicApi.parseShareLinkViaCore。
+
+import { parseShareLinkViaCore } from '../tauri/coreMusicApi';
 
 export class ShareLinkInfo {
   readonly providerId: string;
@@ -23,7 +32,27 @@ export class ShareLinkInfo {
   }
 }
 
-/** 按域名/路径正则逐盘匹配；未识别返回 null。 */
+/**
+ * 分享链接归属识别入口：Core 优先，失败回退 TS 正则表。
+ * - Core 可用且识别成功：Core 解析结果（camelCase 契约）；
+ * - Core 返回 null（未识别）、宿主不可用或调用抛错：回退 parseUrlToProvider。
+ */
+export async function parseShareLink(raw: string): Promise<ShareLinkInfo | null> {
+  try {
+    const core = await parseShareLinkViaCore(raw);
+    if (core) {
+      return new ShareLinkInfo({
+        providerId: core.providerId,
+        shareId: core.shareId,
+        passcode: core.passcode,
+        url: core.url,
+      });
+    }
+  } catch { /* 宿主不可用/调用失败 → 回退 TS 正则表 */ }
+  return parseUrlToProvider(raw);
+}
+
+/** 按域名/路径正则逐盘匹配；未识别返回 null。（TS fallback 实现，同步） */
 export function parseUrlToProvider(raw: string): ShareLinkInfo | null {
   const url = raw.trim();
   if (url === '') return null;

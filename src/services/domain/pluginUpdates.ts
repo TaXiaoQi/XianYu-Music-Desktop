@@ -5,6 +5,7 @@ export type {
 } from './pluginUpdateTypes';
 export {
   compareVersions,
+  compareVersionsCoreFirst,
 } from './pluginUpdateVersion';
 
 import type { PluginUpdateServiceDeps } from './pluginUpdateTypes';

@@ -26,6 +26,8 @@ commands.allow = [
   "quality_candidates",
   "baka_to_mf_quality",
   "normalize_sheet_link_keyword",
+  "parse_share_link",
+  "compare_versions_core",
   "save_auth_credentials",
   "get_auth_credentials",
   "clear_auth_credentials",

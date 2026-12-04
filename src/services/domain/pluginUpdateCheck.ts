@@ -3,7 +3,7 @@ import { hostSha256Hex } from '../tauri/hostCryptoApi';
 import { fetchWithTimeout } from './pluginFetch';
 import { signedRequest } from '../auth/authService';
 import {
-  compareVersions,
+  compareVersionsCoreFirst,
   extractMusicFreeVersion,
   extractMusicFreeSrcUrl,
 } from './pluginUpdateVersion';
@@ -136,7 +136,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     const subPlugin = await findSubscriptionPlugin(source.filePath, source.name);
     if (subPlugin && subPlugin.version) {
       const hasUpdate = isFormatMigration(subPlugin, source)
-        || compareVersions(subPlugin.version, source.version) > 0;
+        || (await compareVersionsCoreFirst(subPlugin.version, source.version)) > 0;
       log(`[checkPluginUpdate] ${source.name} 订阅源(${subPlugin.subscriptionUrl}) 当前=${source.version} 远程=${subPlugin.version} 格式迁移=${isFormatMigration(subPlugin, source)} 有更新=${hasUpdate}`);
       if (!hasUpdate) {
         return {
@@ -245,7 +245,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
       return null;
     }
 
-    const hasUpdate = compareVersions(newVersion, source.version) > 0;
+    const hasUpdate = (await compareVersionsCoreFirst(newVersion, source.version)) > 0;
     log(`[checkPluginUpdate] ${source.name}: 当前=${source.version}, 远程=${newVersion}, 有更新=${hasUpdate}`);
 
     return {

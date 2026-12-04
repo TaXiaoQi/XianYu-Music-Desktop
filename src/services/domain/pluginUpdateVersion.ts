@@ -1,3 +1,10 @@
+// 版本号比较单点：Core 优先（XianYu-Music-Core version.compare_versions，
+// commit e889f9e 下沉，语义以本文件原 TS 实现为基准——任意段数、[._+]
+// 分隔、数字/字母边界拆分、数值>字符串），经 Tauri command
+// compare_versions_core 调用；宿主不可用/调用失败回退下方本地实现。
+// 本地实现保留，不得删除（fallback 路径）。
+import { compareVersionsViaCore } from '../tauri/coreMusicApi';
+
 function parseVersionParts(v: string): Array<number | string> {
   const s = String(v)
     .trim()
@@ -28,6 +35,16 @@ export function compareVersions(a: string, b: string): number {
     if (diff !== 0) return diff;
   }
   return 0;
+}
+
+/**
+ * Core 优先版本比较：先调 Core compare_versions_core（version 单点），
+ * Core 不可用（null）/ 调用失败时回退本地 compareVersions。
+ * 供异步调用链（插件更新检查、订阅安装）使用。
+ */
+export async function compareVersionsCoreFirst(a: string, b: string): Promise<number> {
+  const core = await compareVersionsViaCore(a, b);
+  return core ?? compareVersions(a, b);
 }
 
 export function extractMusicFreeVersion(script: string): string | null {

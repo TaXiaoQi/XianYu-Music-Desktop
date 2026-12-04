@@ -187,6 +187,60 @@ export function resetCoreQualityCachesForTests(): void {
   candidatesInFlight.clear();
 }
 
+// ==================== 分享链接识别 / 版本比较 Core 优先层 ====================
+//
+// Core 下沉（cloud/parser.parse_share_url 与 version.compare_versions，
+// commit 3ce1c80 / e889f9e）。TS 侧原实现（shareLinkParser.parseUrlToProvider
+// 与 pluginUpdateVersion.compareVersions）保留为 fallback：宿主不可用或调用
+// 失败时回退，行为不变。
+
+/** TS providerId 白名单适配层：Core provider_id → TS providerId（现值，恒等映射）。 */
+const CORE_PROVIDER_TO_TS: Record<string, string> = {
+  baidu: 'baidu',
+  aliyun: 'aliyun',
+  quark: 'quark',
+  uc: 'uc',
+  ecloud189: 'ecloud189',
+  mobile139: 'mobile139',
+  thunder: 'thunder',
+  pan123: 'pan123',
+  pikpak: 'pikpak',
+  lanzou: 'lanzou',
+  weiyun: 'weiyun',
+};
+
+export interface CoreShareLinkInfo {
+  providerId: string;
+  shareId: string;
+  passcode: string | null;
+  url: string;
+}
+
+/**
+ * 分享链接归属识别的 Core 版本（cloud/parser.parse_share_url 统一入口）。
+ * Core provider_id 经白名单适配到 TS providerId；白名单外的 Core 值
+ * （TS 现值不认识的盘）返回 null，由调用方回退 TS 正则表。
+ */
+export async function parseShareLinkViaCore(raw: string): Promise<CoreShareLinkInfo | null> {
+  const r = await tauriInvoke('parse_share_link', { url: raw });
+  if (!r) return null;
+  const providerId = CORE_PROVIDER_TO_TS[r.providerId];
+  if (!providerId) return null;
+  return { providerId, shareId: r.shareId, passcode: r.passcode, url: r.url };
+}
+
+/**
+ * 版本号比较的 Core 版本（version.compare_versions，pluginUpdateVersion 语义）。
+ * 失败/宿主不可用返回 null，调用方回退本地 TS 实现。
+ */
+export async function compareVersionsViaCore(a: string, b: string): Promise<number | null> {
+  try {
+    return await tauriInvoke('compare_versions_core', { a, b });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * parseLink 的 Core 优先版本：先调 Tauri command（Core 单点正则），
  * 失败或未识别（含酷狗 gcid 等桌面端特有条目，Core 未覆盖）时

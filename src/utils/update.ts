@@ -37,6 +37,13 @@ function parseVersion(value: string): ParsedVersion {
     return { fields, pre };
 }
 
+// 应用级版本比较（固定 X.Y.Z 主版本段 + 预发布 token 判定，服务端
+// compare_version_code 同族语义）。与 Core version::compare_versions 的
+// 插件语义（任意段数、[._+] 分隔、数字/字母边界拆分、数值>字符串）不同：
+// 例如 "1.0-beta" 在这里主版本段解析为 [1,0] + pre="beta"，Core 则拆出
+// 字符串 token 与数值补段比较。两端仅在「预发布 < 正式」上结论一致，
+// 故应用更新检查保持本实现不动，插件版本比较才走 Core
+// （见 src/services/domain/pluginUpdateVersion.ts compareVersionsCoreFirst）。
 export function compareVersions(left: string, right: string): number {
     const a = parseVersion(left);
     const b = parseVersion(right);

@@ -271,6 +271,15 @@ export interface TauriCommandMap {
     payload: { input: string };
     response: { platform: string; id: string } | null;
   };
+  // ============ Core 下沉接入（XianYu-Music-Core cloud/parser 与 version）============
+  parse_share_link: {
+    payload: { url: string };
+    response: { providerId: string; shareId: string; passcode: string | null; url: string } | null;
+  };
+  compare_versions_core: {
+    payload: { a: string; b: string };
+    response: number;
+  };
   save_auth_credentials: {
     payload: { token: string; user: unknown };
     response: void;

@@ -30,7 +30,7 @@ import {
 } from '../../services/cloud/cloudTypes';
 import type { CloudProvider } from '../../services/cloud/cloudProvider';
 import { CloudSmsRequiredException } from '../../services/cloud/cloudTypes';
-import { parseUrlToProvider } from '../../services/cloud/shareLinkParser';
+import { parseShareLink } from '../../services/cloud/shareLinkParser';
 import { CloudPlayContext, cloudSongFromContext } from '../../features/playback/cloudPlaybackResolver';
 
 const { t } = useI18n();
@@ -588,7 +588,7 @@ const resetImport = () => {
 const parseImport = async () => {
   const raw = importLink.value.trim();
   if (raw === '' || importBusy.value) return;
-  const info = parseUrlToProvider(raw);
+  const info = await parseShareLink(raw);
   const provider = info ? cloudProviderById(info.providerId) : null;
   if (!info || !provider) {
     showToast(t('cloud.invalidLink'), 'error');

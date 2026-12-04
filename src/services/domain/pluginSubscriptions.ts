@@ -24,7 +24,9 @@ export interface PluginSubscriptionServiceDeps {
   loadPluginFromScript: (script: string, filePath: string) => Promise<PluginSource | null>;
   addPluginSource: (source: PluginSource) => void;
   getStoredPlugins: () => PluginSource[];
-  compareVersions: (a: string, b: string) => number;
+  // Core 优先（compareVersionsCoreFirst）或本地同步实现均可；同步实现仅作
+  // 测试注入用，运行时经 pluginEngineStore 注入 Core 优先异步版本。
+  compareVersions: (a: string, b: string) => number | Promise<number>;
   removePluginSource: (id: string) => void;
   getPluginUserVariableValues: (id: string) => Record<string, string>;
   setPluginUserVariableValues: (id: string, values: Record<string, string>) => void;
@@ -187,7 +189,7 @@ export const createPluginSubscriptionService = ({
     // 若照搬比较（v1.3.5 > v1.0.7）旧格式插件将永远无法被替换
     if (existing
       && existing.format === source.format
-      && compareVersions(source.version, existing.version) <= 0) {
+      && (await compareVersions(source.version, existing.version)) <= 0) {
       return { ok: false, error: `已存在 v${existing.version}，新版本未更高，已跳过` };
     }
 

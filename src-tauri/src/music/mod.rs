@@ -3,6 +3,7 @@
 // 查询目录（library），其余为歌词、调色板、远程音源等辅助子模块。
 
 pub mod auth;
+pub mod cloud_bridge; // Core 下沉接入（网盘分享链接识别/版本号比较）Tauri command 薄暴露
 pub mod core_bridge; // Core 下沉接入（音质梯子/歌单链接规范化）Tauri command 薄暴露
 pub mod covers; // 实现
 pub mod cue; // 实现
@@ -31,6 +32,7 @@ pub use auth::{
 pub use core_bridge::{
   baka_to_mf_quality, normalize_quality_key, normalize_sheet_link_keyword, quality_candidates,
 };
+pub use cloud_bridge::{compare_versions_core, parse_share_link};
 pub use lyric_fetcher::{decrypt_plugin_lyric, fetch_lyric_from_source};
 pub use lx_recommend_sheets::{lx_recommend_sheet_tags, lx_recommend_sheets_by_tag};
 pub use playlist_fetcher::fetch_playlist_from_source;

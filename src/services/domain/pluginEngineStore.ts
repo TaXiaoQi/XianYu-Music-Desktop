@@ -23,7 +23,7 @@ import {
 import { pluginApi } from '../tauri/pluginApi';
 import { fetchWithTimeout } from './pluginFetch';
 import { readCachedHttpScript, writeCachedHttpScript, removeCachedHttpScript } from './pluginScriptCache';
-import { compareVersions, createPluginUpdateService } from './pluginUpdates';
+import { compareVersionsCoreFirst, createPluginUpdateService } from './pluginUpdates';
 import { createPluginSubscriptionService } from './pluginSubscriptions';
 import { clearPluginSyncTombstones } from './pluginSyncState';
 
@@ -458,7 +458,8 @@ const pluginSubscriptionService = createPluginSubscriptionService({
   loadPluginFromScript,
   addPluginSource,
   getStoredPlugins,
-  compareVersions,
+  // 订阅安装版本护栏走 Core 优先（Core 不可用回退本地 compareVersions）
+  compareVersions: compareVersionsCoreFirst,
   removePluginSource,
   getPluginUserVariableValues,
   setPluginUserVariableValues,
