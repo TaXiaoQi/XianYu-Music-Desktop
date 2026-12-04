@@ -70,6 +70,27 @@ globalThis['SERVER_SCRIPT_CONFIG'] = {"apiUrl":"https://88.lxmusic.xn--fiqs8s","
     expect(isLxPluginScript(script)).toBe(true);
   });
 
+  it('识别新一代 VM 加壳混淆插件（明文模板常量 + globalThis 包装调用）', () => {
+    const script = `/*!
+ * @name ikun音源[公益]
+ * @description QQ群1073165843
+ * @version v2
+ * @author ikunshare
+ */
+
+const DEV_ENABLE = false;
+const UPDATE_ENABLE = true;
+const API_URL = "https://c.example.top";
+const API_KEY = "";
+const SCRIPT_MD5 = "ee6bc72f9b32c174ee34a13072c1d58b";
+const SCRIPT_VERSION = "v2";
+const MUSIC_QUALITY = {"kw":["128k","320k","flac"],"wy":["128k","320k"]};
+
+(function(_ymM,_E9o){var _x91=119512561>>>0,_Q7E="ULZfFAM8";/* VM 字节码解释器 */})(globalThis,{dev:DEV_ENABLE,upd:UPDATE_ENABLE,url:API_URL,key:API_KEY,md5:SCRIPT_MD5,qual:MUSIC_QUALITY,ver:SCRIPT_VERSION});
+`;
+    expect(isLxPluginScript(script)).toBe(true);
+  });
+
   it('不将 MusicFree 插件误判为落雪插件', () => {
     const script = `
       const module = { exports: {} };

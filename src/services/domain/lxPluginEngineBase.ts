@@ -185,6 +185,12 @@ export function isLxPluginScript(script: string): boolean {
   if (/\\u0053\\u0043\\u0052\\u0049\\u0050\\u0054\\u005f\\u004d\\u0044\\u0035/.test(trimmed)) return true;
   if (/\\u006c\\u0078/.test(trimmed) && /\\u0067\\u006c\\u006f\\u0062\\u0061\\u006c\\u0054\\u0068\\u0069\\u0073/.test(trimmed)) return true;
 
+  // ===== 新一代 VM 加壳混淆插件（如 ikun 等加密音源） =====
+  // 脚本体被 VM 字节码完全隐藏，但头部保留明文模板常量
+  // SCRIPT_MD5 / SCRIPT_VERSION / MUSIC_QUALITY，并以
+  // (function(vm, cfg){...})(globalThis,{dev,upd,url,key,md5,qual,ver}) 包装
+  if (/SCRIPT_MD5|MUSIC_QUALITY\s*=/.test(trimmed)) return true;
+
   return false;
 }
 
