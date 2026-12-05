@@ -379,7 +379,6 @@ pub(crate) fn find_chunk_bits(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use std::sync::atomic::{AtomicBool, AtomicU64};
 
   #[test]
   fn int32_valid24_samples_are_left_aligned_in_32_bit_container() {
