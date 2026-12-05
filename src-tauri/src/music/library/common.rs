@@ -112,10 +112,19 @@ pub(super) fn read_song_cache(conn: &rusqlite::Connection) -> Result<Vec<Library
   let mut rows = stmt.query([]).map_err(db_err)?;
 
   let mut catalog: Vec<LibrarySong> = Vec::new();
+  let mut skipped_rows: usize = 0;
   while let Some(row) = rows.next().map_err(db_err)? {
     if let Ok(song) = song_from_row(row) {
       catalog.push(song);
+    } else {
+      skipped_rows += 1;
     }
+  }
+  if skipped_rows > 0 {
+    eprintln!(
+      "[library] 曲目缓存有 {} 行映射失败被跳过",
+      skipped_rows
+    );
   }
   catalog.sort_by(|earlier, later| earlier.name.cmp(&later.name));
   Ok(catalog)

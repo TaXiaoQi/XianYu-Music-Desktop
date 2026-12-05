@@ -346,10 +346,16 @@ async fn probe_head_meta(
         .map(|h| format!("hdrs={}", h.len()))
         .unwrap_or_else(|| "hdrs=0".to_string());
     probe_log(app, &format!("[cloud-head] 开始 host={} {hdr_note}", url_host(url)));
-    let client = reqwest::Client::builder()
-        .timeout(core::time::Duration::from_secs(20))
-        .build()
-        .map_err(|_| ())?;
+    // 探针 client 缓存：20s 超时是探测专用固定配置，随 client 一次性构建；
+    // 不复用 netproxy::client()（其代理配置每次现建以即时生效），探测直链
+    // 场景固定直连语义，代理变更需重启后生效（与流缓存等缓存 client 一致）。
+    static PROBE_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    let client = PROBE_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(core::time::Duration::from_secs(20))
+            .build()
+            .expect("cloud-head 探测 client 构建失败")
+    });
     let mut req = client
         .get(url)
         .header("Range", format!("bytes=0-{}", HEAD_RANGE_BYTES - 1));

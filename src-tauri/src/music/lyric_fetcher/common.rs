@@ -1,5 +1,6 @@
 use encoding_rs::{BIG5, EUC_KR, GBK, SHIFT_JIS, UTF_16BE, UTF_16LE};
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 // ==================== Types ====================
 
@@ -257,6 +258,12 @@ fn decode_http_body(body_bytes: &[u8], content_type: Option<&str>) -> String {
     super::super::files::decode_lyrics_file_bytes(body_bytes)
 }
 
+/// 歌词抓取专用 client 缓存：redirect 策略与 pinned DNS resolver 是固定配置，
+/// 随 client 一次性构建；per-request 超时（如无）保持在请求上。
+/// 不复用 netproxy::client()（该入口每次现建 client 以便代理配置即时生效），
+/// 本路径固定走 SSRF 校验 + pinned 解析，代理变更需重启应用后生效。
+static LYRIC_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
 pub(crate) async fn http_fetch_text(
     url: &str,
     method: &str,
@@ -267,11 +274,13 @@ pub(crate) async fn http_fetch_text(
         .await
         .map_err(|e| e.to_string())?;
 
-    let client = crate::netproxy::client_builder()
-        .redirect(crate::security::ssrf::ssrf_redirect_policy())
-        .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = LYRIC_HTTP_CLIENT.get_or_init(|| {
+        crate::netproxy::client_builder()
+            .redirect(crate::security::ssrf::ssrf_redirect_policy())
+            .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
+            .build()
+            .expect("歌词抓取 client 构建失败")
+    });
 
     let mut req = match method {
         "POST" => client.post(url),

@@ -2,6 +2,53 @@
 // 移植自移动端 share_link_parser.dart（正则逐条对齐，行为以 Dart 版为准）。
 
 use serde_json::json;
+use std::sync::LazyLock;
+
+// ── 分享域名正则（提为静态，免去每次调用重复编译） ──────────
+// 全部模式已人工核对语法合法（与移动端 Dart 版逐条对齐），首次使用即编译一次。
+
+static RE_BAIDU: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"pan\.baidu\.com/(?:s/1|#/s/1|\?surl=|share/init\?surl=)([A-Za-z0-9_-]+)")
+        .expect("百度分享正则")
+});
+static RE_ALIYUN: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"(?:alipan|aliyundrive)\.com/(?:s|#/s)/([A-Za-z0-9]+)")
+        .expect("阿里分享正则")
+});
+static RE_QUARK: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"pan\.quark\.cn/s/([A-Za-z0-9]+)").expect("夸克分享正则"));
+static RE_UC: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"drive\.uc\.cn/s/([A-Za-z0-9]+)").expect("UC 分享正则"));
+static RE_ECLOUD189: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"cloud\.189\.cn/(?:t|web/share)/([A-Za-z0-9]+)|cloud\.189\.cn/web/share\?code=([A-Za-z0-9]+)",
+    )
+    .expect("天翼分享正则")
+});
+static RE_MOBILE139: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"yun\.139\.com/shareweb/#/w/i/([A-Za-z0-9]+)").expect("139 分享正则")
+});
+static RE_THUNDER: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"pan\.xunlei\.com/s/([A-Za-z0-9]+)").expect("迅雷分享正则")
+});
+static RE_PAN123: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"[A-Za-z0-9]+\.share\.123pan\.cn/123pan/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)|(?:123pan|123684|123865|123912|123685)\.(?:com|cn)/s/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)",
+    )
+    .expect("123 盘分享正则")
+});
+static RE_PIKPAK: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"mypikpak\.com/s/([A-Za-z0-9]+)").expect("PikPak 分享正则")
+});
+static RE_LANZOU: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"lanzou[a-z]?\.com/(?:s/|#(?:/s/))([A-Za-z0-9]+)|lanz(?:n|vf|pv|ou?i|ou?u|ou?x|ou?e)\.(?:com|net|org)/(?:s/|#(?:/s/))([A-Za-z0-9]+)",
+    )
+    .expect("蓝奏分享正则")
+});
+static RE_WEIYUN: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"share\.weiyun\.com/([A-Za-z0-9]+)").expect("微云分享正则")
+});
 
 pub struct ShareLinkInfo {
     pub provider_id: &'static str,
@@ -18,12 +65,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 百度：pan.baidu.com/s/1xxxx（surl= 与短链 #/s/1xxx）
-    if let Some(m) = regex::Regex::new(
-        r"pan\.baidu\.com/(?:s/1|#/s/1|\?surl=|share/init\?surl=)([A-Za-z0-9_-]+)",
-    )
-    .ok()
-    .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_BAIDU.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "baidu",
             share_id: m[1].to_string(),
@@ -33,10 +75,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 阿里：www.alipan.com/s/xxx / www.aliyundrive.com/s/xxx
-    if let Some(m) = regex::Regex::new(r"(?:alipan|aliyundrive)\.com/(?:s|#/s)/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_ALIYUN.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "aliyun",
             share_id: m[1].to_string(),
@@ -46,10 +85,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 夸克：pan.quark.cn/s/xxx（#提取码）
-    if let Some(m) = regex::Regex::new(r"pan\.quark\.cn/s/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_QUARK.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "quark",
             share_id: m[1].to_string(),
@@ -59,10 +95,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // UC：drive.uc.cn/s/xxx
-    if let Some(m) = regex::Regex::new(r"drive\.uc\.cn/s/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_UC.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "uc",
             share_id: m[1].to_string(),
@@ -72,10 +105,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 天翼：cloud.189.cn/t/xxx（web 分享）；web/share?code=xxx（web 分享页变体）
-    if let Some(m) = regex::Regex::new(r"cloud\.189\.cn/(?:t|web/share)/([A-Za-z0-9]+)|cloud\.189\.cn/web/share\?code=([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_ECLOUD189.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "ecloud189",
             // 两个分支各占一个捕获组，取先命中者。
@@ -90,10 +120,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 139：yun.139.com/shareweb/#/w/i/xxx
-    if let Some(m) = regex::Regex::new(r"yun\.139\.com/shareweb/#/w/i/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_MOBILE139.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "mobile139",
             share_id: m[1].to_string(),
@@ -103,10 +130,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 迅雷：pan.xunlei.com/s/xxx#提取码
-    if let Some(m) = regex::Regex::new(r"pan\.xunlei\.com/s/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_THUNDER.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "thunder",
             share_id: m[1].to_string(),
@@ -118,12 +142,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     // 123 盘：新域名 {uid}.share.123pan.cn/123pan/{key}，经典域名
     // 123pan.com / 123684 / 123865 / 123912 等 /s/{key}；key 现为 a-b
     // 连字符形态，整段即 ShareKey（实测拆开报 ShareKey格式异常）；提取码取 ?pwd=
-    if let Some(m) = regex::Regex::new(
-        r"[A-Za-z0-9]+\.share\.123pan\.cn/123pan/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)|(?:123pan|123684|123865|123912|123685)\.(?:com|cn)/s/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)",
-    )
-    .ok()
-    .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_PAN123.captures(url) {
         let id = m
             .get(1)
             .map(|c| c.as_str().to_string())
@@ -137,10 +156,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // PikPak：mypikpak.com/s/xxx
-    if let Some(m) = regex::Regex::new(r"mypikpak\.com/s/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_PIKPAK.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "pikpak",
             share_id: m[1].to_string(),
@@ -150,12 +166,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 蓝奏：lanzou[xiouu]/lanzn/lanvf/lanpv 等域名 /s/ 或 /#/s/
-    if let Some(m) = regex::Regex::new(
-        r"lanzou[a-z]?\.com/(?:s/|#(?:/s/))([A-Za-z0-9]+)|lanz(?:n|vf|pv|ou?i|ou?u|ou?x|ou?e)\.(?:com|net|org)/(?:s/|#(?:/s/))([A-Za-z0-9]+)",
-    )
-    .ok()
-    .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_LANZOU.captures(url) {
         let id = m
             .get(1)
             .map(|c| c.as_str().to_string())
@@ -169,10 +180,7 @@ pub fn parse_url_to_provider(raw: &str) -> Option<ShareLinkInfo> {
     }
 
     // 微云：share.weiyun.com/xxx
-    if let Some(m) = regex::Regex::new(r"share\.weiyun\.com/([A-Za-z0-9]+)")
-        .ok()
-        .and_then(|re| re.captures(url))
-    {
+    if let Some(m) = RE_WEIYUN.captures(url) {
         return Some(ShareLinkInfo {
             provider_id: "weiyun",
             share_id: m[1].to_string(),

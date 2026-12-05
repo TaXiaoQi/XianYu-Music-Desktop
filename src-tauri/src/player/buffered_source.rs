@@ -1,6 +1,5 @@
 use rodio::source::{SeekError};
 use rodio::{Source};
-use std::collections::{VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc};
@@ -106,7 +105,10 @@ pub struct BufferedSource { // BufferedSource
   sample_rate: u32,
   channels: u16,
   total_duration: Option<Duration>,
-  current_block: VecDeque<f32>,
+  // 当前块直接持有 Vec，配合游标逐样本读取，避免音频线程上 VecDeque 逐样本 pop 的分配与开销。
+  current_block: Vec<f32>,
+  // 当前块内已消费到的样本下标；收到新块时归零。
+  block_cursor: usize,
   exhausted: bool,
   monitor: Option<Arc<crate::player::types::BufferedMonitor>>,
   thread_handle: Option<thread::JoinHandle<()>>,
@@ -191,7 +193,8 @@ impl BufferedSource {
       sample_rate,
       channels,
       total_duration,
-      current_block: VecDeque::with_capacity(BLOCK_SAMPLES),
+      current_block: Vec::with_capacity(BLOCK_SAMPLES),
+      block_cursor: 0,
       exhausted: false,
       monitor,
       thread_handle,
@@ -208,7 +211,8 @@ impl BufferedSource {
         if block.is_empty() {
           self.exhausted = true;
         } else { // 反之
-          self.current_block = block.into_iter().collect();
+          self.current_block = block;
+          self.block_cursor = 0;
         } // prefill_one_block
       }
       Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -300,8 +304,10 @@ impl Iterator for BufferedSource { // 迭代器
     if self.exhausted {
       return None;
     } // next
-    if let Some(s) = self.current_block.pop_front() {
-      return Some(s);
+    if self.block_cursor < self.current_block.len() {
+      let sample = self.current_block[self.block_cursor];
+      self.block_cursor += 1;
+      return Some(sample);
     } // next
     loop { // 消费循环
       match self.sample_rx.recv_timeout(CONSUMER_WAIT_TIMEOUT) {
@@ -311,9 +317,12 @@ impl Iterator for BufferedSource { // 迭代器
             self.exhausted = true;
             return None; // 源已耗尽
           }
-          self.current_block = block.into_iter().collect();
-          if let Some(s) = self.current_block.pop_front() {
-            return Some(s); // 交付样本
+          self.current_block = block;
+          self.block_cursor = 0;
+          if self.block_cursor < self.current_block.len() {
+            let sample = self.current_block[self.block_cursor];
+            self.block_cursor += 1;
+            return Some(sample); // 交付样本
           }
         } // next
         Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -390,6 +399,7 @@ impl Source for BufferedSource { // 音频源
 
     while self.sample_rx.try_recv().is_ok() {}
     self.current_block.clear();
+    self.block_cursor = 0;
     self.exhausted = false;
     self.prefill_one_block();
     Ok(())

@@ -372,6 +372,15 @@ pub async fn play_audio(
 ) -> Result<(), CommandError> {
     let session_seq = state.playback_id.fetch_add(1, Ordering::Relaxed) + 1;
 
+    // 起播入口同步复位上一次的起播失败标志，避免前端在「新歌起播前」的窗口内
+    // 轮询到上一首遗留的失败状态造成误报。此后播放线程处理 Play 命令时会再经
+    // wipe_progress_bookkeeping 复位一次；期间旧曲残留的失败置位也会被那次复位
+    // 清掉，因此这里提前复位不引入新的竞态。
+    state.progress.start_failed.store(false, Ordering::Relaxed);
+    if let Ok(mut reason) = state.progress.start_failed_reason.lock() {
+      *reason = None;
+    }
+
     let playable_path = tidy_playback_path(&path);
 
     let (source, selected_output_mode) = settle_playback_source(

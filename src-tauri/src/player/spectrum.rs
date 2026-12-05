@@ -3,7 +3,7 @@
 
 use rustfft::num_complex::{Complex};
 use rustfft::{FftPlanner, Fft};
-use std::sync::{OnceLock, Arc};
+use std::sync::{Mutex, OnceLock, Arc};
 
 /// 频段下界（Hz）：低于此频率的成分不参与可视化。
 const BAND_FLOOR_HZ: f32 = 40.0;
@@ -13,6 +13,9 @@ const BAND_CEILING_HZ: f32 = 16_000.0;
 const PLAN_CACHE_POINTS: usize = 2048;
 
 static CACHED_PLAN: OnceLock<Arc<dyn Fft<f32>>> = OnceLock::new();
+
+/// 复用频谱分析用的复数缓冲，避免每次调用重新分配。
+static FFT_SCRATCH: OnceLock<Mutex<Vec<Complex<f32>>>> = OnceLock::new();
 
 /// 取得 points 点的前向 FFT 计划；仅缓存点计划命中时走全局单例。
 fn fft_plan_for(points: usize) -> Arc<dyn Fft<f32>> {
@@ -71,29 +74,34 @@ pub fn build_frequency_bands(samples: &[f32], sample_rate: u32, band_count: usiz
     return vec![0.0; band_count];
   }
 
-  let plan = fft_plan_for(samples.len());
-  let frame_len_f32 = samples.len() as f32;
-  let mut spectrum: Vec<Complex<f32>> = samples
-    .iter()
-    .enumerate()
-    .map(|(index, sample)| {
-      let windowed = sample.clamp(-1.0, 1.0) * hann_weight(index, frame_len_f32);
-      Complex::new(windowed, 0.0)
-    })
-    .collect();
-  plan.process(&mut spectrum);
-
+  // 视觉频段上限只依赖采样率：提前短路可避免无效 FFT（输出与原实现一致）。
   let ceiling = ((sample_rate as f32) * 0.5).min(BAND_CEILING_HZ);
   if ceiling <= BAND_FLOOR_HZ {
     return vec![0.0; band_count];
   }
+
+  let plan = fft_plan_for(samples.len());
+  let frame_len_f32 = samples.len() as f32;
+  // 复用全局复数缓冲：借出 → 填充 → 计算 → 归还，输出值与重新分配时完全一致。
+  let scratch_cell = FFT_SCRATCH.get_or_init(|| Mutex::new(Vec::new()));
+  let mut scratch_guard = scratch_cell.lock().ok();
+  let mut spectrum: Vec<Complex<f32>> = match scratch_guard.as_mut() {
+    Some(guard) => std::mem::take(guard),
+    None => Vec::with_capacity(samples.len()),
+  };
+  spectrum.clear();
+  spectrum.extend(samples.iter().enumerate().map(|(index, sample)| {
+    let windowed = sample.clamp(-1.0, 1.0) * hann_weight(index, frame_len_f32);
+    Complex::new(windowed, 0.0)
+  }));
+  plan.process(&mut spectrum);
 
   // 只取正频率半区；幅值归一化系数固定为 len*0.25。
   let mirror_half = samples.len() / 2;
   let magnitude_scale = samples.len() as f32 * 0.25;
   let span_hz = ceiling - BAND_FLOOR_HZ;
 
-  (0..band_count)
+  let bands: Vec<f32> = (0..band_count)
     .map(|band| {
       let span = locate_band_span(band, band_count, span_hz, samples.len(), sample_rate);
       let stop = span.stop.min(mirror_half);
@@ -106,7 +114,13 @@ pub fn build_frequency_bands(samples: &[f32], sample_rate: u32, band_count: usiz
         .fold(0.0_f32, f32::max);
       peak.powf(0.55).min(1.0)
     })
-    .collect()
+    .collect();
+
+  // 归还复数缓冲供下次调用复用（若锁已中毒则任其丢弃）。
+  if let Some(mut guard) = scratch_guard {
+    *guard = spectrum;
+  }
+  bands
 }
 
 #[cfg(test)] mod tests {

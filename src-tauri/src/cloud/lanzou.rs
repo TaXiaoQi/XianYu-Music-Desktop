@@ -17,6 +17,47 @@
 
 use regex::Regex;
 use serde_json::{json, Value};
+use std::sync::LazyLock;
+
+// ── HTML 解析正则（提为静态，免去每次解析重复编译） ─────────
+// 全部模式已人工核对语法合法；首次使用时编译一次。
+
+/// 文件夹行：f_id=(\d+) 与名称就近配对（仅测试用）。
+#[cfg(test)]
+static RE_FOLDER_ROW: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"f_id='?(\d+)'?[^>]*>[\s\S]{0,400}?class='t'>([^<]+)").expect("蓝奏文件夹行正则")
+});
+/// class='t' 锚点名称列表（仅测试用）。
+#[cfg(test)]
+static RE_T_ANCHOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"class='t'[^>]*>([^<]{1,120})</a>").expect("蓝奏 t 锚点正则"));
+/// 文件页链接（仅测试用）。
+#[cfg(test)]
+static RE_FILE_LINK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:https?://[a-z0-9]+\.lanzou[a-z]?\.com/|/fn\?)[A-Za-z0-9_.-]+")
+        .expect("蓝奏文件页链接正则")
+});
+/// iframe 子页链接（iframe_sub_links 与 direct_from_share_page 共用同一字面量，合并为单一 static）。
+static RE_IFRAME_SRC: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)<iframe[^>]+src="([^"]+)""#).expect("蓝奏 iframe 正则"));
+/// 分享页 JS 内联 sign。
+static RE_SHARE_SIGN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"var isngis = '([^']{20,})'").expect("蓝奏 sign 正则"));
+/// 分享页 file id。
+static RE_SHARE_FILE_ID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"ajaxfile\.php\?file=(\d+)").expect("蓝奏 file id 正则"));
+/// 页面标题。
+static RE_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)<title>([^<]{1,120})</title>").expect("蓝奏标题正则"));
+/// 标题尾缀「- 蓝奏云」。
+static RE_TITLE_TAIL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s*[-–]\s*蓝奏云\s*$").expect("蓝奏标题尾缀正则"));
+/// 我的网盘框架页 uid。
+static RE_UID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"doupload\.php\?uid=(\d+)").expect("蓝奏 uid 正则"));
+/// 我的网盘框架页 vei 加密串。
+static RE_VEI: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"'vei':'([^']+)'").expect("蓝奏 vei 正则"));
 
 use super::http::{self, Body, Outbound};
 use super::types::{
@@ -453,7 +494,7 @@ async fn post_form_follow(
 /// 文件夹行：f_id=(\d+) 与名称就近配对（HTML 脆弱，尽力而为）。
 #[cfg(test)]
 fn extract_folder_rows(body: &str) -> Vec<(String, String)> {
-    let re = Regex::new(r"f_id='?(\d+)'?[^>]*>[\s\S]{0,400}?class='t'>([^<]+)").unwrap();
+    let re = &*RE_FOLDER_ROW;
     re.captures_iter(body)
         .map(|c| (c[1].to_string(), html_unescape(&c[2]).trim().to_string()))
         .collect()
@@ -462,15 +503,14 @@ fn extract_folder_rows(body: &str) -> Vec<(String, String)> {
 /// class='t' 锚点名称列表（文件夹/文件名混排，顺序即文档序）。
 #[cfg(test)]
 fn extract_names(body: &str) -> Vec<String> {
-    let re = Regex::new(r"class='t'[^>]*>([^<]{1,120})</a>").unwrap();
+    let re = &*RE_T_ANCHOR;
     re.captures_iter(body).map(|c| c[1].to_string()).collect()
 }
 
 /// 文件页链接（去重保序）：mydisk/u.php 排除，/fn? 相对链接补 pc.woozooo.com。
 #[cfg(test)]
 fn extract_file_links(body: &str) -> Vec<String> {
-    let re =
-        Regex::new(r"(?i)(?:https?://[a-z0-9]+\.lanzou[a-z]?\.com/|/fn\?)[A-Za-z0-9_.-]+").unwrap();
+    let re = &*RE_FILE_LINK;
     let mut out: Vec<String> = Vec::new();
     for c in re.captures_iter(body) {
         let raw = c[0].to_string();
@@ -491,7 +531,7 @@ fn extract_file_links(body: &str) -> Vec<String> {
 
 /// 多文件页 iframe 子页链接（src 含 file 才收；`//` 开头补 https:）。
 fn iframe_sub_links(page: &str) -> Vec<String> {
-    let re = Regex::new(r#"(?i)<iframe[^>]+src="([^"]+)""#).unwrap();
+    let re = &*RE_IFRAME_SRC;
     let mut out = Vec::new();
     for c in re.captures_iter(page) {
         let src = c[1].to_string();
@@ -508,17 +548,12 @@ fn iframe_sub_links(page: &str) -> Vec<String> {
 
 /// 分享页 JS 内联 sign（`var isngis = ''` 空声明后再赋值，取非空那条）。
 fn extract_share_sign(page: &str) -> Option<&str> {
-    Regex::new(r"var isngis = '([^']{20,})'")
-        .ok()?
-        .captures(page)?
-        .get(1)
-        .map(|m| m.as_str())
+    RE_SHARE_SIGN.captures(page)?.get(1).map(|m| m.as_str())
 }
 
 /// 分享页 file id（ajaxfile.php?file=N）。
 fn extract_share_file_id(page: &str) -> Option<&str> {
-    Regex::new(r"ajaxfile\.php\?file=(\d+)")
-        .ok()?
+    RE_SHARE_FILE_ID
         .captures(page)?
         .get(1)
         .map(|m| m.as_str())
@@ -526,11 +561,10 @@ fn extract_share_file_id(page: &str) -> Option<&str> {
 
 /// 页面标题；去常见尾缀「xxx - 蓝奏云」，空则 None。
 fn page_title(page: &str) -> Option<String> {
-    let re = Regex::new(r"(?i)<title>([^<]{1,120})</title>").unwrap();
+    let re = &*RE_TITLE;
     let m = re.captures(page)?;
     let mut t = html_unescape(&m[1]).trim().to_string();
-    let tail = Regex::new(r"\s*[-–]\s*蓝奏云\s*$").unwrap();
-    t = tail.replace(&t, "").to_string();
+    t = RE_TITLE_TAIL.replace(&t, "").to_string();
     if t.is_empty() {
         None
     } else {
@@ -649,8 +683,7 @@ async fn direct_from_share_page(
         return Err(biz_err("分享已失效"));
     }
     let mut target = page;
-    let re = Regex::new(r#"(?i)<iframe[^>]+src="([^"]+)""#).unwrap();
-    if let Some(m) = re.captures(&target) {
+    if let Some(m) = RE_IFRAME_SRC.captures(&target) {
         let src = m[1].to_string();
         let sub = if src.starts_with("//") {
             format!("https:{src}")
@@ -687,14 +720,12 @@ async fn validate(req: &CloudReq) -> Result<CloudOut, (i32, String)> {
 /// 框架页 → (uid, vei)：列表接口 POST /doupload.php?uid=N 需带页内联的
 /// 加密串 vei（'vei':'xxx'）。
 fn extract_uid_vei(body: &str) -> Option<(String, String)> {
-    let uid = Regex::new(r"doupload\.php\?uid=(\d+)")
-        .ok()?
+    let uid = RE_UID
         .captures(body)?
         .get(1)?
         .as_str()
         .to_string();
-    let vei = Regex::new(r"'vei':'([^']+)'")
-        .ok()?
+    let vei = RE_VEI
         .captures(body)?
         .get(1)?
         .as_str()

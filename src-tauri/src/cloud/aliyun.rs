@@ -529,21 +529,25 @@ async fn direct_link(req: &CloudReq) -> Result<CloudOut, (i32, String)> {
     let mut final_url = url.clone();
     let cdn = field("cdn_url");
     if !cdn.is_empty() {
-        let cdn_ok = match reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(2000))
-            .build()
-        {
-            Ok(c) => c
-                .get(&cdn)
-                .header("Range", "bytes=0-0")
-                .header("User-Agent", ua())
-                .header("Referer", "https://www.aliyundrive.com/")
-                .send()
-                .await
-                .map(|r| r.status().is_success())
-                .unwrap_or(false),
-            Err(_) => false,
-        };
+        // CDN 可用性探测 client 缓存：2s 超时 + Range 探测为固定语义，
+        // 随 client 一次性构建；不复用 netproxy::client()（其代理配置每次
+        // 现建以即时生效），探测走直连语义，代理变更需重启后生效。
+        static CDN_PROBE_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+        let cdn_ok = CDN_PROBE_CLIENT
+            .get_or_init(|| {
+                reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_millis(2000))
+                    .build()
+                    .expect("阿里 CDN 探测 client 构建失败")
+            })
+            .get(&cdn)
+            .header("Range", "bytes=0-0")
+            .header("User-Agent", ua())
+            .header("Referer", "https://www.aliyundrive.com/")
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false);
         if cdn_ok {
             final_url = cdn;
         }

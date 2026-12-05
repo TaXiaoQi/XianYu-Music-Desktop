@@ -781,9 +781,18 @@ fn download_thread(
             // （剔除 TS 注入的 Accept/Accept-Encoding）+ Range: bytes=0-，
             // 与 cloud-head 206 成功形态完全一致——若通过即坐实是
             // Accept/Accept-Encoding 触发风控；仍 403 则为 IP 级风控。
-            let probe_client = reqwest::blocking::Client::builder()
-                .timeout(core::time::Duration::from_secs(20))
-                .build();
+            // 探针 client 缓存（Result 保留构建失败的错误文案不变）：
+            // 20s 超时固定语义随 client 一次性构建；不复用 netproxy::client()
+            // （其代理配置每次现建以即时生效），探针走直连语义，代理变更需
+            // 重启后生效（与流缓存等缓存 client 一致）。
+            static PROBE_CLIENT: OnceLock<Result<reqwest::blocking::Client, String>> =
+                OnceLock::new();
+            let probe_client = PROBE_CLIENT.get_or_init(|| {
+                reqwest::blocking::Client::builder()
+                    .timeout(core::time::Duration::from_secs(20))
+                    .build()
+                    .map_err(|e| e.to_string())
+            });
             match probe_client {
                 Ok(pc) => {
                     let mut probe_req = pc
