@@ -284,6 +284,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           {
             plugins: chunk.map(source => ({
               id: source.id,
+              name: source.name,
               version: source.version,
               format: toServerFormat(source.format),
               // 订阅装成的插件 filePath 即订阅条目 URL；转正插件带 sourceUrl

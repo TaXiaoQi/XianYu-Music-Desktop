@@ -47,7 +47,7 @@ describe('checkAllPluginUpdates 服务端优先', () => {
     expect(signedRequestMock).toHaveBeenCalledTimes(1);
     const [action, body] = signedRequestMock.mock.calls[0];
     expect(action).toBe('plugin_update_check');
-    expect(body.plugins[0]).toMatchObject({ id: 'hash-mf', version: '1.0.0', format: 'musicfree' });
+    expect(body.plugins[0]).toMatchObject({ id: 'hash-mf', name: 'MF插件', version: '1.0.0', format: 'musicfree' });
     const r = results.get('hash-mf');
     expect(r?.hasUpdate).toBe(true);
     expect(r?.newVersion).toBe('2.0.0');
