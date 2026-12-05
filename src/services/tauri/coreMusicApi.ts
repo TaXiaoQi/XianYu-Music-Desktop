@@ -200,10 +200,6 @@ export function resetCoreQualityCachesForTests(): void {
 let mfQualityCache: Map<string, string> | null = null;
 let mfQualityStatus: CoreQualityCacheStatus = 'pending';
 
-export function getCoreMfQualityCacheStatus(): CoreQualityCacheStatus {
-  return mfQualityStatus;
-}
-
 /** quality_key_to_mf_quality 单点调用（预热探针用）。 */
 export function qualityKeyToMfQualityViaCore(q: string): Promise<string> {
   return tauriInvoke('quality_key_to_mf_quality', { q });
@@ -321,15 +317,6 @@ export interface CoreMediaPlatformHeaders {
   platform: string;
   referer: string;
   origin: string;
-}
-
-/** URL 平台判定。失败/无平台返回 null（无平台与失败在本层不区分，调用方回退 TS）。 */
-export async function detectMediaPlatformViaCore(url: string): Promise<string | null> {
-  try {
-    return await tauriInvoke('detect_media_platform', { url });
-  } catch {
-    return null;
-  }
 }
 
 /**

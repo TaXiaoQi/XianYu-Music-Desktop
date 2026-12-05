@@ -424,16 +424,6 @@ export async function withQqDurations(
   return qqFillSongDurations(source, (inst?.instance as any)?.platform, results);
 }
 
-// mf 引擎歌单详情（公共入口经 pluginDispatch 按 format 分发）
-export async function mfGetPlaylistDetail(
-  source: PluginSource,
-  sheetItem: any,
-  page: number = 1,
-): Promise<PluginSearchResult[]> {
-  const { list } = await mfPlaylistDetailInner(source, sheetItem, page);
-  return withQqDurations(source, list);
-}
-
 export async function mfGetPlaylistDetailWithEnd(
   source: PluginSource,
   sheetItem: any,
@@ -644,22 +634,6 @@ export async function mfGetAlbumSongsInner(
 }
 
 // ==================== 对外一次性取数入口（含 QQ 时长补齐；公共入口经 pluginDispatch 分发） ====================
-
-export async function mfGetArtistWorks(
-  source: PluginSource,
-  artistItem: any,
-  page: number = 1,
-): Promise<PluginSearchResult[]> {
-  return withQqDurations(source, await mfArtistWorksInner(source, artistItem, page));
-}
-
-export async function mfGetAlbumSongs(
-  source: PluginSource,
-  albumItem: any,
-  page: number = 1,
-): Promise<PluginSearchResult[]> {
-  return withQqDurations(source, await mfGetAlbumSongsInner(source, albumItem, page));
-}
 
 // ==================== 音质 ====================
 

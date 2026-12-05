@@ -13,15 +13,6 @@ const platformLabelFromPath = (path: string): string => {
   }
 };
 
-/**
- * 歌曲归属插件 id：优先 rawData.pluginId（搜索链路整对象存储），
- * 兜底顶层 plugin_id（歌单导入链路 importResultToSongs 历史数据只在顶层有值）。
- */
-export const songPluginId = (song: Song | null | undefined): string =>
-  (song?.rawData as { pluginId?: string } | undefined)?.pluginId
-  || song?.plugin_id
-  || '';
-
 const findHealedPluginForSong = (
   song: Song,
   installedPlugins?: PluginSource[],
