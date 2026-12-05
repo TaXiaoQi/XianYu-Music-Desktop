@@ -1,22 +1,27 @@
-//! 播放历史与最近播放列表。
+//! 播放历史与最近播放列表的命令薄包装。
 //!
-//! play_history 是原始事件表，靠 event 列区分用途：recent 表示"打开过"，
-//! play 是完整的一次播放，play_time 是定时上报的时长增量。最近播放列表
-//! 只挑 recent 事件，每首歌取最后一次出现的时刻来排序。
+//! 纯逻辑已迁入共享 core（xianyu_core::statistics），移除 / 清空 /
+//! 重置一类命令直接转调 core。仅三个命令保留桌面实现：桌面口径是
+//! 「最近播放只收本地曲库里能反查到 song_id 的歌」且查询用
+//! INNER JOIN songs（在线歌曲 song_id 为 NULL，不进桌面最近播放），
+//! 而 Core 版本允许在线歌曲按 song_path 分组（移动端口径）。
+//! 三方口径差异以此注释为准，桌面行为保持不变。
 
 use std::collections::HashMap;
 use std::sync::MutexGuard;
 
 use rusqlite::{params, Connection};
-use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::database::DbState;
 use crate::music::utils::normalize_path;
 use xianyu_core::error::CommandError;
-
-use super::support::current_unix_secs;
-use super::write::clear_aggregate_statistics;
+use xianyu_core::statistics::{
+    clear_recent_history as core_clear_recent_history,
+    remove_from_recent_history as core_remove_from_recent_history,
+    remove_songs_from_history_and_statistics as core_remove_songs_from_history_and_statistics,
+    reset_local_statistics as core_reset_local_statistics,
+};
 
 /// 最近播放列表不传 limit 时的默认条数。
 const DEFAULT_RECENT_LIMIT: usize = 1000;
@@ -39,20 +44,8 @@ const RECENT_TIMELINE_SQL: &str = "SELECT s.path, MAX(ph.played_at) AS played_at
              ORDER BY played_at DESC
              LIMIT ?1";
 
-/// 只摘掉某首歌的 recent 事件，其余事件保留。
-const RECENT_PATH_DELETE_SQL: &str = "DELETE FROM play_history WHERE event = 'recent' AND song_path = ?1";
-
-/// 抹掉某首歌的全部历史事件。
-const ANY_EVENT_DELETE_SQL: &str = "DELETE FROM play_history WHERE song_path = ?1";
-
-/// 清空最近播放（不动播放次数与时长）。
-const RECENT_WIPE_SQL: &str = "DELETE FROM play_history WHERE event = 'recent'";
-
-/// 清空整个播放历史。
-const HISTORY_WIPE_SQL: &str = "DELETE FROM play_history";
-
 /// 最近播放列表里的一行，played_at 是毫秒时间戳。
-#[derive(Serialize)]
+#[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentHistoryEntry {
     pub song_path: String,
@@ -60,7 +53,7 @@ pub struct RecentHistoryEntry {
 }
 
 /// 前端批量回传的一条最近播放记录，played_at 是秒时间戳。
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentHistoryImportEntry {
     pub song_path: String,
@@ -70,11 +63,6 @@ pub struct RecentHistoryImportEntry {
 /// rusqlite 的错误统一压成字符串。
 fn db_err(err: rusqlite::Error) -> String {
     err.to_string()
-}
-
-/// 执行一条写语句，返回受影响行数。
-fn exec_write(conn: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<usize, String> {
-    conn.execute(sql, args).map_err(db_err)
 }
 
 /// 拿到数据库连接的锁；锁中毒时把错误压成字符串。
@@ -89,7 +77,7 @@ fn find_song_pk(conn: &Connection, key_path: &str) -> Option<i64> {
 }
 
 /// 追加一条历史事件。歌曲已经不在曲库里时静默跳过，
-/// 免得 play_history 里堆积孤儿行。
+/// 免得 play_history 里堆积孤儿行（桌面口径，见模块注释）。
 fn append_history_event(
     conn: &Connection, key_path: &str, moment: i64, seconds: i64, kind: &str,
 ) -> Result<(), String> {
@@ -97,7 +85,8 @@ fn append_history_event(
         return Ok(());
     };
 
-    exec_write(conn, HISTORY_INSERT_SQL, params![key_path, song_pk, moment, seconds, kind])?;
+    conn.execute(HISTORY_INSERT_SQL, params![key_path, song_pk, moment, seconds, kind])
+        .map_err(db_err)?;
     Ok(())
 }
 
@@ -121,7 +110,7 @@ pub fn add_to_history(db: State<DbState>, song_path: String) -> Result<(), Comma
     let guard = hold_db(&db)?;
     let key_path = normalize_path(&song_path);
 
-    append_history_event(&guard, &key_path, current_unix_secs(), 0, "recent")
+    append_history_event(&guard, &key_path, xianyu_core::statistics::now_unix_seconds(), 0, "recent")
         .map_err(CommandError::from)
 }
 
@@ -166,56 +155,28 @@ pub fn get_recent_history(db: State<DbState>, limit: Option<usize>) -> Result<Ve
 /// 把若干首歌从最近播放里摘掉，只删 recent 事件。
 #[tauri::command]
 pub fn remove_from_recent_history(db: State<DbState>, song_paths: Vec<String>) -> Result<(), CommandError> {
-    if song_paths.is_empty() { return Ok(()); }
-
     let mut guard = hold_db(&db)?;
-    let tx = guard.transaction().map_err(db_err)?;
-    {
-        let mut stmt = tx.prepare(RECENT_PATH_DELETE_SQL).map_err(db_err)?;
-        for raw_path in song_paths {
-            let key_path = normalize_path(&raw_path);
-            if key_path.is_empty() { continue; }
-            stmt.execute([key_path]).map_err(db_err)?;
-        }
-    }
-
-    tx.commit().map_err(db_err).map_err(CommandError::from)
+    core_remove_from_recent_history(&mut guard, song_paths).map_err(CommandError::from)
 }
 
 /// 把若干首歌的全部历史事件抹掉，再按剩下的历史重算聚合。
 /// 这是"从统计里彻底删除"的入口。
 #[tauri::command]
 pub fn remove_songs_from_history_and_statistics(db: State<DbState>, song_paths: Vec<String>) -> Result<(), CommandError> {
-    if song_paths.is_empty() { return Ok(()); }
-
     let mut guard = hold_db(&db)?;
-    let tx = guard.transaction().map_err(db_err)?;
-    {
-        let mut stmt = tx.prepare(ANY_EVENT_DELETE_SQL).map_err(db_err)?;
-        for raw_path in song_paths {
-            let key_path = normalize_path(&raw_path);
-            if key_path.is_empty() { continue; }
-            stmt.execute([key_path]).map_err(db_err)?;
-        }
-    }
-
-    super::write::rebuild_statistics_aggregates(&tx)?;
-    tx.commit().map_err(db_err).map_err(CommandError::from)
+    core_remove_songs_from_history_and_statistics(&mut guard, song_paths).map_err(CommandError::from)
 }
 
 /// 清空最近播放，不动播放次数与时长。
 #[tauri::command]
 pub fn clear_recent_history(db: State<DbState>) -> Result<(), CommandError> {
     let guard = hold_db(&db)?;
-    exec_write(&guard, RECENT_WIPE_SQL, [])?;
-    Ok(())
+    core_clear_recent_history(&guard).map_err(CommandError::from)
 }
 
 /// 重置本机统计：历史事件和四张聚合表一起清空。
 #[tauri::command]
 pub fn reset_local_statistics(db: State<DbState>) -> Result<(), CommandError> {
     let guard = hold_db(&db)?;
-    exec_write(&guard, HISTORY_WIPE_SQL, [])?;
-    clear_aggregate_statistics(&guard)?;
-    Ok(())
+    core_reset_local_statistics(&guard).map_err(CommandError::from)
 }

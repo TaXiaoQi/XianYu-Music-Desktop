@@ -4,10 +4,6 @@
 
 pub use xianyu_core::database::DbState;
 
-// 仅测试场景需要绕过迁移直接搭建基线表结构。
-#[cfg(test)]
-pub(crate) use xianyu_core::database::schema::ensure_base_schema;
-
 mod commands;
 
 pub use commands::clear_all_app_data;
