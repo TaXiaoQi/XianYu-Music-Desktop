@@ -9,6 +9,8 @@ use std::sync::atomic::AtomicIsize;
 #[cfg(target_os = "windows")] // 仅 Windows 块读写句柄原子量
 use std::sync::atomic::Ordering;
 
+use xianyu_core::error::CommandError;
+
 /// 最近一次成功绑定的任务栏（Shell_TrayWnd）窗口句柄；0 表示尚未绑定。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 仅 Windows 读写
 pub static LAST_TASKBAR_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -19,7 +21,7 @@ const PLAYER_WINDOW_LABEL: &str = "taskbar-player";
 
 /// 迷你窗口与任务栏的绑定结果。
 #[derive(Eq, PartialEq, Debug, Copy, Clone, serde::Serialize)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 // Bound/Failed/AlreadyBound 仅在 Windows 分支构造，非 Windows 只产 Unsupported。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub enum OwnerBindingState {
@@ -31,7 +33,7 @@ pub enum OwnerBindingState {
 
 /// 几何信息来源：托盘子窗口或任务栏兜底。
 #[derive(Eq, PartialEq, Debug, Copy, Clone, serde::Serialize)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 // 两个变体都只在 Windows 分支构造，非 Windows 分支不产出几何信息。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub enum GeometrySource {
@@ -60,7 +62,7 @@ pub struct TaskbarTrayGeometry { // TaskbarTrayGeometry
 }
 
 /// 把任务栏迷你播放器窗口绑定为任务栏子窗口，并追加工具窗口样式。
-#[tauri::command] // 实现
+#[tauri::command]
 // Windows 块才消费 app 参数；非 Windows 平台的实现为占位返回。
 #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 pub fn setup_taskbar_window(app: tauri::AppHandle) -> OwnerBindingState {
@@ -99,21 +101,21 @@ pub fn setup_taskbar_window(app: tauri::AppHandle) -> OwnerBindingState {
 }
 
 /// 查询任务栏与托盘通知区的物理几何信息。
-#[tauri::command] // 实现
+#[tauri::command]
 // Windows 块才消费 app 参数；非 Windows 平台的实现为占位返回。
 #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
-pub fn get_taskbar_tray_geometry(app: tauri::AppHandle) -> Result<TaskbarTrayGeometry, String> {
+pub fn get_taskbar_tray_geometry(app: tauri::AppHandle) -> Result<TaskbarTrayGeometry, CommandError> {
   #[cfg(target_os = "windows")]
   {
     use tauri::Manager as _;
 
     let window = app
       .get_webview_window(PLAYER_WINDOW_LABEL)
-      .ok_or_else(|| "Taskbar player window not found".to_string())?;
+      .ok_or_else(|| CommandError::not_found("Taskbar player window not found"))?;
 
     let tray = find_shell_tray();
     if tray.is_null() {
-      return Err("Taskbar window not found".to_string());
+      return Err(CommandError::not_found("Taskbar window not found"));
     }
 
     // 任务栏窗口句柄变化（如 explorer 重启）时需要重新绑定 owner
@@ -161,7 +163,7 @@ pub fn get_taskbar_tray_geometry(app: tauri::AppHandle) -> Result<TaskbarTrayGeo
 }
 
 /// 开启迷你播放器置顶看护。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn install_taskbar_zorder_guard(app: tauri::AppHandle) -> bool {
   #[cfg(target_os = "windows")]
   {
@@ -187,7 +189,7 @@ pub fn install_taskbar_zorder_guard(app: tauri::AppHandle) -> bool {
 }
 
 /// 手动触发一次迷你播放器置顶刷新。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn refresh_taskbar_window_topmost(app: tauri::AppHandle) -> bool {
   #[cfg(target_os = "windows")]
   {
@@ -213,7 +215,7 @@ pub fn refresh_taskbar_window_topmost(app: tauri::AppHandle) -> bool {
 }
 
 /// 关闭置顶看护（解绑事件钩子）。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn uninstall_taskbar_zorder_guard() {
   #[cfg(target_os = "windows")]
   {

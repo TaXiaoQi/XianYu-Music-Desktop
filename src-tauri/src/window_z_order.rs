@@ -5,7 +5,7 @@
 //! 防止任务栏弹出层、开始菜单等把窗口压下去。
 
 /// 开关指定窗口的置顶状态（立即生效，不启动守护）。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn refresh_current_window_topmost(window: tauri::Window, enabled: bool) {
   #[cfg(target_os = "windows")]
   imp::force_z_position(&window, enabled);
@@ -17,7 +17,7 @@ pub fn refresh_current_window_topmost(window: tauri::Window, enabled: bool) {
 }
 
 /// 对指定窗口启动置顶守护（随前台切换自动补置顶）。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn start_topmost_guard(window: tauri::Window) { // start_topmost_guard
   #[cfg(target_os = "windows")]
   imp::engage_guard(&window);
@@ -29,7 +29,7 @@ pub fn start_topmost_guard(window: tauri::Window) { // start_topmost_guard
 }
 
 /// 停止置顶守护。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn stop_topmost_guard() { // stop_topmost_guard
   #[cfg(target_os = "windows")]
   imp::relieve_guard();

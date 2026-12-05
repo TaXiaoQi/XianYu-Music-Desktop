@@ -111,7 +111,7 @@ pub struct BufferedSource { // BufferedSource
   monitor: Option<Arc<crate::player::types::BufferedMonitor>>,
   thread_handle: Option<thread::JoinHandle<()>>,
 } // BufferedSource
-impl BufferedSource { // 实现体
+impl BufferedSource {
   #[inline]
   fn set_starvation(&self, value: bool) {
     if let Some(monitor) = &self.monitor {

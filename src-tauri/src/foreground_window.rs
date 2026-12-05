@@ -7,13 +7,13 @@ use serde::{Serialize};
 
 /// 前台全屏探测结果载荷。
 #[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 pub struct ForegroundFullscreenState { pub is_fullscreen: bool }
 
 /// 查询前台全屏状态。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_foreground_fullscreen_state() -> ForegroundFullscreenState { // get_foreground_fullscreen_state
-    ForegroundFullscreenState { // 实现
+    ForegroundFullscreenState {
         is_fullscreen: probe_foreground_fullscreen(),
     }
 }
@@ -25,66 +25,66 @@ const EDGE_TOLERANCE: i32 = 2;
 #[cfg(windows)]
 fn probe_foreground_fullscreen() -> bool {
     use std::mem::{zeroed};
-    use windows_sys::Win32::{ // 实现
-        Foundation::RECT, // 实现
-        Graphics::Gdi::{ // 实现
-            GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, // 实现
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{
+            GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
         },
-        UI::WindowsAndMessaging::{ // 实现
+        UI::WindowsAndMessaging::{
             GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
             IsWindowVisible,
         },
     };
 
     unsafe {
-        let hwnd = GetForegroundWindow(); // 实现
-        if hwnd.is_null() { // 实现
-            return false; // 实现
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return false;
         }
 
         // 不可见或已最小化的窗口谈不上全屏
         if IsIconic(hwnd) != 0 || IsWindowVisible(hwnd) == 0 {
-            return false; // 实现
+            return false;
         }
 
         // 自身进程的窗口直接排除
         let mut owner_pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut owner_pid);
         if owner_pid == std::process::id() {
-            return false; // 实现
+            return false;
         }
 
         // Shell 桌面与资源管理器窗口不算全屏应用
         if let Some(class_name) = query_class_name(hwnd) {
             if is_shell_excluded_class(&class_name) {
-                return false; // 实现
+                return false;
             }
         }
 
         let nearest = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         if nearest.is_null() {
-            return false; // 实现
+            return false;
         }
 
         let mut info: MONITORINFO = zeroed();
         info.cbSize = core::mem::size_of::<MONITORINFO>() as u32;
         if GetMonitorInfoW(nearest, &mut info) == 0 {
-            return false; // 实现
+            return false;
         }
 
-        let mut rect: RECT = zeroed(); // 实现
-        if GetWindowRect(hwnd, &mut rect) == 0 { // 实现
-            return false; // 实现
+        let mut rect: RECT = zeroed();
+        if GetWindowRect(hwnd, &mut rect) == 0 {
+            return false;
         }
 
         if !covers_monitor(&rect, &info.rcMonitor) {
-            return false; // 实现
+            return false;
         }
 
         // 当显示器区域与工作区一致时，最大化的普通窗口与全屏窗口矩形相同，
         // 需借助样式区分：带可调边框且处于最大化状态的是普通最大化窗口。
         if monitor_matches_work_area(&info) && looks_like_maximized(hwnd) {
-            return false; // 实现
+            return false;
         }
 
         true
@@ -144,8 +144,8 @@ fn query_class_name(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String
     unsafe {
         let mut scratch = [0u16; 256];
         let len = GetClassNameW(hwnd, scratch.as_mut_ptr(), scratch.len() as i32);
-        if len <= 0 { // 实现
-            return None; // 实现
+        if len <= 0 {
+            return None;
         }
 
         String::from_utf16(&scratch[..len as usize]).ok()
@@ -160,15 +160,15 @@ fn is_shell_excluded_class(class_name: &str) -> bool {
         class_name,
         "Progman"
             | "WorkerW"
-            | "SHELLDLL_DefView" // 实现
-            | "CabinetWClass" // 实现
-            | "ExploreWClass" // 实现
-            | "Shell_TrayWnd" // 实现
-            | "NotifyIconOverflowWindow" // 实现
+            | "SHELLDLL_DefView"
+            | "CabinetWClass"
+            | "ExploreWClass"
+            | "Shell_TrayWnd"
+            | "NotifyIconOverflowWindow"
     )
 }
 
-#[cfg(test)] // 实现
+#[cfg(test)]
 mod excluded_class_tests {
     use super::is_shell_excluded_class;
 

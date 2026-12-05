@@ -2,6 +2,7 @@
 // 端侧仅暴露 Tauri 命令包装。
 
 use super::PlaylistImportResult;
+use crate::error::CommandError;
 
 // ==================== Tauri Command ====================
 
@@ -9,6 +10,8 @@ use super::PlaylistImportResult;
 pub async fn fetch_playlist_from_source(
     source: String,
     raw_id: String,
-) -> Result<PlaylistImportResult, String> {
-    xianyu_core::music::playlist_fetcher::fetch_playlist_from_source(source, raw_id).await
+) -> Result<PlaylistImportResult, CommandError> {
+    xianyu_core::music::playlist_fetcher::fetch_playlist_from_source(source, raw_id)
+        .await
+        .map_err(CommandError::from)
 }

@@ -7,6 +7,7 @@
 // - HTTP/远程 URI 走桌面端 remote::cache 与 DbState。
 
 use crate::database::DbState;
+use crate::error::CommandError;
 use crate::music::types::{FullCoverImageConcurrencyLimit, ThumbnailImageConcurrencyLimit};
 use crate::remote::cache::{ensure_cached_path, is_remote_uri};
 use std::fs;
@@ -43,8 +44,8 @@ pub fn run_cache_cleanup(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn clear_cover_cache(app: AppHandle) -> Result<(), String> {
-  covers::clear_cover_cache(&get_cover_cache_dir(&app))
+pub fn clear_cover_cache(app: AppHandle) -> Result<(), CommandError> {
+  covers::clear_cover_cache(&get_cover_cache_dir(&app)).map_err(CommandError::from)
 }
 
 /// 封面文件读为 data URL（移动端 Image.file 的桌面等价物）。webview 里
@@ -53,11 +54,11 @@ pub fn clear_cover_cache(app: AppHandle) -> Result<(), String> {
 /// 绕开 asset 作用域/CSP/file:// 三层约束。仅接受图片魔数，避免被当作
 /// 任意文件读取通道。
 #[tauri::command]
-pub async fn read_cover_data_url(path: String) -> Result<String, String> {
+pub async fn read_cover_data_url(path: String) -> Result<String, CommandError> {
   tauri::async_runtime::spawn_blocking(move || {
-    let bytes = fs::read(&path).map_err(|_| "cover read failed".to_string())?;
+    let bytes = fs::read(&path).map_err(|_| CommandError::io("cover read failed"))?;
     if bytes.len() > 8 * 1024 * 1024 {
-      return Err("cover too large".into());
+      return Err(CommandError::invalid_argument("cover too large"));
     }
     let mime = if bytes.starts_with(&PNG_MAGIC) {
       "image/png"
@@ -68,7 +69,7 @@ pub async fn read_cover_data_url(path: String) -> Result<String, String> {
     } else if bytes.starts_with(b"RIFF") && bytes.len() > 11 && &bytes[8..12] == b"WEBP" {
       "image/webp"
     } else {
-      return Err("not an image".into());
+      return Err(CommandError::unsupported("not an image"));
     };
     use base64::Engine as _;
     Ok(format!(
@@ -77,7 +78,7 @@ pub async fn read_cover_data_url(path: String) -> Result<String, String> {
     ))
   })
   .await
-  .map_err(|e| e.to_string())?
+  .map_err(|e| CommandError::internal(e.to_string()))?
 }
 
 #[tauri::command]
@@ -86,8 +87,12 @@ pub async fn get_song_cover_thumbnail(
   app: AppHandle,
   semaphore: State<'_, ThumbnailImageConcurrencyLimit>,
   db_state: State<'_, DbState>,
-) -> Result<String, String> {
-  let _permit = semaphore.0.acquire().await.map_err(|e| e.to_string())?;
+) -> Result<String, CommandError> {
+  let _permit = semaphore
+    .0
+    .acquire()
+    .await
+    .map_err(|e| CommandError::internal(e.to_string()))?;
   let source_path = match is_remote_uri(&path) {
     true => ensure_cached_path(&app, &db_state, &path).await?,
     false => path.clone(),
@@ -99,7 +104,7 @@ pub async fn get_song_cover_thumbnail(
     covers::get_or_create_thumbnail(&local_target, &cache_dir)
   })
   .await
-  .map_err(|e| e.to_string())?;
+  .map_err(|e| CommandError::internal(e.to_string()))?;
 
   if let Some(cache_path_str) = thumbnail_path {
     if !cache_path_str.is_empty() {
@@ -121,8 +126,12 @@ pub async fn get_song_cover(
   app: AppHandle,
   semaphore: State<'_, FullCoverImageConcurrencyLimit>,
   db_state: State<'_, DbState>,
-) -> Result<String, String> {
-  let _permit = semaphore.0.acquire().await.map_err(|e| e.to_string())?;
+) -> Result<String, CommandError> {
+  let _permit = semaphore
+    .0
+    .acquire()
+    .await
+    .map_err(|e| CommandError::internal(e.to_string()))?;
   let source_path = match is_remote_uri(&path) {
     true => ensure_cached_path(&app, &db_state, &path).await?,
     false => path.clone(),
@@ -134,7 +143,7 @@ pub async fn get_song_cover(
     covers::get_or_create_full_cover(&local_target, &cache_dir)
   })
   .await
-  .map_err(|e| e.to_string())?;
+  .map_err(|e| CommandError::internal(e.to_string()))?;
 
   if let Some(cache_path_str) = full_cover_path {
     return Ok(cache_path_str);

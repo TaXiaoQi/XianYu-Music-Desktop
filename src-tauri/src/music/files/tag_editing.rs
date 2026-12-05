@@ -5,6 +5,7 @@ use super::super::tags::{extract_detail_metadata, read_tagged_file_from_path};
 use super::super::types::{SaveSongInfoResponse, SongDetail, SongInfoEditPayload};
 use super::super::utils::normalize_path;
 use crate::database::DbState;
+use crate::error::CommandError;
 use crate::remote::cache::is_remote_uri;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -144,19 +145,23 @@ pub fn save_song_info(
     path: String,
     payload: SongInfoEditPayload,
     db_state: State<'_, DbState>,
-) -> Result<SaveSongInfoResponse, String> {
+) -> Result<SaveSongInfoResponse, CommandError> {
     if is_remote_uri(&path) {
-        return Err("远程歌曲暂不支持直接编辑文件标签".to_string());
+        return Err(CommandError::unsupported("远程歌曲暂不支持直接编辑文件标签"));
     }
 
     let normalized_path = normalize_path(&path);
-    let path_obj = crate::security::path_validator::validate_path(&path, None)?;
+    let path_obj = crate::security::path_validator::validate_path(&path, None)
+        .map_err(|e| CommandError::invalid_argument(e))?;
     if !path_obj.is_file() {
-        return Err("歌曲文件不存在".to_string());
+        return Err(CommandError::not_found("歌曲文件不存在"));
     }
 
     let existing_song_id = {
-        let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         query_song_id(&conn, &normalized_path)?
     };
 
@@ -168,11 +173,14 @@ pub fn save_song_info(
         .map(|ext| ext.to_ascii_lowercase())
         .unwrap_or_default();
     let mut song = parse_song_from_file(&path_obj, &normalized_path, &extension)
-        .ok_or_else(|| "保存后无法重新读取歌曲信息".to_string())?;
+        .ok_or_else(|| CommandError::internal("保存后无法重新读取歌曲信息"))?;
     song.id = existing_song_id;
 
     {
-        let mut conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let mut conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         if existing_song_id.is_some() {
             apply_scan_changes(&mut conn, &[], std::slice::from_ref(&song), &[], None)?;
         } else {
@@ -193,16 +201,20 @@ pub fn save_song_info(
 pub async fn get_song_detail(
     path: String,
     db_state: State<'_, DbState>,
-) -> Result<SongDetail, String> {
+) -> Result<SongDetail, CommandError> {
     let normalized_path = normalize_path(&path);
-    let path_obj = crate::security::path_validator::validate_path(&path, None)?;
+    let path_obj = crate::security::path_validator::validate_path(&path, None)
+        .map_err(|e| CommandError::invalid_argument(e))?;
     let mut detail = SongDetail {
         path: normalized_path.clone(),
         ..SongDetail::default()
     };
 
     {
-        let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         if let Some((container, codec, file_size)) = conn
             .query_row(
                 "SELECT container, codec, file_size FROM songs WHERE path = ?1 LIMIT 1",
@@ -216,7 +228,7 @@ pub async fn get_song_detail(
                 },
             )
             .optional()
-            .map_err(|e| e.to_string())?
+            .map_err(|e| CommandError::internal(e.to_string()))?
         {
             detail.container = container.filter(|value| !value.trim().is_empty());
             detail.codec = codec.filter(|value| !value.trim().is_empty());

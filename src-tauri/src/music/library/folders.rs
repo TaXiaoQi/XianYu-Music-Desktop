@@ -6,8 +6,9 @@ use std::time::SystemTime;
 use tauri::State;
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::types::LibraryFolder;
-use crate::music::utils::{ // 实现
+use crate::music::utils::{
   descendant_like_patterns, legacy_unc_path, normalize_path,
 };
 use crate::security::path_validator;
@@ -38,7 +39,7 @@ fn path_within_root(candidate: &str, root: &str) -> bool {
 pub(super) fn delete_folder_subtree(
   conn: &mut rusqlite::Connection,
   folder_path: &str,
-) -> Result<Vec<String>, String> { // 实现
+) -> Result<Vec<String>, String> {
   let tx = conn.transaction().map_err(db_err)?;
 
   // 旧版写入的 UNC 别名一并删除。
@@ -119,10 +120,10 @@ pub(super) fn delete_folder_subtree(
 }
 
 /// 曲库根目录清单（按加入时间倒序），附带各自名下的曲目数。
-#[tauri::command] // 实现
-pub async fn get_library_folders( // 实现
+#[tauri::command]
+pub async fn get_library_folders(
   db_state: State<'_, DbState>,
-) -> Result<Vec<LibraryFolder>, String> { // 实现
+) -> Result<Vec<LibraryFolder>, CommandError> {
   run_with_db(&db_state, |conn| {
     let mut folder_stmt = prepare(
       conn,
@@ -152,26 +153,31 @@ pub async fn get_library_folders( // 实现
     Ok(folders)
   })
   .await
+  .map_err(CommandError::from)
 }
 
 /// 登记曲库根目录；目录必须真实可访问，旧式 UNC 别名一并清除。
-#[tauri::command] // 实现
-pub async fn add_library_folder(path: String, db_state: State<'_, DbState>) -> Result<(), String> { // 实现
-  let validated = path_validator::validate_path(&path, None)?;
+#[tauri::command]
+pub async fn add_library_folder(
+  path: String,
+  db_state: State<'_, DbState>,
+) -> Result<(), CommandError> {
+  let validated = path_validator::validate_path(&path, None)
+    .map_err(|e| CommandError::invalid_argument(e))?;
   let normalized = normalize_path(&validated.to_string_lossy());
   let pooled = db_state.conn.clone();
 
-  let outcome = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+  let outcome = tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
     let root = PathBuf::from(&normalized);
     if !root.is_dir() || std::fs::read_dir(&root).is_err() {
-      return Err(FOLDER_ACCESS_DENIED_TEXT.to_string());
+      return Err(CommandError::not_found(FOLDER_ACCESS_DENIED_TEXT));
     }
 
-    let guard = pooled.lock().map_err(|e| e.to_string())?;
+    let guard = pooled.lock().map_err(|e| CommandError::internal(e.to_string()))?;
     if let Some(alias) = legacy_unc_path(&normalized) {
       guard
         .execute("DELETE FROM library_folders WHERE path = ?1", [alias])
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::internal(e.to_string()))?;
     }
 
     let added_at_stamp = SystemTime::now()
@@ -184,22 +190,23 @@ pub async fn add_library_folder(path: String, db_state: State<'_, DbState>) -> R
         "INSERT OR REPLACE INTO library_folders (path, added_at) VALUES (?1, ?2)",
         [&normalized, &added_at_stamp],
       )
-      .map_err(|e| e.to_string())?;
+      .map_err(|e| CommandError::internal(e.to_string()))?;
     Ok(())
   })
   .await;
 
-  outcome.map_err(|e| e.to_string())??;
+  outcome.map_err(|e| CommandError::internal(e.to_string()))??;
   Ok(())
 }
 
 /// 移除曲库根目录；其独占的曲目与孤儿歌手一并清理。
-#[tauri::command] // 实现
-pub async fn remove_library_folder( // 实现
+#[tauri::command]
+pub async fn remove_library_folder(
   path: String,
   db_state: State<'_, DbState>,
-) -> Result<(), String> { // 实现
-  let validated = path_validator::validate_path(&path, None)?;
+) -> Result<(), CommandError> {
+  let validated = path_validator::validate_path(&path, None)
+    .map_err(|e| CommandError::invalid_argument(e))?;
   let normalized = normalize_path(&validated.to_string_lossy());
 
   run_with_db(&db_state, move |conn| {
@@ -207,4 +214,5 @@ pub async fn remove_library_folder( // 实现
     Ok(())
   })
   .await
+  .map_err(CommandError::from)
 }

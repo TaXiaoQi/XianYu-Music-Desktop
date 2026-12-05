@@ -4,6 +4,7 @@ use super::super::covers::get_cover_cache_dir;
 use super::super::types::{SaveArtistAvatarResponse, WriteTagsProgressPayload};
 use super::super::utils::normalize_path;
 use crate::database::DbState;
+use crate::error::CommandError;
 use crate::remote::cache::is_remote_uri;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -30,24 +31,25 @@ pub async fn save_artist_avatar(
     artist_id: i64,
     image_path: String,
     write_to_tags: bool,
-) -> Result<SaveArtistAvatarResponse, String> {
+) -> Result<SaveArtistAvatarResponse, CommandError> {
     use sha2::{Digest, Sha256};
     use std::io::{Read, Seek};
 
-    let path = crate::security::path_validator::validate_path(&image_path, None)?;
+    let path = crate::security::path_validator::validate_path(&image_path, None)
+        .map_err(|e| CommandError::invalid_argument(e))?;
     if !path.exists() {
-        return Err("Image file does not exist".to_string());
+        return Err(CommandError::not_found("Image file does not exist"));
     }
 
-    let mut file =
-        fs::File::open(&path).map_err(|e| format!("Failed to open image file: {}", e))?;
+    let mut file = fs::File::open(&path)
+        .map_err(|e| CommandError::io(format!("Failed to open image file: {}", e)))?;
     let mut header = [0u8; 12];
     let bytes_read = file
         .read(&mut header)
-        .map_err(|e| format!("Failed to read image header: {}", e))?;
+        .map_err(|e| CommandError::io(format!("Failed to read image header: {}", e)))?;
 
     if bytes_read < 3 {
-        return Err("Invalid image file: too short".to_string());
+        return Err(CommandError::invalid_argument("Invalid image file: too short"));
     }
 
     let ext = if header[..3] == [0xFF, 0xD8, 0xFF] {
@@ -57,18 +59,20 @@ pub async fn save_artist_avatar(
     } else if bytes_read >= 12 && &header[0..4] == b"RIFF" && &header[8..12] == b"WEBP" {
         "webp"
     } else {
-        return Err("Unsupported image format. Only JPEG, PNG, and WEBP are allowed.".to_string());
+        return Err(CommandError::unsupported(
+            "Unsupported image format. Only JPEG, PNG, and WEBP are allowed.",
+        ));
     };
 
     file.seek(std::io::SeekFrom::Start(0))
-        .map_err(|e| format!("Failed to seek image file: {}", e))?;
+        .map_err(|e| CommandError::io(format!("Failed to seek image file: {}", e)))?;
 
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 8192];
     loop {
         let n = file
             .read(&mut buffer)
-            .map_err(|e| format!("Failed to read image file for hashing: {}", e))?;
+            .map_err(|e| CommandError::io(format!("Failed to read image file for hashing: {}", e)))?;
         if n == 0 {
             break;
         }
@@ -82,18 +86,21 @@ pub async fn save_artist_avatar(
     let target_path = covers_dir.join(target_filename);
 
     fs::copy(&path, &target_path)
-        .map_err(|e| format!("Failed to copy image to covers directory: {}", e))?;
+        .map_err(|e| CommandError::io(format!("Failed to copy image to covers directory: {}", e)))?;
 
     let target_path_str = normalize_path(&target_path.to_string_lossy());
 
     let (songs_info, task_id) = if write_to_tags {
-        let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
 
         conn.execute(
             "UPDATE artists SET avatar_path = ?1 WHERE id = ?2",
             params![Some(&target_path_str), artist_id],
         )
-        .map_err(|e| format!("Failed to update database: {}", e))?;
+        .map_err(|e| CommandError::internal(format!("Failed to update database: {}", e)))?;
 
         let mut stmt = conn
             .prepare(
@@ -103,7 +110,7 @@ pub async fn save_artist_avatar(
              INNER JOIN song_artists sa ON s.id = sa.song_id \
              WHERE sa.artist_id = ?1",
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| CommandError::internal(e.to_string()))?;
 
         let rows = stmt
             .query_map(params![artist_id], |row| {
@@ -115,7 +122,7 @@ pub async fn save_artist_avatar(
                     artist_count: row.get(4)?,
                 })
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| CommandError::internal(e.to_string()))?;
 
         let mut items = Vec::new();
         for r in rows {
@@ -127,12 +134,15 @@ pub async fn save_artist_avatar(
         let tid = Uuid::new_v4().to_string();
         (items, Some(tid))
     } else {
-        let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         conn.execute(
             "UPDATE artists SET avatar_path = ?1 WHERE id = ?2",
             params![Some(&target_path_str), artist_id],
         )
-        .map_err(|e| format!("Failed to update database: {}", e))?;
+        .map_err(|e| CommandError::internal(format!("Failed to update database: {}", e)))?;
 
         (Vec::new(), None)
     };

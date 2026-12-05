@@ -13,6 +13,7 @@ use std::time::Duration;
 use tokio_util::io::ReaderStream;
 
 use super::stream_cache;
+use xianyu_core::error::CommandError;
 
 #[derive(Default)]
 struct SourceMeta {
@@ -317,7 +318,7 @@ async fn serve_mv(uri: axum::http::Uri, headers: HeaderMap) -> Response {
 static START_LOCK: Mutex<Option<u16>> = Mutex::new(None);
 
 /// 惰性启动本地 MV 代理（127.0.0.1 随机端口），进程内只启动一次。
-pub async fn ensure_started() -> Result<u16, String> {
+pub async fn ensure_started() -> Result<u16, CommandError> {
     {
         let guard = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(port) = *guard {
@@ -343,9 +344,10 @@ pub async fn ensure_started() -> Result<u16, String> {
     });
     let port = rx
         .await
-        .map_err(|_| "MV 代理启动失败".to_string())??;
+        .map_err(|_| CommandError::internal("MV 代理启动失败".to_string()))?
+        .map_err(CommandError::from)?;
     if port == 0 {
-        return Err("MV 代理端口无效".to_string());
+        return Err(CommandError::invalid_argument("MV 代理端口无效".to_string()));
     }
     let mut guard = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     *guard = Some(port);
@@ -357,13 +359,13 @@ pub async fn ensure_started() -> Result<u16, String> {
 pub async fn mv_proxy_url(
     url: String,
     headers: Option<HashMap<String, String>>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err("Unsupported video URL".to_string());
+        return Err(CommandError::unsupported("Unsupported video URL".to_string()));
     }
     crate::security::ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::network(e.to_string()))?;
     register_mv_source(&url, headers.unwrap_or_default());
     let url_for_start = url.clone();
     // start_streaming_download_video 涉及文件创建/线程启动，放阻塞线程池避免卡 tokio worker。
@@ -372,7 +374,8 @@ pub async fn mv_proxy_url(
         stream_cache::start_streaming_download_video(&url_for_start, Some(&hdrs), None)
     })
     .await
-    .map_err(|e| format!("MV 流缓存启动失败: {e}"))??;
+    .map_err(|e| CommandError::internal(format!("MV 流缓存启动失败: {e}")))?
+    .map_err(CommandError::from)?;
     let port = ensure_started().await?;
     Ok(format!(
         "http://127.0.0.1:{port}/mv?u={}",

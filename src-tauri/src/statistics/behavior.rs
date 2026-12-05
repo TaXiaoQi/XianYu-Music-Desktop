@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::database::DbState;
+use xianyu_core::error::CommandError;
 
 use super::matching::{build_library_match_index, match_song_identity, SongMatchTable};
 use super::portable::PortableSongStatsEntry;
@@ -233,11 +234,11 @@ fn behavior_from_aggregates(conn: &rusqlite::Connection) -> Result<BehaviorStats
 
 /// 行为统计入口：All 走聚合表，其余对 play_history 做窗口内聚合。
 #[tauri::command]
-pub fn get_behavior_stats(db: State<DbState>, time_range: TimeRange) -> Result<BehaviorStats, String> {
+pub fn get_behavior_stats(db: State<DbState>, time_range: TimeRange) -> Result<BehaviorStats, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
 
     if let TimeRange::All = time_range {
-        return behavior_from_aggregates(&conn);
+        return behavior_from_aggregates(&conn).map_err(CommandError::from);
     }
 
     let join_clause = "FROM play_history ph INNER JOIN songs s ON ph.song_id = s.id";
@@ -396,7 +397,7 @@ pub fn get_behavior_stats(db: State<DbState>, time_range: TimeRange) -> Result<B
 /// 今日 / 近七日 / 累计的收听时长，单位秒。直接读聚合表，
 /// 没有数据的字段一律为 0。
 #[tauri::command]
-pub fn get_listen_durations(db: State<DbState>) -> Result<ListenDurations, String> {
+pub fn get_listen_durations(db: State<DbState>) -> Result<ListenDurations, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
 
     let today_ms: i64 = read_scalar(

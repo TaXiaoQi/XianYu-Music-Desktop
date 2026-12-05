@@ -6,17 +6,21 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use xianyu_core::error::CommandError;
 
 /// 网盘业务代理（十盘统一入口）。`req_json` 为 {provider, op, cred, params}
 /// JSON；返回 {result, rotated_cred?} 的 JSON；业务失败 Err(中文文案) 直接
 /// 透传给前端。
 #[tauri::command]
-pub async fn cloud_proxy(req_json: String) -> Result<String, String> {
-    let req = crate::cloud::types::CloudReq::parse(&req_json).map_err(|(_, m)| m)?;
+pub async fn cloud_proxy(req_json: String) -> Result<String, CommandError> {
+    let req = crate::cloud::types::CloudReq::parse(&req_json)
+        .map_err(|(_, m)| CommandError::invalid_argument(m))?;
     crate::cloud::dispatch(req)
         .await
-        .map_err(|(_, m)| m)
-        .and_then(|v| serde_json::to_string(&v).map_err(|e| e.to_string()))
+        .map_err(|(_, m)| CommandError::internal(m))
+        .and_then(|v| {
+            serde_json::to_string(&v).map_err(|e| CommandError::internal(e.to_string()))
+        })
 }
 
 const OAUTH_LOGIN_WINDOW_LABEL: &str = "oauth-login";
@@ -94,11 +98,12 @@ pub async fn open_oauth_login_window(
     app: AppHandle,
     url: String,
     event: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     close_webview_window_and_wait(&app, OAUTH_LOGIN_WINDOW_LABEL).await;
     arm_main_size_guard(&app);
     eprintln!("[oauth-login] t={} open requested", now_millis());
-    let nav_url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    let nav_url = tauri::Url::parse(&url)
+        .map_err(|e| CommandError::invalid_argument(e.to_string()))?;
     let app_for_nav = app.clone();
     let profile_dir = login_profile_dir();
     WebviewWindowBuilder::new(&app, OAUTH_LOGIN_WINDOW_LABEL, WebviewUrl::External(nav_url))
@@ -130,7 +135,7 @@ pub async fn open_oauth_login_window(
             false
         })
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::internal(e.to_string()))?;
     // 延迟清理本窗之外的历史 profile 目录
     spawn_cleanup_login_profile_dirs(profile_dir);
     Ok(())
@@ -138,7 +143,7 @@ pub async fn open_oauth_login_window(
 
 /// 关闭 OAuth 授权登录窗（前端抽到 code 完成绑定后调用；窗口不存在时 no-op）。
 #[tauri::command]
-pub async fn close_oauth_login_window(app: AppHandle) -> Result<(), String> {
+pub async fn close_oauth_login_window(app: AppHandle) -> Result<(), CommandError> {
     eprintln!("[oauth-login] t={} close requested", now_millis());
     if let Some(w) = app.get_webview_window(OAUTH_LOGIN_WINDOW_LABEL) {
         let _ = w.close();
@@ -390,16 +395,17 @@ pub async fn open_webview_login_window(
     url: String,
     event: String,
     capture_json: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     // 重复打开先关旧窗并等销毁（同 label 重复构建会失败），并推进代数
     // 让旧轮询任务退出
     close_webview_window_and_wait(&app, WEBVIEW_LOGIN_WINDOW_LABEL).await;
     arm_main_size_guard(&app);
     let gen = WEBVIEW_LOGIN_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     eprintln!("[webview-login] t={} open requested gen={gen}", now_millis());
-    let spec: WebviewCaptureSpec =
-        serde_json::from_str(&capture_json).map_err(|e| format!("capture 规则解析失败: {e}"))?;
-    let nav_url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    let spec: WebviewCaptureSpec = serde_json::from_str(&capture_json)
+        .map_err(|e| CommandError::invalid_argument(format!("capture 规则解析失败: {e}")))?;
+    let nav_url = tauri::Url::parse(&url)
+        .map_err(|e| CommandError::invalid_argument(e.to_string()))?;
     let app_for_nav = app.clone();
     let event_for_nav = event.clone();
     let pid_for_nav = provider_id.clone();
@@ -459,7 +465,7 @@ pub async fn open_webview_login_window(
             false
         })
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::internal(e.to_string()))?;
     eprintln!("[webview-login] t={} built", now_millis());
     // 延迟清理本窗之外的历史 profile 目录
     spawn_cleanup_login_profile_dirs(profile_dir);
@@ -476,7 +482,7 @@ pub async fn open_webview_login_window(
 
 /// 关闭 WebView 登录窗（前端捕获到凭据完成绑定后调用；窗口不存在时 no-op）。
 #[tauri::command]
-pub async fn close_webview_login_window(app: AppHandle) -> Result<(), String> {
+pub async fn close_webview_login_window(app: AppHandle) -> Result<(), CommandError> {
     eprintln!("[webview-login] t={} close requested", now_millis());
     if let Some(w) = app.get_webview_window(WEBVIEW_LOGIN_WINDOW_LABEL) {
         let _ = w.close();

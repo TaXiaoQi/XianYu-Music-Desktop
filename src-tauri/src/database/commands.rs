@@ -3,6 +3,7 @@
 
 use crate::database::DbState;
 use tauri::{AppHandle, Manager, State};
+use xianyu_core::error::CommandError;
 
 /// 未收到用户确认时的固定报错文案。
 const UNCONFIRMED_MESSAGE: &str = "请先确认后再执行清空操作";
@@ -12,9 +13,9 @@ pub async fn clear_all_app_data(
     app_handle: AppHandle,
     db_state: State<'_, DbState>,
     confirm: bool,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     if !confirm {
-        return Err(UNCONFIRMED_MESSAGE.to_string());
+        return Err(CommandError::invalid_argument(UNCONFIRMED_MESSAGE));
     }
 
     let shared_conn = db_state.conn.clone();
@@ -29,4 +30,5 @@ pub async fn clear_all_app_data(
     })
     .await
     .map_err(|err| err.to_string())?
+    .map_err(CommandError::from)
 }

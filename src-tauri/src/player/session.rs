@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
+use xianyu_core::error::CommandError;
 
 const SESSION_CHANGED_EVENT: &str = "playback:session-changed";
 const QUEUE_META_CHANGED_EVENT: &str = "playback:queue-meta-changed";
@@ -71,20 +72,23 @@ impl PlaybackSessionState {
     fn persist_to_db_internal(
         data: &PlaybackSessionData,
         db_state: &DbState,
-    ) -> Result<(), String> {
-        let json_str =
-            serde_json::to_string(data).map_err(|e| format!("序列化播放会话失败: {}", e))?;
+    ) -> Result<(), CommandError> {
+        let json_str = serde_json::to_string(data)
+            .map_err(|e| CommandError::internal(format!("序列化播放会话失败: {}", e)))?;
         let now = std::time::SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
 
-        let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
+        let conn = db_state
+            .conn
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         conn.execute(
             "INSERT OR REPLACE INTO playback_session (id, data, updated_at) VALUES (1, ?1, ?2)",
             rusqlite::params![json_str, now],
         )
-        .map_err(|e| format!("写入播放会话失败: {}", e))?;
+        .map_err(|e| CommandError::internal(format!("写入播放会话失败: {}", e)))?;
         Ok(())
     }
 }
@@ -101,7 +105,7 @@ pub async fn save_playback_session(
     app: AppHandle,
     db_state: tauri::State<'_, DbState>,
     state: tauri::State<'_, PlaybackSessionState>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let now = std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -110,7 +114,10 @@ pub async fn save_playback_session(
     session.updated_at = now;
 
     let meta_changed = {
-        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let mut inner = state
+            .inner
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         let changed = inner.queue_song_meta != session.queue_song_meta;
         *inner = session.clone();
         changed
@@ -122,7 +129,7 @@ pub async fn save_playback_session(
         let mut last = state
             .last_position_persist
             .lock()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         *last = Instant::now();
     }
 
@@ -143,16 +150,19 @@ pub async fn update_playback_position(
     is_playing: bool,
     db_state: tauri::State<'_, DbState>,
     state: tauri::State<'_, PlaybackSessionState>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let should_persist = {
-        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let mut inner = state
+            .inner
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         inner.current_position_secs = position_secs;
         inner.is_playing = is_playing;
 
         let mut last = state
             .last_position_persist
             .lock()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         let elapsed = last.elapsed().as_millis();
         if elapsed >= POSITION_PERSIST_INTERVAL_MS {
             *last = Instant::now();
@@ -163,7 +173,10 @@ pub async fn update_playback_position(
     };
 
     if should_persist {
-        let inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let inner = state
+            .inner
+            .lock()
+            .map_err(|e| CommandError::internal(e.to_string()))?;
         PlaybackSessionState::persist_to_db_internal(&inner, &db_state)?;
     }
 
@@ -174,8 +187,11 @@ pub async fn update_playback_position(
 pub async fn flush_playback_session(
     db_state: tauri::State<'_, DbState>,
     state: tauri::State<'_, PlaybackSessionState>,
-) -> Result<(), String> {
-    let inner = state.inner.lock().map_err(|e| e.to_string())?;
+) -> Result<(), CommandError> {
+    let inner = state
+        .inner
+        .lock()
+        .map_err(|e| CommandError::internal(e.to_string()))?;
     if inner.current_song_path.is_none() && inner.play_queue_paths.is_empty() {
         return Ok(());
     }
@@ -194,9 +210,12 @@ pub async fn load_playback_session(
     app: AppHandle,
     db_state: tauri::State<'_, DbState>,
     state: tauri::State<'_, PlaybackSessionState>,
-) -> Result<PlaybackSessionData, String> {
-    state.load_from_db(&db_state)?;
-    let inner = state.inner.lock().map_err(|e| e.to_string())?;
+) -> Result<PlaybackSessionData, CommandError> {
+    state.load_from_db(&db_state).map_err(CommandError::from)?;
+    let inner = state
+        .inner
+        .lock()
+        .map_err(|e| CommandError::internal(e.to_string()))?;
     let data = inner.clone();
 
     let mut lightweight = data.clone();

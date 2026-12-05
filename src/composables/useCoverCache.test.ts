@@ -89,6 +89,9 @@ describe("useCoverCache", () => {
 
         first.resolve("C:\\covers\\first.png");
         await first.promise;
+        // tauriInvoke 的错误归一化（.catch）比裸 invoke 多一层派生 Promise，
+        // .finally 续跑队列需要额外排空微任务后才会发起第二个请求。
+        await Promise.resolve();
         await Promise.resolve();
 
         expect(coreModuleStubs.invoke).toHaveBeenCalledTimes(2);

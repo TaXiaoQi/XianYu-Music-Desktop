@@ -7,9 +7,7 @@ use crate::player::types::{PlayerState, SharedProgress};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
-
-#[allow(unused_imports)]
-use super::types as dlna_types;
+use xianyu_core::error::CommandError;
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +64,7 @@ fn fallback_friendly_name() -> String {
 // ---------------- 发送端（DMC） ----------------
 
 #[tauri::command]
-pub async fn dlna_search_devices(timeout_ms: u64) -> Result<Vec<DlnaDevice>, String> {
+pub async fn dlna_search_devices(timeout_ms: u64) -> Result<Vec<DlnaDevice>, CommandError> {
     Ok(DlnaCore::shared().search_devices(timeout_ms).await)
 }
 
@@ -80,46 +78,47 @@ pub async fn dlna_cast_set_uri(
     artist: String,
     album: String,
     duration_ms: u64,
-) -> Result<CastMediaInfo, String> {
+) -> Result<CastMediaInfo, CommandError> {
     eprintln!(
         "[dlna] cast_set_uri -> avt={:?} title={title} media={media:?}",
         device.avt_control_url
     );
     let r = DlnaCore::shared()
         .cast_set_uri(&device, media, cover, lyric, &title, &artist, &album, duration_ms)
-        .await;
+        .await
+        .map_err(CommandError::internal);
     eprintln!("[dlna] cast_set_uri <= {:?}", r.as_ref().map(|i| i.media_url.clone()));
     r
 }
 
 #[tauri::command]
-pub async fn dlna_cast_play(device: DlnaDevice) -> Result<(), String> {
-    DlnaCore::shared().cast_play(&device).await
+pub async fn dlna_cast_play(device: DlnaDevice) -> Result<(), CommandError> {
+    DlnaCore::shared().cast_play(&device).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
-pub async fn dlna_cast_pause(device: DlnaDevice) -> Result<(), String> {
-    DlnaCore::shared().cast_pause(&device).await
+pub async fn dlna_cast_pause(device: DlnaDevice) -> Result<(), CommandError> {
+    DlnaCore::shared().cast_pause(&device).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
-pub async fn dlna_cast_stop(device: DlnaDevice) -> Result<(), String> {
-    DlnaCore::shared().cast_stop(&device).await
+pub async fn dlna_cast_stop(device: DlnaDevice) -> Result<(), CommandError> {
+    DlnaCore::shared().cast_stop(&device).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
-pub async fn dlna_cast_seek(device: DlnaDevice, secs: f64) -> Result<(), String> {
-    DlnaCore::shared().cast_seek(&device, secs).await
+pub async fn dlna_cast_seek(device: DlnaDevice, secs: f64) -> Result<(), CommandError> {
+    DlnaCore::shared().cast_seek(&device, secs).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
-pub async fn dlna_cast_set_volume(device: DlnaDevice, percent: u8) -> Result<(), String> {
-    DlnaCore::shared().cast_set_volume(&device, percent).await
+pub async fn dlna_cast_set_volume(device: DlnaDevice, percent: u8) -> Result<(), CommandError> {
+    DlnaCore::shared().cast_set_volume(&device, percent).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
-pub async fn dlna_cast_get_state(device: DlnaDevice) -> Result<CastTransportState, String> {
-    DlnaCore::shared().cast_get_state(&device).await
+pub async fn dlna_cast_get_state(device: DlnaDevice) -> Result<CastTransportState, CommandError> {
+    DlnaCore::shared().cast_get_state(&device).await.map_err(CommandError::internal)
 }
 
 #[tauri::command]
@@ -130,7 +129,7 @@ pub fn dlna_update_media_token(token: String, payload: MediaPayload) -> bool {
 /// 解析渲染器收到的 LoadUri 媒体 URL（/media/{token}）为本地文件/直链载荷。
 /// 前端据此后落地本地播放（控制点遥控本机播放）。
 #[tauri::command]
-pub async fn dlna_resolve_media_uri(uri: String) -> Result<Option<MediaPayload>, String> {
+pub async fn dlna_resolve_media_uri(uri: String) -> Result<Option<MediaPayload>, CommandError> {
     Ok(DlnaCore::shared().resolve_media_token(&uri))
 }
 
@@ -142,7 +141,7 @@ pub async fn dlna_enable_renderer(
     udn: String,
     state: State<'_, PlayerState>,
     app: AppHandle,
-) -> Result<u16, String> {
+) -> Result<u16, CommandError> {
     let name = if friendly_name.trim().is_empty() {
         fallback_friendly_name()
     } else {
@@ -179,7 +178,7 @@ pub async fn dlna_enable_renderer(
 }
 
 #[tauri::command]
-pub async fn dlna_disable_renderer() -> Result<(), String> {
+pub async fn dlna_disable_renderer() -> Result<(), CommandError> {
     DlnaCore::shared().disable_renderer().await;
     Ok(())
 }

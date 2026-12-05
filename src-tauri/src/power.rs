@@ -1,5 +1,5 @@
 #[cfg(windows)]
-mod platform { // 实现
+mod platform {
   use std::sync::{mpsc, OnceLock};
 
   use windows_sys::Win32::System::Power::{
@@ -60,7 +60,7 @@ mod platform { // 实现
 }
 
 #[cfg(target_os = "linux")]
-mod platform { // 实现
+mod platform {
   use std::sync::{Mutex, OnceLock};
 
   static INHIBIT_COOKIE: OnceLock<Mutex<Option<u32>>> = OnceLock::new();
@@ -140,7 +140,7 @@ mod platform { // 实现
 }
 
 #[cfg(target_os = "macos")]
-mod platform { // 实现
+mod platform {
   use std::process::{Child, Command};
   use std::sync::{Mutex, OnceLock};
 
@@ -176,7 +176,7 @@ mod platform { // 实现
   }
 }
 
-#[tauri::command] // 实现
-pub fn set_prevent_sleep(active: bool) -> Result<(), String> { // set_prevent_sleep
-  platform::set(active)
+#[tauri::command]
+pub fn set_prevent_sleep(active: bool) -> Result<(), xianyu_core::error::CommandError> { // set_prevent_sleep
+  platform::set(active).map_err(xianyu_core::error::CommandError::internal)
 }

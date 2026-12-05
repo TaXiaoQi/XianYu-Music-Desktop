@@ -3,6 +3,7 @@
 //! 独占端在会话建立时写入共享槽、teardown 清空；AirPlay 端读会话共享计数。
 
 use serde::Serialize;
+use xianyu_core::error::CommandError;
 
 /// Core Audio 独占会话诊断（无活动会话为 None）。
 #[derive(Clone, Debug, Serialize)]
@@ -63,6 +64,6 @@ pub fn snapshot() -> AudioDiagnostics {
 
 /// 设置页音频诊断面板轮询。
 #[tauri::command]
-pub async fn get_audio_diagnostics() -> Result<AudioDiagnostics, String> {
+pub async fn get_audio_diagnostics() -> Result<AudioDiagnostics, CommandError> {
   Ok(snapshot())
 }

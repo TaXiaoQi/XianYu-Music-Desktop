@@ -38,8 +38,8 @@ pub struct EqualizerHandle { // EqualizerHandle
 impl EqualizerHandle { // EqualizerHandle
     pub fn new(settings: EqualizerSettings) -> Self { // new
         Self {
-            settings: Arc::new(Mutex::new(settings)), // 实现
-            dirty: Arc::new(AtomicBool::new(false)), // 实现
+            settings: Arc::new(Mutex::new(settings)),
+            dirty: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -48,7 +48,7 @@ impl EqualizerHandle { // EqualizerHandle
         if let Ok(mut slot) = self.settings.lock() {
             *slot = next;
         }
-        self.dirty.store(true, Ordering::Relaxed); // 实现
+        self.dirty.store(true, Ordering::Relaxed);
     }
 }
 
@@ -208,14 +208,14 @@ impl<I> Equalizer<I> where I: Source<Item = f32> {
         let hz = upstream.sample_rate();
         let lane_total = upstream.channels();
 
-        let mut eq = Self { // 实现
+        let mut eq = Self {
             upstream,
             live_config: handle.settings.clone(),
             active_config: boot.clone(),
-            current_preamp: 1.0, // 实现
-            target_preamp: 1.0, // 实现
-            current_gains: [0.0; 10], // 实现
-            target_gains: [0.0; 10], // 实现
+            current_preamp: 1.0,
+            target_preamp: 1.0,
+            current_gains: [0.0; 10],
+            target_gains: [0.0; 10],
             ramp_len: ramp_frames(hz),
             ramp_pos: 0,
             ramping: false,
@@ -251,14 +251,14 @@ impl<I> Equalizer<I> where I: Source<Item = f32> {
 
     /// 运行期吸收新参数：只挪目标并进入平滑；关闭时先淡出再旁路。
     fn absorb_update(&mut self, settings: &EqualizerSettings) {
-        if settings.enabled { // 实现
+        if settings.enabled {
             self.target_preamp = preamp_gain(settings.preamp);
-            self.target_gains = settings.gains; // 实现
+            self.target_gains = settings.gains;
             self.muted = false;
             self.winding_down = false;
         } else {
-            self.target_preamp = 1.0; // 实现
-            self.target_gains = [0.0; 10]; // 实现
+            self.target_preamp = 1.0;
+            self.target_gains = [0.0; 10];
             self.winding_down = true;
         }
     }
@@ -325,8 +325,8 @@ impl<I> Equalizer<I> where I: Source<Item = f32> {
         let ratio = self.ramp_pos as f32 / self.ramp_len as f32;
 
         if ratio >= 1.0 {
-            self.current_preamp = self.target_preamp; // 实现
-            self.current_gains = self.target_gains; // 实现
+            self.current_preamp = self.target_preamp;
+            self.current_gains = self.target_gains;
             self.ramping = false;
 
             if self.winding_down {
@@ -365,7 +365,7 @@ impl<I> Equalizer<I> where I: Source<Item = f32> {
 }
 
 impl<I> Iterator for Equalizer<I> where I: Source<Item = f32> {
-    type Item = f32; // 实现
+    type Item = f32;
 
     #[inline]
     fn next(&mut self) -> Option<f32> {
@@ -467,7 +467,7 @@ impl<I> UserVolumeSource<I> where I: Source<Item = f32> {
 }
 
 impl<I> Iterator for UserVolumeSource<I> where I: Source<Item = f32> {
-    type Item = f32; // 实现
+    type Item = f32;
 
     #[inline]
     fn next(&mut self) -> Option<f32> {
@@ -537,7 +537,7 @@ impl<I> ClipGuardSource<I> { // ClipGuardSource
 }
 
 impl<I> Iterator for ClipGuardSource<I> where I: Source<Item = f32> {
-    type Item = f32; // 实现
+    type Item = f32;
 
     #[inline]
     fn next(&mut self) -> Option<f32> {
@@ -565,14 +565,14 @@ impl<I> Source for ClipGuardSource<I> where I: Source<Item = f32> {
     fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> { self.upstream.try_seek(pos) }
 }
 
-#[cfg(test)] // 实现
+#[cfg(test)]
 mod equalizer_tests {
-    use super::*; // 实现
+    use super::*;
 
     /// 测试专用：按顺序吐出固定采样的源。
     struct FixedFeed {
-        samples: Vec<f32>, // 实现
-        cursor: usize, // 实现
+        samples: Vec<f32>,
+        cursor: usize,
         lanes: u16,
         hz: u32,
     }
@@ -584,7 +584,7 @@ mod equalizer_tests {
     }
 
     impl Iterator for FixedFeed {
-        type Item = f32; // 实现
+        type Item = f32;
         fn next(&mut self) -> Option<f32> {
             let value = self.samples.get(self.cursor).copied()?;
             self.cursor += 1;
@@ -598,7 +598,7 @@ mod equalizer_tests {
         fn current_frame_len(&self) -> Option<usize> { Some(self.samples.len() - self.cursor) }
         fn total_duration(&self) -> Option<Duration> { None }
         fn try_seek(&mut self, _pos: Duration) -> Result<(), SeekError> { // try_seek
-            self.cursor = 0; // 实现
+            self.cursor = 0;
             Ok(())
         }
     }
@@ -638,7 +638,7 @@ mod equalizer_tests {
     #[test]
     fn stereo_lanes_process_independently() {
         let mut feed_data = Vec::new();
-        for _ in 0..100 { // 实现
+        for _ in 0..100 {
             feed_data.push(0.5);
             feed_data.push(-0.5);
         }
@@ -648,12 +648,12 @@ mod equalizer_tests {
             Arc::new(EqualizerHandle::new(settings)),
         );
 
-        let mut left_out = Vec::new(); // 实现
-        let mut right_out = Vec::new(); // 实现
-        while let Some(l) = eq.next() { // 实现
-            left_out.push(l); // 实现
-            if let Some(r) = eq.next() { // 实现
-                right_out.push(r); // 实现
+        let mut left_out = Vec::new();
+        let mut right_out = Vec::new();
+        while let Some(l) = eq.next() {
+            left_out.push(l);
+            if let Some(r) = eq.next() {
+                right_out.push(r);
             }
         }
 
@@ -674,30 +674,30 @@ mod equalizer_tests {
 
     #[test]
     fn enabling_equalizer_after_bypass_raises_output() {
-        let handle = Arc::new(EqualizerHandle::new(EqualizerSettings::default())); // 实现
+        let handle = Arc::new(EqualizerHandle::new(EqualizerSettings::default()));
         let mut eq = Equalizer::new(
             FixedFeed::new(vec![0.25; 8_000], 1, 44100),
             handle.clone(),
         );
 
-        for _ in 0..300 { // 实现
-            assert_eq!(eq.next().unwrap(), 0.25); // 实现
+        for _ in 0..300 {
+            assert_eq!(eq.next().unwrap(), 0.25);
         }
 
-        handle.set_settings(EqualizerSettings { // 实现
-            enabled: true, // 实现
-            preamp: 6.0, // 实现
-            gains: [0.0; 10], // 实现
+        handle.set_settings(EqualizerSettings {
+            enabled: true,
+            preamp: 6.0,
+            gains: [0.0; 10],
         });
 
-        let mut last = 0.25; // 实现
-        for _ in 0..4_000 { // 实现
-            last = eq.next().unwrap(); // 实现
+        let mut last = 0.25;
+        for _ in 0..4_000 {
+            last = eq.next().unwrap();
         }
 
         assert!(
-            last > 0.35, // 实现
-            "expected enabled preamp to raise output, got {last}" // 实现
+            last > 0.35,
+            "expected enabled preamp to raise output, got {last}"
         );
     }
 }

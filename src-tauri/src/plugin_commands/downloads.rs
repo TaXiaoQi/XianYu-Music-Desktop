@@ -6,15 +6,16 @@ use tokio::io::AsyncWriteExt;
 
 use super::format_reqwest_error;
 use crate::security::ssrf;
+use xianyu_core::error::CommandError;
 
 #[tauri::command]
 pub async fn download_audio_to_temp(
     url: String,
     headers: Option<HashMap<String, String>>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::invalid_argument(e.to_string()))?;
 
     let client = crate::netproxy::client_builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -25,7 +26,7 @@ pub async fn download_audio_to_temp(
         .deflate(true)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::network(e.to_string()))?;
 
     let baseline_headers = headers.unwrap_or_default();
     let mut current_url = url;
@@ -39,7 +40,7 @@ pub async fn download_audio_to_temp(
                 req = req.header(key, value);
             }
         }
-        let response = req.send().await.map_err(|e| e.to_string())?;
+        let response = req.send().await.map_err(|e| CommandError::network(e.to_string()))?;
 
         if response.status().is_redirection() {
             let location = response
@@ -48,16 +49,16 @@ pub async fn download_audio_to_temp(
                 .and_then(|v| v.to_str().ok())
                 .map(|v| v.to_string());
             let Some(next_url) = location else {
-                return Err(format!(
+                return Err(CommandError::network(format!(
                     "Redirect without Location: HTTP {}",
                     response.status()
-                ));
+                )));
             };
             if next_url.trim().is_empty() {
-                return Err(format!(
+                return Err(CommandError::network(format!(
                     "Empty redirect Location from HTTP {}",
                     response.status()
-                ));
+                )));
             }
             current_url = if next_url.starts_with("http://") || next_url.starts_with("https://") {
                 next_url
@@ -69,20 +70,26 @@ pub async fn download_audio_to_temp(
             };
             ssrf::validate_outbound_url(&current_url)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| CommandError::invalid_argument(e.to_string()))?;
             continue;
         }
 
         if !response.status().is_success() {
-            return Err(format!("HTTP {}", response.status()));
+            return Err(CommandError::network(format!("HTTP {}", response.status())));
         }
-        body = Some(response.bytes().await.map_err(|e| e.to_string())?.to_vec());
+        body = Some(
+            response
+                .bytes()
+                .await
+                .map_err(|e| CommandError::network(e.to_string()))?
+                .to_vec(),
+        );
         break;
     }
 
-    let bytes = body.ok_or_else(|| "No response body".to_string())?;
+    let bytes = body.ok_or_else(|| CommandError::network("No response body"))?;
     if bytes.is_empty() {
-        return Err("Empty response".to_string());
+        return Err(CommandError::network("Empty response"));
     }
 
     let temp_dir = std::env::temp_dir();
@@ -94,7 +101,7 @@ pub async fn download_audio_to_temp(
             .as_millis()
     );
     let temp_path = temp_dir.join(&file_name);
-    std::fs::write(&temp_path, &bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&temp_path, &bytes).map_err(|e| CommandError::io(e.to_string()))?;
 
     Ok(temp_path.to_string_lossy().to_string())
 }
@@ -106,14 +113,14 @@ pub async fn download_video_to_cache(
     app: tauri::AppHandle,
     url: String,
     headers: Option<HashMap<String, String>>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err("Unsupported video URL".to_string());
+        return Err(CommandError::invalid_argument("Unsupported video URL"));
     }
 
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CommandError::invalid_argument(error.to_string()))?;
 
     let client = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(180))
@@ -124,7 +131,7 @@ pub async fn download_video_to_cache(
         .deflate(true)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CommandError::network(error.to_string()))?;
 
     let mut request = client.get(&url);
     if let Some(request_headers) = headers {
@@ -137,28 +144,30 @@ pub async fn download_video_to_cache(
 
     let mut response = request.send().await.map_err(format_reqwest_error)?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(CommandError::network(format!("HTTP {}", response.status())));
     }
     if response
         .content_length()
         .is_some_and(|size| size > MAX_BACKGROUND_VIDEO_BYTES)
     {
-        return Err("Video is too large for background playback".to_string());
+        return Err(CommandError::invalid_argument(
+            "Video is too large for background playback",
+        ));
     }
 
     let cache_dir = app
         .path()
         .app_cache_dir()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| CommandError::internal(error.to_string()))?
         .join("video-background");
     tokio::fs::create_dir_all(&cache_dir)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CommandError::io(error.to_string()))?;
     let file_name = format!("xianyu_music_video_{}.mp4", uuid::Uuid::new_v4());
     let cache_path = cache_dir.join(file_name);
     let mut file = tokio::fs::File::create(&cache_path)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CommandError::io(error.to_string()))?;
 
     let mut written = 0_u64;
     // 总长度已知时向前端推送下载进度（百分比变化才发，避免事件风暴）。
@@ -200,12 +209,12 @@ pub async fn download_video_to_cache(
     if let Err(error) = download_result {
         drop(file);
         let _ = tokio::fs::remove_file(&cache_path).await;
-        return Err(error);
+        return Err(CommandError::network(error));
     }
     if written == 0 {
         drop(file);
         let _ = tokio::fs::remove_file(&cache_path).await;
-        return Err("Empty video response".to_string());
+        return Err(CommandError::network("Empty video response"));
     }
 
     Ok(cache_path.to_string_lossy().to_string())
@@ -215,11 +224,11 @@ pub async fn download_video_to_cache(
 pub async fn remove_cached_background_video(
     app: tauri::AppHandle,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let cache_dir = app
         .path()
         .app_cache_dir()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| CommandError::internal(error.to_string()))?
         .join("video-background");
     let canonical_cache = cache_dir.canonicalize().unwrap_or(cache_dir);
     let candidate = match std::path::PathBuf::from(&path).canonicalize() {
@@ -233,9 +242,11 @@ pub async fn remove_cached_background_video(
     if candidate.parent() != Some(canonical_cache.as_path())
         || !file_name.starts_with("xianyu_music_video_")
     {
-        return Err("Refusing to remove a non-background-video file".to_string());
+        return Err(CommandError::invalid_argument(
+            "Refusing to remove a non-background-video file",
+        ));
     }
     tokio::fs::remove_file(&candidate)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| CommandError::io(error.to_string()))
 }

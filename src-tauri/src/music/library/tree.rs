@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::scanner::scan_folder_recursive;
 use crate::music::types::FolderNode;
-use crate::music::utils::{ // 实现
+use crate::music::utils::{
   descendant_like_patterns, i64_to_u64_opt, normalize_path,
 };
 use crate::security::path_validator;
@@ -154,14 +155,15 @@ fn dir_entry_label(path: &Path) -> String {
 }
 
 /// 「文件夹」视图的路径清单：仅直接子项，支持文本过滤与六种排序。
-#[tauri::command] // 实现
-pub async fn get_library_song_paths_for_folder_view( // 实现
+#[tauri::command]
+pub async fn get_library_song_paths_for_folder_view(
   folder_path: String,
   query: Option<String>,
   sort_mode: FolderSongSortMode,
   db_state: State<'_, DbState>,
-) -> Result<Vec<String>, String> { // 实现
-  let validated = path_validator::validate_path(&folder_path, None)?;
+) -> Result<Vec<String>, CommandError> {
+  let validated = path_validator::validate_path(&folder_path, None)
+    .map_err(|e| CommandError::invalid_argument(e))?;
   let normalized_folder = normalize_path(&validated.to_string_lossy());
 
   run_with_db(&db_state, move |conn| {
@@ -178,16 +180,16 @@ pub async fn get_library_song_paths_for_folder_view( // 实现
 
         let mapped = stmt
             .query_map(
-                rusqlite::params![normalized_folder, forward_like, backward_like], // 实现
+                rusqlite::params![normalized_folder, forward_like, backward_like],
                 |row| {
                     Ok(FolderRow {
-                        path: row.get::<_, String>(0)?, // 实现
-                        title: row.get::<_, Option<String>>(1)?.unwrap_or_default(), // 实现
-                        artist: row.get::<_, Option<String>>(2)?.unwrap_or_default(), // 实现
+                        path: row.get::<_, String>(0)?,
+                        title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        artist: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
                         raw_artist_names: decode_name_list(row.get::<_, Option<String>>(3)?),
                         effective_names: decode_name_list(row.get::<_, Option<String>>(4)?),
-                        album: row.get::<_, Option<String>>(5)?.unwrap_or_default(), // 实现
-                        album_artist: row.get::<_, Option<String>>(6)?.unwrap_or_default(), // 实现
+                        album: row.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                        album_artist: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
                         added_stamp: i64_to_u64_opt(row.get::<_, Option<i64>>(7)?),
                         track_no: row.get::<_, Option<String>>(8)?,
                         disc_no: row.get::<_, Option<String>>(9)?,
@@ -216,13 +218,14 @@ pub async fn get_library_song_paths_for_folder_view( // 实现
         Ok(visible.into_iter().map(|row| row.path).collect())
     })
     .await
+    .map_err(CommandError::from)
 }
 
 /// 全库目录树：逐个根目录展开成 FolderNode 层级。
-#[tauri::command] // 实现
-pub async fn get_library_hierarchy( // 实现
+#[tauri::command]
+pub async fn get_library_hierarchy(
   db_state: State<'_, DbState>,
-) -> Result<Vec<FolderNode>, String> { // 实现
+) -> Result<Vec<FolderNode>, CommandError> {
   run_with_db(&db_state, |conn| {
     let mut stmt = prepare(
       conn,
@@ -240,15 +243,17 @@ pub async fn get_library_hierarchy( // 实现
     Ok(tree)
   })
   .await
+  .map_err(CommandError::from)
 }
 
 /// 某目录下的直接子目录（按名称排序），不递归。
-#[tauri::command] // 实现
-pub async fn get_folder_children( // 实现
+#[tauri::command]
+pub async fn get_folder_children(
   folder_path: String,
   db_state: State<'_, DbState>,
-) -> Result<Vec<FolderNode>, String> { // 实现
-  let validated = path_validator::validate_path(&folder_path, None)?;
+) -> Result<Vec<FolderNode>, CommandError> {
+  let validated = path_validator::validate_path(&folder_path, None)
+    .map_err(|e| CommandError::invalid_argument(e))?;
   let normalized_folder = normalize_path(&validated.to_string_lossy());
 
   run_with_db(&db_state, move |conn| {
@@ -275,4 +280,5 @@ pub async fn get_folder_children( // 实现
     Ok(children)
   })
   .await
+  .map_err(CommandError::from)
 }

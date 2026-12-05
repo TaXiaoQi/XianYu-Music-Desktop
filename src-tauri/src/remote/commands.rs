@@ -10,6 +10,27 @@ use crate::database::{DbState};
 use rusqlite::Connection;
 use std::sync::MutexGuard;
 use tauri::{State, AppHandle};
+use xianyu_core::error::CommandError;
+
+/// 把内部 String 错误按文案语义映射为结构化错误码（文案原样保留）。
+fn classify_remote_error(message: String) -> CommandError {
+  let lowered = message.to_lowercase();
+  if message.contains("不存在") {
+    CommandError::not_found(message)
+  } else if message.contains("401") || message.contains("403") {
+    CommandError::unauthorized(message)
+  } else if message.contains("仅支持") || message.contains("不能为空") || message.contains("无效") {
+    CommandError::invalid_argument(message)
+  } else if lowered.contains("error sending request")
+    || lowered.contains("timed out")
+    || lowered.contains("connection")
+    || lowered.contains("timeout")
+  {
+    CommandError::network(message)
+  } else {
+    CommandError::internal(message)
+  }
+}
 
 /// 把前端表单转成临时凭据（仅用于连接测试；id 缺省为 "test"）。
 fn credentials_for_probe(input: RemoteSourceInput) -> Result<RemoteSourceCredentials, String> {
@@ -38,19 +59,19 @@ fn lock_db<'a>(db_state: &'a State<'a, DbState>) -> Result<MutexGuard<'a, Connec
   db_state.conn.lock().map_err(|e| e.to_string())
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) async fn get_remote_sources(
   db_state: State<'_, DbState>,
-) -> Result<Vec<RemoteSource>, String> {
+) -> Result<Vec<RemoteSource>, CommandError> {
   let conn = lock_db(&db_state)?;
-  list_sources(&conn)
+  list_sources(&conn).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) async fn test_remote_source(
   source: RemoteSourceInput,
-) -> Result<RemoteConnectionResult, String> {
-  let credentials = credentials_for_probe(source)?;
+) -> Result<RemoteConnectionResult, CommandError> {
+  let credentials = credentials_for_probe(source).map_err(classify_remote_error)?;
   let blocked = crate::security::ssrf::validate_outbound_url(&credentials.base_url)
     .await
     .err();
@@ -67,57 +88,63 @@ pub(crate) async fn test_remote_source(
   })
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn add_remote_source( // 实现
+#[tauri::command]
+pub(crate) async fn add_remote_source(
   source: RemoteSourceInput,
   db_state: State<'_, DbState>,
-) -> Result<RemoteSource, String> { // 实现
+) -> Result<RemoteSource, CommandError> {
   crate::security::ssrf::validate_outbound_url(source.base_url.trim().trim_end_matches('/'))
-    .await?;
+    .await
+    .map_err(CommandError::invalid_argument)?;
   let conn = lock_db(&db_state)?;
-  save_source(&conn, source)
+  save_source(&conn, source).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn update_remote_source( // 实现
+#[tauri::command]
+pub(crate) async fn update_remote_source(
   source: RemoteSourceInput,
   db_state: State<'_, DbState>,
-) -> Result<RemoteSource, String> { // 实现
+) -> Result<RemoteSource, CommandError> {
   crate::security::ssrf::validate_outbound_url(source.base_url.trim().trim_end_matches('/'))
-    .await?;
+    .await
+    .map_err(CommandError::invalid_argument)?;
   let conn = lock_db(&db_state)?;
-  save_source(&conn, source)
+  save_source(&conn, source).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) async fn remove_remote_source(
   source_id: String,
   db_state: State<'_, DbState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
   let mut conn = lock_db(&db_state)?;
-  remove_source(&mut conn, &source_id)
+  remove_source(&mut conn, &source_id).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn sync_remote_source( // 实现
+#[tauri::command]
+pub(crate) async fn sync_remote_source(
   app: AppHandle,
   source_id: String,
   db_state: State<'_, DbState>,
-) -> Result<RemoteSyncResult, String> { // 实现
+) -> Result<RemoteSyncResult, CommandError> {
   let source = {
     let conn = lock_db(&db_state)?;
-    get_source(&conn, &source_id)?
+    get_source(&conn, &source_id).map_err(classify_remote_error)?
   };
-  crate::security::ssrf::validate_outbound_url(&source.base_url).await?;
-  scanner::sync_source(app, db_state.conn.clone(), source).await
+  crate::security::ssrf::validate_outbound_url(&source.base_url)
+    .await
+    .map_err(CommandError::invalid_argument)?;
+  scanner::sync_source(app, db_state.conn.clone(), source)
+    .await
+    .map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn precache_remote_song( // 实现
+#[tauri::command]
+pub(crate) async fn precache_remote_song(
   app: AppHandle,
   remote_uri: String,
   db_state: State<'_, DbState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
   // 非远程路径无需预缓存，直接成功。
   if !cache::is_remote_uri(&remote_uri) {
     return Ok(());
@@ -125,29 +152,34 @@ pub(crate) async fn precache_remote_song( // 实现
   cache::ensure_cached_path(&app, &db_state, &remote_uri)
     .await
     .map(|_| ())
+    .map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn get_remote_cache_usage(app: AppHandle) -> Result<RemoteCacheUsage, String> { // 实现
-  cache::cache_usage(&app)
+#[tauri::command]
+pub(crate) async fn get_remote_cache_usage(app: AppHandle) -> Result<RemoteCacheUsage, CommandError> {
+  cache::cache_usage(&app).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn clear_remote_cache(app: AppHandle) -> Result<RemoteCacheUsage, String> { // 实现
-  cache::clear_cache(&app)
+#[tauri::command]
+pub(crate) async fn clear_remote_cache(app: AppHandle) -> Result<RemoteCacheUsage, CommandError> {
+  cache::clear_cache(&app).map_err(classify_remote_error)
 }
 
-#[tauri::command] // 实现
-pub(crate) async fn list_remote_directory( // 实现
+#[tauri::command]
+pub(crate) async fn list_remote_directory(
   source_id: String,
   path: String,
   db_state: State<'_, DbState>,
-) -> Result<Vec<RemoteFileEntry>, String> { // 实现
+) -> Result<Vec<RemoteFileEntry>, CommandError> {
   let source = {
     let conn = lock_db(&db_state)?;
-    get_source(&conn, &source_id)?
+    get_source(&conn, &source_id).map_err(classify_remote_error)?
   };
-  crate::security::ssrf::validate_outbound_url(&source.base_url).await?;
+  crate::security::ssrf::validate_outbound_url(&source.base_url)
+    .await
+    .map_err(CommandError::invalid_argument)?;
   let client = webdav::shared_client();
-  webdav::list_directory(client, &source, &path).await
+  webdav::list_directory(client, &source, &path)
+    .await
+    .map_err(classify_remote_error)
 }

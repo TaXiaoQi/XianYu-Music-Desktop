@@ -13,6 +13,7 @@ use tauri::State;
 
 use crate::database::DbState;
 use crate::music::utils::normalize_path;
+use xianyu_core::error::CommandError;
 
 use super::portable::{
     PortableDailyStats, PortableGlobalStats, PortableHourlyStats, PortableRecentPlay,
@@ -403,7 +404,7 @@ pub(crate) fn ensure_statistics_aggregates(conn: &Connection) -> Result<(), Stri
 /// 前端上报一次收听。原始事件与聚合更新放进同一个事务，避免出现
 /// "事件落了而汇总没落"的中间态。
 #[tauri::command]
-pub fn record_play(db: State<DbState>, payload: RecordPlayPayload) -> Result<(), String> {
+pub fn record_play(db: State<DbState>, payload: RecordPlayPayload) -> Result<(), CommandError> {
     let mut guard = db.conn.lock().map_err(|err| err.to_string())?;
     let tx = guard.transaction().map_err(db_err)?;
 
@@ -425,7 +426,7 @@ pub fn record_play(db: State<DbState>, payload: RecordPlayPayload) -> Result<(),
     record_aggregate_play(&tx, &identity, moment, payload.listened_ms,
         did_finish, did_skip, count_as_play)?;
 
-    tx.commit().map_err(db_err)
+    tx.commit().map_err(db_err).map_err(CommandError::from)
 }
 
 #[cfg(test)]

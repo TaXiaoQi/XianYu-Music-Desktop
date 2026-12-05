@@ -180,7 +180,7 @@ pub(crate) fn choose_remote_playback_source( // choose_remote_playback_source
   cached_path: Option<String>,
   source: RemoteSourceCredentials,
   remote_path: String,
-) -> RemotePlaybackSource { // 实现
+) -> RemotePlaybackSource {
   if let Some(path) = cached_path.filter(|candidate| !candidate.trim().is_empty()) {
     // 测试环境无真实文件系统缓存，非空路径即视为命中。
     #[cfg(test)]
@@ -205,7 +205,7 @@ pub(crate) fn choose_remote_playback_source( // choose_remote_playback_source
 pub(crate) fn remote_playback_source( // remote_playback_source
   db_state: &DbState,
   remote_uri: &str,
-) -> Result<RemotePlaybackSource, String> { // 实现
+) -> Result<RemotePlaybackSource, String> {
   let guard = db_state.conn.lock().map_err(|e| e.to_string())?;
   let (source, remote_path, _etag, stored_uri) = get_source_for_remote_uri(&guard, remote_uri)?;
   let canonical_uri = stored_uri.unwrap_or_else(|| remote_uri.to_string());
@@ -221,13 +221,13 @@ pub(crate) fn remote_playback_source( // remote_playback_source
 }
 
 /// 下载远程文件进缓存（带重试与进度事件），返回缓存绝对路径。
-pub(crate) async fn cache_remote_file( // 实现
+pub(crate) async fn cache_remote_file(
   app: &AppHandle,
   source: &RemoteSourceCredentials,
   remote_path: &str,
   remote_uri: &str,
   etag: Option<&str>,
-) -> Result<String, String> { // 实现
+) -> Result<String, String> {
   let root = cache_directory(app)?;
   let final_path = root.join(cache_artifact_name(remote_uri, etag));
   if final_path.is_file() {
@@ -275,11 +275,11 @@ pub(crate) async fn cache_remote_file( // 实现
 }
 
 /// 确保远程文件已缓存并回写数据库，返回缓存路径。
-pub(crate) async fn ensure_cached_path( // 实现
+pub(crate) async fn ensure_cached_path(
   app: &AppHandle,
   db_state: &DbState,
   remote_uri: &str,
-) -> Result<String, String> { // 实现
+) -> Result<String, String> {
   let (source, remote_path, etag, stored_uri) = {
     let guard = db_state.conn.lock().map_err(|e| e.to_string())?;
     get_source_for_remote_uri(&guard, remote_uri)?

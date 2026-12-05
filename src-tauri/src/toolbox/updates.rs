@@ -1,37 +1,38 @@
 use crate::security::{path_validator, ssrf};
 use std::time::Duration;
 use tauri::Manager;
+use xianyu_core::error::CommandError;
 
-#[tauri::command] // 实现
-pub async fn check_update_by_rust(owner: String, repo: String) -> Result<String, String> {
+#[tauri::command]
+pub async fn check_update_by_rust(owner: String, repo: String) -> Result<String, CommandError> {
     let url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest"); // 最新版本地址
 
     let client = crate::netproxy::client_builder()
-        .timeout(Duration::from_secs(10)) // 实现
+        .timeout(Duration::from_secs(10))
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("XianYuMusic-Updater")
         .build()
-        .map_err(|e| format!("创建更新请求失败: {e}"))?; // 实现
+        .map_err(|e| CommandError::network(format!("创建更新请求失败: {e}")))?;
 
     client
         .get(&url) // GET 请求
         .header("Accept", "application/vnd.github+json") // GitHub API 格式
         .send()
         .await
-        .map_err(|e| format!("请求更新接口失败: {e}"))? // 实现
-        .error_for_status() // 实现
-        .map_err(|e| format!("更新接口返回错误状态: {e}"))? // 实现
+        .map_err(|e| CommandError::network(format!("请求更新接口失败: {e}")))?
+        .error_for_status()
+        .map_err(|e| CommandError::network(format!("更新接口返回错误状态: {e}")))?
         .text()
         .await
-        .map_err(|e| format!("读取更新数据失败: {e}")) // 实现
+        .map_err(|e| CommandError::network(format!("读取更新数据失败: {e}")))
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
 pub struct DownloadProgress { // DownloadProgress
-    pub progress: f64, // 实现
-    pub downloaded: u64, // 实现
-    pub total: u64, // 实现
-    pub speed: f64, // 实现
+    pub progress: f64,
+    pub downloaded: u64,
+    pub total: u64,
+    pub speed: f64,
 }
 
 /// 从 Content-Disposition 或 URL（含最终重定向地址）推断安装包扩展名。
@@ -49,43 +50,46 @@ fn detected_installer_ext(content_disposition: &str, url_haystack: &str) -> Opti
         })
 }
 
-#[tauri::command] // 实现
-pub async fn download_update_file( // 实现
-    app_handle: tauri::AppHandle, // 实现
-    url: String, // 实现
-) -> Result<String, String> { // 实现
+#[tauri::command]
+pub async fn download_update_file(
+    app_handle: tauri::AppHandle,
+    url: String,
+) -> Result<String, CommandError> {
     use std::time::Instant;
     use tauri::{Manager, Emitter};
     use tokio::fs::{File};
     use tokio::io::{AsyncWriteExt};
 
     let client = crate::netproxy::client_builder()
-        .timeout(Duration::from_secs(300)) // 实现
+        .timeout(Duration::from_secs(300))
         .redirect(ssrf::ssrf_redirect_policy())
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("XianYuMusic-Updater")
         .build()
-        .map_err(|e| format!("创建下载请求客户端失败: {e}"))?; // 实现
+        .map_err(|e| CommandError::network(format!("创建下载请求客户端失败: {e}")))?;
 
-    let mut download_url = url.clone(); // 实现
-    if download_url.contains("github.com") { // 实现
-        download_url = format!("https://gh-proxy.com/{}", download_url); // 实现
+    let mut download_url = url.clone();
+    if download_url.contains("github.com") {
+        download_url = format!("https://gh-proxy.com/{}", download_url);
     }
 
     ssrf::validate_outbound_url(&download_url)
         .await
-        .map_err(|e| format!("更新包下载链接校验失败: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("更新包下载链接校验失败: {e}")))?;
 
     let response = client
         .get(&download_url)
         .send()
         .await
-        .map_err(|e| format!("发送下载请求失败: {e}"))?;
-    if !response.status().is_success() { // 实现
-        return Err(format!("下载服务器返回错误状态: {}", response.status())); // 实现
+        .map_err(|e| CommandError::network(format!("发送下载请求失败: {e}")))?;
+    if !response.status().is_success() {
+        return Err(CommandError::network(format!(
+            "下载服务器返回错误状态: {}",
+            response.status()
+        )));
     }
 
-    let total_size = response.content_length().unwrap_or(0); // 实现
+    let total_size = response.content_length().unwrap_or(0);
     let content_disposition = response
         .headers()
         .get(reqwest::header::CONTENT_DISPOSITION)
@@ -95,7 +99,7 @@ pub async fn download_update_file( // 实现
     let download_dir = app_handle
         .path()
         .download_dir()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::io(e.to_string()))?;
 
     // 外链代理 URL 无扩展名：优先按响应头 Content-Disposition 推断真实扩展名，
     // 再退回最终重定向 URL / 原始 URL，最后沿用默认 .msi 兜底
@@ -114,29 +118,29 @@ pub async fn download_update_file( // 实现
         Some("dmg") => "XianYu.Player_Setup.dmg",
         _ => "XianYu.Player_Setup.msi",
     };
-    let dest_path = download_dir.join(filename); // 实现
+    let dest_path = download_dir.join(filename);
 
     let mut file = File::create(&dest_path)
         .await
-        .map_err(|e| format!("创建目标文件失败: {e}"))?;
-    let mut downloaded: u64 = 0; // 实现
-    let start_time = Instant::now(); // 实现
-    let mut last_emit = Instant::now(); // 实现
+        .map_err(|e| CommandError::io(format!("创建目标文件失败: {e}")))?;
+    let mut downloaded: u64 = 0;
+    let start_time = Instant::now();
+    let mut last_emit = Instant::now();
 
-    let mut response = response; // 实现
+    let mut response = response;
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|e| format!("下载数据分块失败: {e}"))?
+        .map_err(|e| CommandError::network(format!("下载数据分块失败: {e}")))?
     {
         file.write_all(&chunk)
             .await
-            .map_err(|e| format!("写入文件失败: {e}"))?;
-        downloaded += chunk.len() as u64; // 实现
+            .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?;
+        downloaded += chunk.len() as u64;
 
-        let now = Instant::now(); // 实现
-        if now.duration_since(last_emit).as_millis() >= 100 || downloaded == total_size { // 实现
-            let elapsed = start_time.elapsed().as_secs_f64(); // 实现
+        let now = Instant::now();
+        if now.duration_since(last_emit).as_millis() >= 100 || downloaded == total_size {
+            let elapsed = start_time.elapsed().as_secs_f64();
             let speed = if elapsed > 0.0 {
                 downloaded as f64 / elapsed
             } else {
@@ -148,25 +152,25 @@ pub async fn download_update_file( // 实现
                 0.0
             };
 
-            let payload = DownloadProgress { // 实现
+            let payload = DownloadProgress {
                 progress,
                 downloaded,
-                total: total_size, // 实现
+                total: total_size,
                 speed,
             };
-            let _ = app_handle.emit("update-download-progress", payload); // 实现
-            last_emit = now; // 实现
+            let _ = app_handle.emit("update-download-progress", payload);
+            last_emit = now;
         }
     }
 
     file.flush()
         .await
-        .map_err(|e| format!("刷新文件缓存失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("刷新文件缓存失败: {e}")))?;
 
-    Ok(dest_path.to_string_lossy().to_string()) // 实现
+    Ok(dest_path.to_string_lossy().to_string())
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn is_store_build() -> bool {
     #[cfg(feature = "store-build")]
     let store = true;
@@ -192,19 +196,20 @@ pub fn is_store_build() -> bool {
     store
 }
 
-#[tauri::command] // 实现
-pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), String> {
+#[tauri::command]
+pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), CommandError> {
     use std::process::{Command};
 
     let download_dir = app_handle
         .path()
         .download_dir()
-        .map_err(|e| format!("获取下载目录失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("获取下载目录失败: {e}")))?;
 
-    let validated = path_validator::validate_path_in_dir(&path, &download_dir)?;
+    let validated = path_validator::validate_path_in_dir(&path, &download_dir)
+        .map_err(CommandError::invalid_argument)?;
 
     let ext = validated
-        .extension() // 实现
+        .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
@@ -219,13 +224,16 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
     let ext_allowed = false;
 
     if !ext_allowed {
-        return Err(format!(
+        return Err(CommandError::invalid_argument(format!(
             "仅允许运行当前平台支持的安装包（Windows: .msi/.exe；Linux: .deb/.rpm/.AppImage；macOS: .dmg），当前扩展名: .{ext}"
-        ));
+        )));
     }
 
     if !validated.is_file() {
-        return Err(format!("安装程序文件不存在: {}", validated.display()));
+        return Err(CommandError::not_found(format!(
+            "安装程序文件不存在: {}",
+            validated.display()
+        )));
     }
 
     let path_str = validated.to_string_lossy().to_string();
@@ -238,7 +246,7 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
             // /qb-! 被动化：只显示基础进度条（不可取消），不再弹完整安装向导。
             // MSI 没有 NSIS /R 的装完自动重启语义，用 cmd 链在安装结束后拉起新版应用。
             let current_exe =
-                std::env::current_exe().map_err(|e| format!("获取应用路径失败: {e}"))?;
+                std::env::current_exe().map_err(|e| CommandError::io(format!("获取应用路径失败: {e}")))?;
             let exe_str = current_exe.to_string_lossy().to_string();
             Command::new("cmd")
                 .args([
@@ -257,7 +265,7 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
                 ])
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .map_err(|e| format!("启动 MSI 安装程序失败: {e}"))?;
+                .map_err(|e| CommandError::io(format!("启动 MSI 安装程序失败: {e}")))?;
         } else {
             // NSIS 安装器（perMachine）要求管理员权限，CreateProcess 直接启动会报
             // ERROR_ELEVATION_REQUIRED (740) 导致更新永远装不上，必须经 cmd start
@@ -267,7 +275,7 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
                 .args(["/C", "start", "", &path_str, "/P", "/R"])
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .map_err(|e| format!("启动安装程序失败: {e}"))?;
+                .map_err(|e| CommandError::io(format!("启动安装程序失败: {e}")))?;
         }
     }
 
@@ -279,22 +287,22 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
             {
                 use std::os::unix::fs::PermissionsExt;
                 let mut perms = std::fs::metadata(&validated)
-                    .map_err(|e| format!("读取安装包信息失败: {e}"))?
+                    .map_err(|e| CommandError::io(format!("读取安装包信息失败: {e}")))?
                     .permissions();
                 if perms.mode() & 0o111 == 0 {
                     perms.set_mode(perms.mode() | 0o111);
                     std::fs::set_permissions(&validated, perms)
-                        .map_err(|e| format!("设置执行权限失败: {e}"))?;
+                        .map_err(|e| CommandError::io(format!("设置执行权限失败: {e}")))?;
                 }
             }
             Command::new(&path_str)
                 .spawn()
-                .map_err(|e| format!("启动 AppImage 失败: {e}"))?;
+                .map_err(|e| CommandError::io(format!("启动 AppImage 失败: {e}")))?;
         } else {
             Command::new("xdg-open")
                 .arg(&path_str)
                 .spawn()
-                .map_err(|e| format!("启动系统安装器失败: {e}"))?;
+                .map_err(|e| CommandError::io(format!("启动系统安装器失败: {e}")))?;
         }
     }
 
@@ -316,7 +324,7 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
             fi\n\
             hdiutil detach \"$MOUNT\" >/dev/null 2>&1 || true\n";
         let script_path = std::env::temp_dir().join("xianyu_update_install.sh");
-        std::fs::write(&script_path, script).map_err(|e| format!("写入安装脚本失败: {e}"))?;
+        std::fs::write(&script_path, script).map_err(|e| CommandError::io(format!("写入安装脚本失败: {e}")))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -326,14 +334,14 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), S
             .arg(&script_path)
             .arg(&path_str)
             .spawn()
-            .map_err(|e| format!("启动更新脚本失败: {e}"))?;
+            .map_err(|e| CommandError::io(format!("启动更新脚本失败: {e}")))?;
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = &ext;
         let _ = &path_str;
-        return Err("当前平台不支持应用内安装更新".to_string());
+        return Err(CommandError::unsupported("当前平台不支持应用内安装更新"));
     }
 
     Ok(())

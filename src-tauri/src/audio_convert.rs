@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::Emitter;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use xianyu_core::error::CommandError;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ConvertLog {
@@ -130,13 +131,18 @@ pub async fn convert_audio(
     ffmpeg_path: Option<String>,
     out_name: Option<String>,
     sample_rate: Option<u32>,
-) -> Result<Vec<ConvertAudioResult>, String> {
+) -> Result<Vec<ConvertAudioResult>, CommandError> {
     if !TARGET_FORMATS.contains(&target_format.as_str()) {
-        return Err(format!("不支持的目标格式：{target_format}"));
+        return Err(CommandError::invalid_argument(format!(
+            "不支持的目标格式：{target_format}"
+        )));
     }
     let out_dir = PathBuf::from(&out_dir);
     if !out_dir.is_dir() {
-        return Err(format!("输出目录不存在：{}", out_dir.to_string_lossy()));
+        return Err(CommandError::not_found(format!(
+            "输出目录不存在：{}",
+            out_dir.to_string_lossy()
+        )));
     }
     let program = crate::ffmpeg_bin::resolve_ffmpeg(ffmpeg_path.as_deref());
 

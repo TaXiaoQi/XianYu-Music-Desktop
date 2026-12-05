@@ -7,7 +7,7 @@
 use serde::{Serialize};
 
 #[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 pub struct WindowMaterialCapabilities { // WindowMaterialCapabilities
   pub is_windows: bool,
   pub supports_acrylic: bool,
@@ -18,13 +18,13 @@ pub struct WindowMaterialCapabilities { // WindowMaterialCapabilities
 }
 
 /// 查询当前系统支持的窗口材质能力。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_window_material_capabilities() -> WindowMaterialCapabilities { // get_window_material_capabilities
   platform_capabilities()
 }
 
 /// 刷新窗口激活态：前台丢失时通知系统按“未激活”重绘非客户区材质。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn refresh_window_material_active_state(app: tauri::AppHandle, keep_active: bool) {
   #[cfg(target_os = "windows")]
   sync_nc_activate_state(&app, keep_active);
@@ -39,16 +39,17 @@ pub fn refresh_window_material_active_state(app: tauri::AppHandle, keep_active: 
 /// 层不跟随 live resize，只会在放大结束后“跳一下”。因此采用智能切换——
 /// 无材质（none）时把 NSWindow 切回不透明 + 实底色，恢复系统缩放动画；
 /// 毛玻璃（blur）时再切回透明以透出 NSVisualEffectView。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_window_opaque_state(
   app: tauri::AppHandle,
   opaque: bool,
   red: f64,
   green: f64,
   blue: f64,
-) -> Result<(), String> {
+) -> Result<(), xianyu_core::error::CommandError> {
   #[cfg(target_os = "macos")]
-  return set_ns_window_opaque(&app, opaque, red, green, blue);
+  return set_ns_window_opaque(&app, opaque, red, green, blue)
+    .map_err(xianyu_core::error::CommandError::internal);
 
   #[cfg(not(target_os = "macos"))]
   {

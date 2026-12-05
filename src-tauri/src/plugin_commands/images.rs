@@ -3,30 +3,31 @@ use std::fs;
 use std::time::Duration;
 
 use crate::security::{path_validator, ssrf};
+use xianyu_core::error::CommandError;
 
 #[tauri::command]
-pub fn read_image_base64(path: String) -> Result<serde_json::Value, String> {
+pub fn read_image_base64(path: String) -> Result<serde_json::Value, CommandError> {
     use base64::{engine::general_purpose, Engine as _};
 
     let validated = path_validator::validate_path(&path, None)
-        .map_err(|e| format!("路径校验失败: {} (路径: {})", e, path))?;
+        .map_err(|e| CommandError::invalid_argument(format!("路径校验失败: {} (路径: {})", e, path)))?;
     let path_obj = validated.as_path();
     if !path_obj.is_file() {
-        return Err(format!("文件不存在: {}", path));
+        return Err(CommandError::not_found(format!("文件不存在: {}", path)));
     }
 
     let metadata =
-        fs::metadata(path_obj).map_err(|error| format!("读取文件元数据失败: {}", error))?;
+        fs::metadata(path_obj).map_err(|error| CommandError::io(format!("读取文件元数据失败: {}", error)))?;
     let max_size = 5 * 1024 * 1024;
     if metadata.len() > max_size {
-        return Err(format!(
+        return Err(CommandError::invalid_argument(format!(
             "文件过大: {} MB (上限 {} MB)",
             metadata.len() / 1024 / 1024,
             max_size / 1024 / 1024
-        ));
+        )));
     }
 
-    let bytes = fs::read(path_obj).map_err(|error| format!("读取文件内容失败: {}", error))?;
+    let bytes = fs::read(path_obj).map_err(|error| CommandError::io(format!("读取文件内容失败: {}", error)))?;
     let mime = image::guess_format(&bytes)
         .map(|f| match f {
             image::ImageFormat::Jpeg => "image/jpeg",
@@ -43,10 +44,10 @@ pub fn read_image_base64(path: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String, String> {
+pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String, CommandError> {
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| format!("图片链接校验失败: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("图片链接校验失败: {e}")))?;
 
     let client = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(15))
@@ -65,7 +66,7 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         .no_deflate()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::network(e.to_string()))?;
 
     let mut req = client.get(&url);
     let ref_url = referer.unwrap_or_else(|| {
@@ -89,9 +90,9 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         req = req.header("Referer", &ref_url);
     }
 
-    let response = req.send().await.map_err(|e| e.to_string())?;
+    let response = req.send().await.map_err(|e| CommandError::network(e.to_string()))?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(CommandError::network(format!("HTTP {}", response.status())));
     }
 
     let content_type = response
@@ -101,11 +102,11 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         .unwrap_or("image/jpeg")
         .to_string();
 
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+    let bytes = response.bytes().await.map_err(|e| CommandError::network(e.to_string()))?;
 
     const MAX_NETWORK_BYTES: usize = 20 * 1024 * 1024;
     if bytes.len() > MAX_NETWORK_BYTES {
-        return Err("Image too large".to_string());
+        return Err(CommandError::invalid_argument("Image too large"));
     }
 
     use base64::{engine::general_purpose, Engine as _};
@@ -113,7 +114,7 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
     const MAX_DATA_BYTES: usize = 5 * 1024 * 1024;
     if bytes.len() > MAX_DATA_BYTES {
         let Ok(img) = image::load_from_memory(&bytes) else {
-            return Err("Image too large".to_string());
+            return Err(CommandError::invalid_argument("Image too large"));
         };
         const MAX_EDGE: u32 = 800;
         let img = shrink_to_fit(img, MAX_EDGE);
@@ -148,7 +149,7 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
                 general_purpose::STANDARD.encode(&jpeg)
             ));
         }
-        return Err("Image too large".to_string());
+        return Err(CommandError::invalid_argument("Image too large"));
     }
 
     let b64 = general_purpose::STANDARD.encode(&bytes);

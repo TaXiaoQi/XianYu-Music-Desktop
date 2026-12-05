@@ -7,6 +7,8 @@ use std::sync::Mutex;
 #[cfg(windows)]
 use crate::window_boundary::FULLSCREEN_ENABLED;
 
+use xianyu_core::error::CommandError;
+
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
@@ -29,10 +31,10 @@ unsafe impl Send for SavedPlacement {}
 static SAVED_PLACEMENT: Mutex<Option<SavedPlacement>> = Mutex::new(None);
 
 #[cfg(windows)]
-static SAVED_EXSTYLE: Mutex<Option<i32>> = Mutex::new(None); // 实现
+static SAVED_EXSTYLE: Mutex<Option<i32>> = Mutex::new(None);
 
 #[cfg(windows)]
-static SAVED_STYLE: Mutex<Option<i32>> = Mutex::new(None); // 实现
+static SAVED_STYLE: Mutex<Option<i32>> = Mutex::new(None);
 
 #[cfg(windows)]
 static SAVED_NORMAL_RECT: Mutex<Option<RECT>> = Mutex::new(None);
@@ -65,10 +67,11 @@ unsafe fn mark_taskbar_fullscreen(hwnd: HWND, fullscreen: bool) {
 }
 
 #[tauri::command]
-pub fn refresh_immersive_fullscreen(window: tauri::Window) -> Result<bool, String> {
+pub fn refresh_immersive_fullscreen(window: tauri::Window) -> Result<bool, CommandError> {
     #[cfg(target_os = "windows")]
     {
-        let hwnd = hwnd_of(&window).ok_or_else(|| "无法获取窗口句柄".to_string())?;
+        let hwnd = hwnd_of(&window)
+            .ok_or_else(|| CommandError::not_found("无法获取窗口句柄"))?;
         unsafe {
             mark_taskbar_fullscreen(hwnd, true);
         }
@@ -83,22 +86,23 @@ pub fn refresh_immersive_fullscreen(window: tauri::Window) -> Result<bool, Strin
 }
 
 #[tauri::command]
-pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bool, String> {
+pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bool, CommandError> {
     #[cfg(target_os = "windows")]
     {
-        let hwnd = hwnd_of(&window).ok_or_else(|| "无法获取窗口句柄".to_string())?;
+        let hwnd = hwnd_of(&window)
+            .ok_or_else(|| CommandError::not_found("无法获取窗口句柄"))?;
 
         unsafe {
             if enter {
                 let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
                 placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
                 if GetWindowPlacement(hwnd, &mut placement) == 0 {
-                    return Err("GetWindowPlacement 失败".to_string());
+                    return Err(CommandError::internal("GetWindowPlacement 失败"));
                 }
-                *SAVED_PLACEMENT.lock().map_err(|e| e.to_string())? =
+                *SAVED_PLACEMENT.lock().map_err(|e| CommandError::internal(e.to_string()))? =
                     Some(SavedPlacement(placement));
 
-                *SAVED_NORMAL_RECT.lock().map_err(|e| e.to_string())? =
+                *SAVED_NORMAL_RECT.lock().map_err(|e| CommandError::internal(e.to_string()))? =
                     Some(placement.rcNormalPosition);
 
                 if IsZoomed(hwnd) == 0 {
@@ -107,18 +111,18 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
                 }
 
                 let style = GetWindowLongW(hwnd, GWL_STYLE);
-                *SAVED_STYLE.lock().map_err(|e| e.to_string())? = Some(style);
+                *SAVED_STYLE.lock().map_err(|e| CommandError::internal(e.to_string()))? = Some(style);
                 const STYLE_BORDER_MASK: i32 =
                     (WS_CAPTION as i32) | (WS_THICKFRAME as i32) | (WS_MAXIMIZE as i32);
-                if style & STYLE_BORDER_MASK != 0 { // 实现
-                    SetWindowLongW(hwnd, GWL_STYLE, style & !STYLE_BORDER_MASK); // 实现
+                if style & STYLE_BORDER_MASK != 0 {
+                    SetWindowLongW(hwnd, GWL_STYLE, style & !STYLE_BORDER_MASK);
                 }
 
-                const EX_BORDER_MASK: i32 = 0x1C0; // 实现
-                let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE); // 实现
-                *SAVED_EXSTYLE.lock().map_err(|e| e.to_string())? = Some(ex_style);
-                if ex_style & EX_BORDER_MASK != 0 { // 实现
-                    SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style & !EX_BORDER_MASK); // 实现
+                const EX_BORDER_MASK: i32 = 0x1C0;
+                let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+                *SAVED_EXSTYLE.lock().map_err(|e| CommandError::internal(e.to_string()))? = Some(ex_style);
+                if ex_style & EX_BORDER_MASK != 0 {
+                    SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style & !EX_BORDER_MASK);
                 }
 
                 FULLSCREEN_ENABLED.store(true, Ordering::Relaxed);
@@ -127,7 +131,7 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
                 let mut mi: MONITORINFO = std::mem::zeroed();
                 mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
                 if GetMonitorInfoW(monitor, &mut mi) == 0 {
-                    return Err("GetMonitorInfoW 失败".to_string());
+                    return Err(CommandError::internal("GetMonitorInfoW 失败"));
                 }
                 let RECT {
                     left,
@@ -138,15 +142,15 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
 
                 if SetWindowPos(
                     hwnd,
-                    std::ptr::null_mut(), // 实现
+                    std::ptr::null_mut(),
                     left,
                     top,
-                    right - left, // 实现
-                    bottom - top, // 实现
+                    right - left,
+                    bottom - top,
                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
                 ) == 0
                 {
-                    return Err("SetWindowPos 失败".to_string());
+                    return Err(CommandError::internal("SetWindowPos 失败"));
                 }
 
                 mark_taskbar_fullscreen(hwnd, true);
@@ -154,13 +158,13 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
             } else {
                 FULLSCREEN_ENABLED.store(false, Ordering::Relaxed);
 
-                if let Some(saved_ex) = SAVED_EXSTYLE.lock().map_err(|e| e.to_string())?.take() {
-                    SetWindowLongW(hwnd, GWL_EXSTYLE, saved_ex); // 实现
+                if let Some(saved_ex) = SAVED_EXSTYLE.lock().map_err(|e| CommandError::internal(e.to_string()))?.take() {
+                    SetWindowLongW(hwnd, GWL_EXSTYLE, saved_ex);
                 }
-                if let Some(saved_style) = SAVED_STYLE.lock().map_err(|e| e.to_string())?.take() {
-                    SetWindowLongW(hwnd, GWL_STYLE, saved_style); // 实现
+                if let Some(saved_style) = SAVED_STYLE.lock().map_err(|e| CommandError::internal(e.to_string()))?.take() {
+                    SetWindowLongW(hwnd, GWL_STYLE, saved_style);
                 }
-                let saved = SAVED_PLACEMENT.lock().map_err(|e| e.to_string())?.take();
+                let saved = SAVED_PLACEMENT.lock().map_err(|e| CommandError::internal(e.to_string()))?.take();
                 let was_maximized = saved
                     .as_ref()
                     .map(|SavedPlacement(p)| p.showCmd == SW_SHOWMAXIMIZED as u32)
@@ -169,22 +173,22 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
                     if placement.showCmd == SW_SHOWMAXIMIZED as u32 {
                         ShowWindow(hwnd, SW_MAXIMIZE);
                         if SetWindowPlacement(hwnd, &placement) == 0 {
-                            return Err("SetWindowPlacement 失败".to_string());
+                            return Err(CommandError::internal("SetWindowPlacement 失败"));
                         }
                     } else {
                         if SetWindowPlacement(hwnd, &placement) == 0 {
-                            return Err("SetWindowPlacement 失败".to_string());
+                            return Err(CommandError::internal("SetWindowPlacement 失败"));
                         }
                     }
                 }
-                SetWindowPos( // 实现
+                SetWindowPos(
                     hwnd,
-                    std::ptr::null_mut(), // 实现
+                    std::ptr::null_mut(),
                     0,
                     0,
                     0,
                     0,
-                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED, // 实现
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
                 );
                 mark_taskbar_fullscreen(hwnd, false);
                 if was_maximized {
@@ -196,7 +200,7 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
                             | (client_rc.right as isize & 0xFFFF);
                         SendMessageW(hwnd, WM_SIZE, 0, lparam);
                     }
-                    *SAVED_NORMAL_RECT.lock().map_err(|e| e.to_string())? = None;
+                    *SAVED_NORMAL_RECT.lock().map_err(|e| CommandError::internal(e.to_string()))? = None;
                 }
                 Ok(false)
             }
@@ -212,24 +216,28 @@ pub fn set_immersive_fullscreen(window: tauri::Window, enter: bool) -> Result<bo
 }
 
 #[tauri::command]
-pub fn smart_toggle_maximize(window: tauri::Window) -> Result<bool, String> {
+pub fn smart_toggle_maximize(window: tauri::Window) -> Result<bool, CommandError> {
     #[cfg(target_os = "windows")]
     {
-        let hwnd = hwnd_of(&window).ok_or_else(|| "无法获取窗口句柄".to_string())?;
+        let hwnd = hwnd_of(&window)
+            .ok_or_else(|| CommandError::not_found("无法获取窗口句柄"))?;
 
         unsafe {
             if IsZoomed(hwnd) != 0 {
-                let saved = SAVED_NORMAL_RECT.lock().map_err(|e| e.to_string())?.take();
+                let saved = SAVED_NORMAL_RECT
+                    .lock()
+                    .map_err(|e| CommandError::internal(e.to_string()))?
+                    .take();
                 if let Some(normal_rect) = saved {
                     let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
                     placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
                     if GetWindowPlacement(hwnd, &mut placement) == 0 {
-                        return Err("GetWindowPlacement 失败".to_string());
+                        return Err(CommandError::internal("GetWindowPlacement 失败"));
                     }
                     placement.showCmd = SW_SHOWNORMAL as u32;
                     placement.rcNormalPosition = normal_rect;
                     if SetWindowPlacement(hwnd, &placement) == 0 {
-                        return Err("SetWindowPlacement 失败".to_string());
+                        return Err(CommandError::internal("SetWindowPlacement 失败"));
                     }
                 } else {
                     let _ = window.unmaximize();

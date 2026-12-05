@@ -120,7 +120,7 @@ pub fn install_boundary_subclass(hwnd: isize) { // install_boundary_subclass
 }
 
 /// Tauri 命令：开关迷你播放器的拖拽边界约束。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_mini_boundary_enabled(enabled: bool) { // set_mini_boundary_enabled
   DRAG_LIMIT_ACTIVE.store(enabled, Ordering::Relaxed);
 }

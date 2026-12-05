@@ -4,7 +4,7 @@
 //! 供前端主题切换时同步原生窗口装饰。仅在 Windows 平台实际生效。
 
 /// 切换指定 Webview 窗口的 DWM 沉浸式深色模式。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_dark_mode_for_window(window: tauri::WebviewWindow, dark: bool) {
   #[cfg(target_os = "windows")]
   apply_immersive_dark(&window, dark);

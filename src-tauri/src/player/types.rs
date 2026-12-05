@@ -298,7 +298,7 @@ impl AudioSource { // AudioSource
   }
 }
 
-#[cfg(test)] // 实现
+#[cfg(test)]
 mod network_path_tests {
   use super::AudioSource;
 
@@ -358,7 +358,7 @@ pub struct AudioOutputStatus { // AudioOutputStatus
 
 /// 输出模式：共享混音或 WASAPI 独占。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 pub enum AudioOutputMode { // AudioOutputMode
   #[default]
   Shared, // 共享混音
@@ -367,7 +367,7 @@ pub enum AudioOutputMode { // AudioOutputMode
 
 /// seek 完成事件负载（字段名冻结）。
 #[derive(Clone, Serialize)]
-pub(crate) struct SeekCompletedPayload { // 实现
+pub(crate) struct SeekCompletedPayload {
   pub request_id: u64, // 请求序号
   pub time: f64,       // 目标位置（秒）
 }

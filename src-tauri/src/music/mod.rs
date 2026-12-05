@@ -5,25 +5,25 @@
 pub mod auth;
 pub mod cloud_bridge; // Core 下沉接入（网盘分享链接识别/版本号比较）Tauri command 薄暴露
 pub mod core_bridge; // Core 下沉接入（音质梯子/歌单链接规范化）Tauri command 薄暴露
-pub mod covers; // 实现
-pub mod cue; // 实现
-pub mod files; // 实现
-pub mod library; // 实现
+pub mod covers;
+pub mod cue;
+pub mod files;
+pub mod library;
 pub mod lx_recommend_sheets; // 实现（自移动端 rust 同名模块移植）
 pub mod lx_search;
 pub mod lyric_fetcher;
-pub mod lyrics; // 实现
+pub mod lyrics;
 pub mod palette;
 pub mod playlist_fetcher;
-pub mod scanner; // 实现
+pub mod scanner;
 pub mod sync_bridge; // Core 下沉接入（v2 歌单同步 ops 应用）Tauri command 薄暴露
-pub mod tags; // 实现
-pub mod types; // 实现
+pub mod tags;
+pub mod types;
 pub mod url_resolver;
-pub mod utils; // 实现
+pub mod utils;
 
 // ---------- 共享数据契约（serde 字段名被前端依赖，冻结） ----------
-pub use types::*; // 实现
+pub use types::*;
 
 // ---------- 标签写入 / 远程音源 / 调色板 ----------
 pub use auth::{
@@ -42,10 +42,10 @@ pub use palette::extract_palette;
 pub use url_resolver::{find_alternative_lx_source, get_lx_cover, resolve_qs_play};
 
 // ---------- 封面缓存 ----------
-pub use covers::{clear_cover_cache, get_song_cover, get_song_cover_thumbnail, read_cover_data_url, run_cache_cleanup}; // 实现
+pub use covers::{clear_cover_cache, get_song_cover, get_song_cover_thumbnail, read_cover_data_url, run_cache_cleanup};
 
 // ---------- 歌曲文件与歌词编辑 ----------
-pub use files::{ // 实现
+pub use files::{
   batch_move_music_files, clear_song_background, create_folder, delete_folder, delete_music_file,
   get_song_background, get_song_detail, get_song_lyrics_for_edit, get_song_lyrics_payload,
   is_directory, move_file_to_folder, move_music_file, parse_lyrics_text, read_lyrics_file,
@@ -53,7 +53,7 @@ pub use files::{ // 实现
 };
 
 // ---------- 曲库目录查询与全库扫描 ----------
-pub use library::{ // 实现
+pub use library::{
   add_library_folder, get_folder_children, get_library_album_catalog, get_library_artist_catalog,
   get_library_folders, get_library_hierarchy, get_library_song_paths_by_album,
   get_library_song_paths_by_artist, get_library_song_paths_for_all_view,
@@ -62,7 +62,7 @@ pub use library::{ // 实现
 };
 
 // ---------- 扫描器命令 ----------
-pub use scanner::{ // 实现
+pub use scanner::{
   get_folder_first_song, parse_audio_files, parse_music_folder, scan_folder_as_playlists,
   scan_music_folder,
 };

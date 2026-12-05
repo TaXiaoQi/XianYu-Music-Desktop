@@ -305,15 +305,15 @@
     }
 
     fn test_progress_at(seconds: f64) -> Arc<SharedProgress> { // test_progress_at
-        let sample_rate = 44_100_u32; // 实现
-        let channels = 2_u32; // 实现
-        let samples = (seconds * sample_rate as f64 * channels as f64).round() as u64; // 实现
+        let sample_rate = 44_100_u32;
+        let channels = 2_u32;
+        let samples = (seconds * sample_rate as f64 * channels as f64).round() as u64;
 
-        Arc::new(SharedProgress { // 实现
-            samples_played: Arc::new(AtomicU64::new(samples)), // 实现
-            sample_rate: Arc::new(AtomicU32::new(sample_rate)), // 实现
-            channels: Arc::new(AtomicU32::new(channels)), // 实现
-            visualizer: Arc::new(SharedVisualizer::new()), // 实现
+        Arc::new(SharedProgress {
+            samples_played: Arc::new(AtomicU64::new(samples)),
+            sample_rate: Arc::new(AtomicU32::new(sample_rate)),
+            channels: Arc::new(AtomicU32::new(channels)),
+            visualizer: Arc::new(SharedVisualizer::new()),
             start_failed: Arc::new(AtomicBool::new(false)),
             start_failed_reason: Arc::new(std::sync::Mutex::new(None)),
             buffered: Arc::new(BufferedMonitor::new()),
@@ -326,67 +326,67 @@
 
     #[test]
     fn handle_play_resets_progress_even_when_new_source_cannot_open() { // handle_play_resets_progress_even_when_new_source_cannot_open
-        let progress = test_progress_at(206.0); // 实现
-        let mut current_sink = None; // 实现
-        let mut current_path = String::new(); // 实现
-        let mut is_playing_flag = false; // 实现
-        let mut current_normalizer_handle = None; // 实现
+        let progress = test_progress_at(206.0);
+        let mut current_sink = None;
+        let mut current_path = String::new();
+        let mut is_playing_flag = false;
+        let mut current_normalizer_handle = None;
 
-        let eq_handle = Arc::new(crate::player::equalizer::EqualizerHandle::new( // 实现
-            crate::player::equalizer::EqualizerSettings::default(), // 实现
+        let eq_handle = Arc::new(crate::player::equalizer::EqualizerHandle::new(
+            crate::player::equalizer::EqualizerSettings::default(),
         ));
         let se_handle = Arc::new(crate::player::sound_effect::SoundEffectHandle::new( // 默认音效句柄
             crate::player::sound_effect::SoundEffectSettings::default(), // 默认参数
         )); // 构造完成
-        let user_volume = Arc::new(std::sync::atomic::AtomicU32::new(1.0_f32.to_bits())); // 实现
+        let user_volume = Arc::new(std::sync::atomic::AtomicU32::new(1.0_f32.to_bits()));
 
-        let rig = handle_play( // 实现
-            AudioSource::LocalFile("Z:\\missing\\song.flac".to_string()), // 实现
+        let rig = handle_play(
+            AudioSource::LocalFile("Z:\\missing\\song.flac".to_string()),
             &None,
-            &mut current_sink, // 实现
-            &mut current_path, // 实现
-            &mut is_playing_flag, // 实现
+            &mut current_sink,
+            &mut current_path,
+            &mut is_playing_flag,
             &progress,
             None,
             1.0,
-            &mut current_normalizer_handle, // 实现
+            &mut current_normalizer_handle,
             eq_handle,
             se_handle, // 挂载音效句柄
-            user_volume, // 实现
+            user_volume,
             crate::player::types::PlaybackFeatures::default(),
         );
         assert!(rig.is_none(), "无输出后端时不应有链与无缝装备");
 
-        assert_eq!(progress.samples_played.load(Ordering::Relaxed), 0); // 实现
+        assert_eq!(progress.samples_played.load(Ordering::Relaxed), 0);
     }
 
     #[test]
     fn default_device_monitor_ignores_active_output_display_name() { // default_device_monitor_ignores_active_output_display_name
-        let selected_device_name = None; // 实现
-        let last_default_device_name = Some("CPAL default device".to_string()); // 实现
-        let next_default_device_name = Some("CPAL default device".to_string()); // 实现
-        let active_device_name = Some("WASAPI friendly device".to_string()); // 实现
+        let selected_device_name = None;
+        let last_default_device_name = Some("CPAL default device".to_string());
+        let next_default_device_name = Some("CPAL default device".to_string());
+        let active_device_name = Some("WASAPI friendly device".to_string());
 
-        assert!(!should_restore_for_default_device_change( // 实现
-            &selected_device_name, // 实现
-            &last_default_device_name, // 实现
-            &next_default_device_name, // 实现
-            &active_device_name, // 实现
+        assert!(!should_restore_for_default_device_change(
+            &selected_device_name,
+            &last_default_device_name,
+            &next_default_device_name,
+            &active_device_name,
         ));
     }
 
     #[test]
     fn default_device_monitor_ignores_transient_enumeration_failure() {
-        let selected_device_name = None; // 实现
+        let selected_device_name = None;
         let last_default_device_name = Some("扬声器".to_string());
         let next_default_device_name: Option<String> = None;
         let active_device_name = Some("扬声器".to_string());
 
-        assert!(!should_restore_for_default_device_change( // 实现
-            &selected_device_name, // 实现
-            &last_default_device_name, // 实现
-            &next_default_device_name, // 实现
-            &active_device_name, // 实现
+        assert!(!should_restore_for_default_device_change(
+            &selected_device_name,
+            &last_default_device_name,
+            &next_default_device_name,
+            &active_device_name,
         ));
     }
 

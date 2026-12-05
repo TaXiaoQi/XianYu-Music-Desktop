@@ -9,6 +9,7 @@ use tauri::State;
 
 use crate::database::DbState;
 use crate::music::utils::{format_distribution_bucket, is_lossless_audio};
+use xianyu_core::error::CommandError;
 
 use super::support::{
     current_unix_secs, error_text, int_cell, is_meaningless_name, loose_text, maybe_int,
@@ -75,7 +76,7 @@ fn count_meaningful_column(conn: &rusqlite::Connection, column: &str) -> Result<
 
 /// 统计每种音频格式各有多少首。
 #[tauri::command]
-pub fn get_format_distribution(db: State<'_, DbState>) -> Result<FormatDistribution, String> {
+pub fn get_format_distribution(db: State<'_, DbState>) -> Result<FormatDistribution, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
 
     let mut stmt = conn
@@ -121,7 +122,7 @@ pub fn get_format_distribution(db: State<'_, DbState>) -> Result<FormatDistribut
 
 /// 统计音质四档各有多少首。分档优先级：Hi-Res > 无损 > 高码率 > 其余。
 #[tauri::command]
-pub fn get_quality_distribution(db: State<'_, DbState>) -> Result<QualityDistribution, String> {
+pub fn get_quality_distribution(db: State<'_, DbState>) -> Result<QualityDistribution, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
 
     let mut stmt = conn
@@ -166,7 +167,7 @@ pub fn get_quality_distribution(db: State<'_, DbState>) -> Result<QualityDistrib
 /// 曲库规模汇总。本月新增按「最近 30 天」的滑动窗口计，
 /// 不严格对齐自然月的初一。
 #[tauri::command]
-pub fn get_library_stats(db: State<'_, DbState>) -> Result<LibraryStats, String> {
+pub fn get_library_stats(db: State<'_, DbState>) -> Result<LibraryStats, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
 
     let (song_total, seconds_total, bytes_total): (i64, i64, i64) = conn

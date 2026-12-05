@@ -80,5 +80,5 @@ pub(in crate::player) fn wipe_progress_bookkeeping(progress: &Arc<SharedProgress
     if let Ok(mut reason_slot) = progress.start_failed_reason.lock() {
         *reason_slot = None;
     }
-    progress.visualizer.reset(); // 实现
+    progress.visualizer.reset();
 }

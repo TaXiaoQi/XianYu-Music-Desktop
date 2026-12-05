@@ -18,6 +18,8 @@
 
 use std::sync::Mutex;
 
+use xianyu_core::error::CommandError;
+
 use tauri::{
     menu::{AboutMetadata, CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     AppHandle, Runtime,
@@ -393,6 +395,6 @@ pub fn apply_app_menu(_app: &AppHandle, _language: &str) -> tauri::Result<()> {
 
 /// 前端命令：应用内语言设置变化时重建菜单（'zh-CN' / 'zh-TW' / 'en-US'）
 #[tauri::command]
-pub(crate) fn set_app_menu_language(app: AppHandle, language: String) -> Result<(), String> {
-    apply_app_menu(&app, &language).map_err(|error| error.to_string())
+pub(crate) fn set_app_menu_language(app: AppHandle, language: String) -> Result<(), CommandError> {
+    apply_app_menu(&app, &language).map_err(|error| CommandError::internal(error.to_string()))
 }

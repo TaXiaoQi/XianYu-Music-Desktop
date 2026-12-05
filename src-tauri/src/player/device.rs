@@ -2,10 +2,11 @@
 // 当前输出状态查询；另提供播放线程复用的默认设备读取与状态广播工具。
 // 事件名与命令签名对前端/播放线程冻结。
 
-use crate::player::types::{ // 实现
+use crate::player::types::{
   AudioCommand, AudioDevice, AudioDeviceFormat, AudioDeviceFormats, AudioOutputMode,
   AudioOutputStatus, PlayerState,
 };
+use xianyu_core::error::CommandError;
 use cpal::traits::{HostTrait, DeviceTrait};
 use std::collections::HashSet;
 use std::sync::{Mutex, Arc};
@@ -15,9 +16,14 @@ use tauri::{AppHandle, Emitter};
 const OUTPUT_STATUS_EVENT: &str = "audio-output-device-changed";
 
 /// 命令投递的统一封装（锁失败/发送失败统一转文本错误）。
-fn post_command(state: &tauri::State<PlayerState>, command: AudioCommand) -> Result<(), String> {
-  let sender = state.tx.lock().map_err(|e| e.to_string())?;
-  sender.send(command).map_err(|e| e.to_string())
+fn post_command(state: &tauri::State<PlayerState>, command: AudioCommand) -> Result<(), CommandError> {
+  let sender = state
+    .tx
+    .lock()
+    .map_err(|e| CommandError::internal(e.to_string()))?;
+  sender
+    .send(command)
+    .map_err(|e| CommandError::internal(e.to_string()))
 }
 
 /// 抽取某设备的输出配置区间，按“声道+采样率区间+格式名”去重。
@@ -50,8 +56,10 @@ fn extract_supported_formats(device: &cpal::Device) -> Vec<AudioDeviceFormat> {
 }
 
 /// 汇总主机全部输出设备与支持格式；取不到名字的设备跳过。
-fn gather_device_catalog(host: &cpal::Host) -> Result<Vec<AudioDeviceFormats>, String> {
-  let devices = host.output_devices().map_err(|e| e.to_string())?;
+fn gather_device_catalog(host: &cpal::Host) -> Result<Vec<AudioDeviceFormats>, CommandError> {
+  let devices = host
+    .output_devices()
+    .map_err(|e| CommandError::internal(e.to_string()))?;
   let mut catalog = Vec::new();
 
   for device in devices {
@@ -70,8 +78,10 @@ fn gather_device_catalog(host: &cpal::Host) -> Result<Vec<AudioDeviceFormats>, S
 }
 
 /// 仅枚举输出设备名称列表。
-fn gather_device_names(host: &cpal::Host) -> Result<Vec<AudioDevice>, String> {
-  let devices = host.output_devices().map_err(|e| e.to_string())?;
+fn gather_device_names(host: &cpal::Host) -> Result<Vec<AudioDevice>, CommandError> {
+  let devices = host
+    .output_devices()
+    .map_err(|e| CommandError::internal(e.to_string()))?;
   let mut names = Vec::new();
 
   for device in devices {
@@ -102,18 +112,18 @@ fn alsa_hw_device_entries(existing: &[AudioDevice]) -> Vec<AudioDevice> {
     .collect()
 }
 
-#[tauri::command] // 实现
-pub async fn get_audio_device_formats() -> Result<Vec<AudioDeviceFormats>, String> {
+#[tauri::command]
+pub async fn get_audio_device_formats() -> Result<Vec<AudioDeviceFormats>, CommandError> {
   tauri::async_runtime::spawn_blocking(|| {
     let host = cpal::default_host();
     gather_device_catalog(&host)
   })
   .await
-  .map_err(|why| why.to_string())?
+  .map_err(|why| CommandError::internal(why.to_string()))?
 }
 
-#[tauri::command] // 实现
-pub async fn get_output_devices() -> Result<Vec<AudioDevice>, String> {
+#[tauri::command]
+pub async fn get_output_devices() -> Result<Vec<AudioDevice>, CommandError> {
   // 输出设备列表
   tauri::async_runtime::spawn_blocking(|| {
     // 阻塞线程枚举
@@ -121,30 +131,33 @@ pub async fn get_output_devices() -> Result<Vec<AudioDevice>, String> {
     gather_device_names(&host)
   }) // 枚举完成
   .await // 等待结果
-  .map_err(|why| why.to_string())?
+  .map_err(|why| CommandError::internal(why.to_string()))?
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_output_device( // set_output_device
   device_id: Option<String>,
   state: tauri::State<PlayerState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
   post_command(&state, AudioCommand::SetDevice(device_id))
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_audio_output_mode( // set_audio_output_mode
   output_mode: AudioOutputMode,
   state: tauri::State<PlayerState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
   post_command(&state, AudioCommand::SetOutputMode(output_mode))
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_current_output_device( // get_current_output_device
   state: tauri::State<PlayerState>,
-) -> Result<AudioOutputStatus, String> { // 实现
-  let guard = state.output_status.lock().map_err(|e| e.to_string())?;
+) -> Result<AudioOutputStatus, CommandError> {
+  let guard = state
+    .output_status
+    .lock()
+    .map_err(|e| CommandError::internal(e.to_string()))?;
   Ok(guard.clone())
 }
 
@@ -189,13 +202,15 @@ pub(crate) fn emit_output_status( // emit_output_status
 pub fn create_aggregate_device(
   name: String,
   sub_device_names: Vec<String>,
-) -> Result<(u32, String), String> {
+) -> Result<(u32, String), CommandError> {
   super::output::aggregate::create_aggregate_device(&name, &sub_device_names)
+    .map_err(CommandError::from)
 }
 
 /// 销毁本会话创建的 macOS 聚合设备（AudioDeviceID 不跨重启有效）。
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn destroy_aggregate_device(composite_device_id: u32) -> Result<(), String> {
+pub fn destroy_aggregate_device(composite_device_id: u32) -> Result<(), CommandError> {
   super::output::aggregate::destroy_aggregate_device(composite_device_id)
+    .map_err(CommandError::from)
 }

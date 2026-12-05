@@ -230,7 +230,7 @@ pub(crate) fn song_from_cached_remote_file( // song_from_cached_remote_file
   source: &RemoteSourceCredentials,
   file: &RemoteFileEntry,
   cache_path: &Path,
-) -> Option<Song> { // 实现
+) -> Option<Song> {
   let uri = file.remote_uri(&source.id);
   let format = extension_of(&file.remote_path);
   let mut merged = parse_song_from_file(cache_path, &uri, &format)?;
@@ -507,7 +507,7 @@ fn stamp_remote_ownership(
   conn: &rusqlite::Connection,
   source: &RemoteSourceCredentials,
   files: &[RemoteFileEntry],
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   let mut stmt = conn
     .prepare(
       "UPDATE songs
@@ -535,7 +535,7 @@ fn persist_sync_results(
   files: &[RemoteFileEntry],
   songs: &[Song],
   cache_updates: &[(String, String)],
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   let mut conn = db_conn.lock().map_err(|e| e.to_string())?;
 
   // 本次扫描未再出现的旧歌曲需要清理。
@@ -609,11 +609,11 @@ async fn fetch_dir_cover(
 }
 
 /// 同步一个远程音源：遍历目录 → 逐文件增量解析 → 事务落库。
-pub(crate) async fn sync_source( // 实现
+pub(crate) async fn sync_source(
   app: AppHandle,
   db_conn: Arc<Mutex<rusqlite::Connection>>,
   source: RemoteSourceCredentials,
-) -> Result<RemoteSyncResult, String> { // 实现
+) -> Result<RemoteSyncResult, String> {
   publish_sync_progress(
     &app,
     &source.id,

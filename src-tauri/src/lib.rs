@@ -17,7 +17,7 @@ mod path_queries;
 mod sleep_timer; mod statistics; mod system_audio; mod system_fonts;
 mod system_info; mod taskbar; mod toolbox; mod tray_capture; mod tray_daemon; mod webview_settings;
 mod window_boundary; mod window_foreground; mod window_fullscreen; mod window_material; mod window_theme;
-mod window_z_order; // 实现
+mod window_z_order;
 
 // ---- 命令导入：运行时与应用生命周期 ----
 use app_menu::set_app_menu_language;
@@ -147,7 +147,7 @@ use host_crypto::{
 };
 
 // ---- 命令导入：音乐库与歌曲元数据 ----
-use music::{ // 实现
+use music::{
     add_library_folder,
     apply_sync_ops,
     authed_request,
@@ -217,7 +217,7 @@ use music::{ // 实现
 };
 
 // ---- 命令导入：播放引擎与流缓存 ----
-use player::{ // 实现
+use player::{
     clear_ab_loop,
     clear_stream_cache,
     copy_stream_cache,
@@ -313,7 +313,7 @@ use plugins::{
 };
 
 // ---- 命令导入：远程音源 ----
-use remote::{ // 实现
+use remote::{
     add_remote_source,
     clear_remote_cache,
     get_remote_cache_usage,
@@ -328,7 +328,7 @@ use remote::{ // 实现
 
 // ---- 命令导入：皮肤 / 统计 / 系统信息 ----
 use skin_image::import_skin_image;
-use statistics::{ // 实现
+use statistics::{
     add_to_history,
     clear_recent_history,
     export_statistics_file,
@@ -359,7 +359,7 @@ use system_info::{
 };
 
 // ---- 命令导入：任务栏窗口 ----
-use taskbar::{ // 实现
+use taskbar::{
     get_taskbar_tray_geometry,
     install_taskbar_zorder_guard,
     refresh_taskbar_window_topmost,
@@ -368,7 +368,7 @@ use taskbar::{ // 实现
 };
 
 // ---- 命令导入：工具箱（下载 / 更新 / 外部程序 / 对话框存取） ----
-use toolbox::{ // 实现
+use toolbox::{
     apply_rename,
     build_download_basename,
     check_update_by_rust,
@@ -482,9 +482,9 @@ fn dispatch_run_event(app_handle: &tauri::AppHandle, event: tauri::RunEvent) {
     let _ = (app_handle, event);
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)] // 实现
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(dependency_on_unit_never_type_fallback)]
-pub fn run() { // run
+pub fn run() {
     claim_windows_app_model_id();
     maybe_disable_gpu_for_startup();
 
@@ -517,7 +517,7 @@ pub fn run() { // run
         let builder = tauri::Builder::default();
         builder
     }
-        .on_window_event(|window, event| { // 实现
+        .on_window_event(|window, event| {
             let main_window_gone = window.label() == "main";
             if main_window_gone {
                 if let tauri::WindowEvent::Resized(_) = event {
@@ -541,18 +541,18 @@ pub fn run() { // run
         .on_menu_event(|app, event| {
             crate::app_runtime::handle_app_menu_event(app, event.id().as_ref());
         })
-        .invoke_handler(tauri::generate_handler![ // 实现
+        .invoke_handler(tauri::generate_handler![
             convert_audio,
             detect_ffmpeg,
             probe_audio_duration,
             trim_audio,
-            scan_music_folder, // 实现
-            parse_audio_files, // 实现
-            parse_music_folder, // 实现
-            scan_folder_as_playlists, // 实现
-            get_song_cover_thumbnail, // 实现
-            get_song_cover, // 实现
-            read_cover_data_url, // 实现
+            scan_music_folder,
+            parse_audio_files,
+            parse_music_folder,
+            scan_folder_as_playlists,
+            get_song_cover_thumbnail,
+            get_song_cover,
+            read_cover_data_url,
             extract_palette,
             path_queries::filter_paths_within_folder,
             path_queries::find_deepest_owning_root,
@@ -573,27 +573,27 @@ pub fn run() { // run
             get_auth_base_url,
             set_auth_api_secret,
             get_auth_api_secret,
-            clear_cover_cache, // 实现
-            read_lyrics_file, // 实现
+            clear_cover_cache,
+            read_lyrics_file,
             parse_lyrics_text, // 歌词解析命令
-            get_song_lyrics_payload, // 实现
-            get_song_lyrics_for_edit, // 实现
-            save_song_lyrics, // 实现
-            save_song_info, // 实现
+            get_song_lyrics_payload,
+            get_song_lyrics_for_edit,
+            save_song_lyrics,
+            save_song_info,
             save_song_background,
             get_song_background,
             clear_song_background,
-            get_song_detail, // 实现
-            batch_move_music_files, // 实现
-            move_music_file, // 实现
-            show_in_folder, // 实现
-            delete_music_file, // 实现
+            get_song_detail,
+            batch_move_music_files,
+            move_music_file,
+            show_in_folder,
+            delete_music_file,
             play_audio,
             probe_cloud_head_meta,
     load_cloud_meta_index,
             probe_cloud_track_meta,
             log_cloud_meta_diag,
-            update_playback_metadata, // 实现
+            update_playback_metadata,
             dlna_search_devices,
             dlna_cast_set_uri,
             dlna_cast_play,
@@ -629,15 +629,15 @@ pub fn run() { // run
             control_channel_push_state,
             control_channel_push_now_playing,
             control_channel_push_position,
-            pause_audio, // 实现
+            pause_audio,
             stop_audio,
-            resume_audio, // 实现
+            resume_audio,
             seek_audio,
             set_ab_loop,
             clear_ab_loop,
             get_ab_loop,
             set_volume,
-            get_playback_progress, // 实现
+            get_playback_progress,
             get_playback_duration,
             get_playback_ready,
             get_playback_start_failed,
@@ -646,10 +646,10 @@ pub fn run() { // run
             set_playback_features,
             cancel_prepare_next,
             prepare_next_track,
-            get_audio_visualizer_samples, // 实现
-            get_track_loudness_info, // 实现
-            update_loudness_settings, // 实现
-            set_equalizer_settings, // 实现
+            get_audio_visualizer_samples,
+            get_track_loudness_info,
+            update_loudness_settings,
+            set_equalizer_settings,
             set_sound_effect_settings, // 音效参数命令
             plugin_host_scan_plugins,
             plugin_host_get_rack,
@@ -663,19 +663,19 @@ pub fn run() { // run
             plugin_host_close_editor,
             plugin_host_editor_states,
             plugin_host_take_process_error,
-            preview_rename, // 实现
-            apply_rename, // 实现
-            get_output_devices, // 实现
-            get_current_output_device, // 实现
+            preview_rename,
+            apply_rename,
+            get_output_devices,
+            get_current_output_device,
             get_audio_device_formats,
-            set_output_device, // 实现
-            set_audio_output_mode, // 实现
+            set_output_device,
+            set_audio_output_mode,
             get_audio_diagnostics, // 音频诊断面板轮询
             #[cfg(target_os = "macos")]
             create_aggregate_device,
             #[cfg(target_os = "macos")]
             destroy_aggregate_device,
-            set_prevent_sleep, // 实现
+            set_prevent_sleep,
             set_stream_cache_max_size,
             set_stream_cache_dir,
             get_stream_cache_dir,
@@ -684,80 +684,80 @@ pub fn run() { // run
             is_stream_cached,
             copy_stream_cache,
             prefetch_audio_head,
-            get_library_folders, // 实现
-            is_directory, // 实现
-            save_artist_avatar, // 实现
-            add_library_folder, // 实现
-            remove_library_folder, // 实现
-            get_library_songs_cached, // 实现
+            get_library_folders,
+            is_directory,
+            save_artist_avatar,
+            add_library_folder,
+            remove_library_folder,
+            get_library_songs_cached,
             search_library_songs,
-            get_library_artist_catalog, // 实现
-            get_library_album_catalog, // 实现
-            get_library_song_paths_by_artist, // 实现
-            get_library_song_paths_by_album, // 实现
-            get_library_song_paths_for_all_view, // 实现
-            get_library_song_paths_for_folder_view, // 实现
-            get_remote_sources, // 实现
-            test_remote_source, // 实现
-            add_remote_source, // 实现
-            update_remote_source, // 实现
-            remove_remote_source, // 实现
-            sync_remote_source, // 实现
-            precache_remote_song, // 实现
-            get_remote_cache_usage, // 实现
-            clear_remote_cache, // 实现
-            list_remote_directory, // 实现
-            scan_library, // 实现
-            get_library_hierarchy, // 实现
-            get_folder_children, // 实现
-            create_folder, // 实现
-            delete_folder, // 实现
-            move_file_to_folder, // 实现
-            get_folder_first_song, // 实现
-            get_library_stats, // 实现
-            add_to_history, // 实现
-            record_play, // 实现
-            get_recent_history, // 实现
-            get_favorite_artist_catalog, // 实现
-            get_favorite_album_catalog, // 实现
-            get_favorite_song_paths_view, // 实现
-            get_recent_album_catalog, // 实现
-            get_recent_song_paths_view, // 实现
-            get_recent_playlist_catalog, // 实现
-            import_recent_history, // 实现
-            export_statistics_file, // 实现
-            preview_statistics_import, // 实现
-            import_statistics_file, // 实现
-            remove_from_recent_history, // 实现
-            remove_songs_from_history_and_statistics, // 实现
-            clear_recent_history, // 实现
+            get_library_artist_catalog,
+            get_library_album_catalog,
+            get_library_song_paths_by_artist,
+            get_library_song_paths_by_album,
+            get_library_song_paths_for_all_view,
+            get_library_song_paths_for_folder_view,
+            get_remote_sources,
+            test_remote_source,
+            add_remote_source,
+            update_remote_source,
+            remove_remote_source,
+            sync_remote_source,
+            precache_remote_song,
+            get_remote_cache_usage,
+            clear_remote_cache,
+            list_remote_directory,
+            scan_library,
+            get_library_hierarchy,
+            get_folder_children,
+            create_folder,
+            delete_folder,
+            move_file_to_folder,
+            get_folder_first_song,
+            get_library_stats,
+            add_to_history,
+            record_play,
+            get_recent_history,
+            get_favorite_artist_catalog,
+            get_favorite_album_catalog,
+            get_favorite_song_paths_view,
+            get_recent_album_catalog,
+            get_recent_song_paths_view,
+            get_recent_playlist_catalog,
+            import_recent_history,
+            export_statistics_file,
+            preview_statistics_import,
+            import_statistics_file,
+            remove_from_recent_history,
+            remove_songs_from_history_and_statistics,
+            clear_recent_history,
             reset_local_statistics,
-            get_behavior_stats, // 实现
+            get_behavior_stats,
             get_listen_durations,
-            get_quality_distribution, // 实现
-            get_format_distribution, // 实现
-            clear_all_app_data, // 实现
-            open_external_program, // 实现
+            get_quality_distribution,
+            get_format_distribution,
+            clear_all_app_data,
+            open_external_program,
             register_external_program,
             register_download_directory,
-            file_exists, // 实现
-            refresh_folder_songs, // 实现
-            set_mini_boundary_enabled, // 实现
+            file_exists,
+            refresh_folder_songs,
+            set_mini_boundary_enabled,
             set_immersive_fullscreen,
             refresh_immersive_fullscreen,
             smart_toggle_maximize,
-            get_window_material_capabilities, // 实现
+            get_window_material_capabilities,
             refresh_window_material_active_state, // 窗口材质刷新命令
             set_window_opaque_state, // 窗口不透明态运行时切换（缩放动画恢复与毛玻璃互切）
-            get_foreground_fullscreen_state, // 实现
-            set_dark_mode_for_window, // 实现
+            get_foreground_fullscreen_state,
+            set_dark_mode_for_window,
             force_window_foreground,
             describe_foreground_window,
             start_tray_mouse_capture,
             stop_tray_mouse_capture,
-            refresh_current_window_topmost, // 实现
-            start_topmost_guard, // 实现
-            stop_topmost_guard, // 实现
+            refresh_current_window_topmost,
+            start_topmost_guard,
+            stop_topmost_guard,
             plugin_http_request,
             plugin_http_request_binary,
             cloud_proxy,
@@ -788,23 +788,23 @@ pub fn run() { // run
             import_skin_image,
             proxy_image,
             download_audio_to_temp,
-            download_video_to_cache, // 实现
-            remove_cached_background_video, // 实现
+            download_video_to_cache,
+            remove_cached_background_video,
             mv_proxy_url,
             recognize_system_audio,
             cancel_recognize_system_audio,
-            consume_pending_open_paths, // 实现
+            consume_pending_open_paths,
             consume_pending_deep_links,
-            get_system_fonts, // 实现
+            get_system_fonts,
             get_system_info,
             get_machine_id,
-            import_lyrics_font, // 实现
-            read_lyrics_font_data_url, // 实现
-            setup_taskbar_window, // 实现
-            get_taskbar_tray_geometry, // 实现
-            install_taskbar_zorder_guard, // 实现
-            refresh_taskbar_window_topmost, // 实现
-            uninstall_taskbar_zorder_guard, // 实现
+            import_lyrics_font,
+            read_lyrics_font_data_url,
+            setup_taskbar_window,
+            get_taskbar_tray_geometry,
+            install_taskbar_zorder_guard,
+            refresh_taskbar_window_topmost,
+            uninstall_taskbar_zorder_guard,
             exit_app,
             restart_app,
             get_network_proxy,
@@ -812,9 +812,9 @@ pub fn run() { // run
             test_network_proxy,
             update_native_tray_menu,
             tray_heartbeat,
-            set_gpu_acceleration, // 实现
-            check_update_by_rust, // 实现
-            download_update_file, // 实现
+            set_gpu_acceleration,
+            check_update_by_rust,
+            download_update_file,
             download_online_song,
             decrypt_qmc_file,
             download_wallpaper, // 壁纸下载命令

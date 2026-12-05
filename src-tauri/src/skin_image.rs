@@ -5,6 +5,7 @@ use std::{
 
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
+use xianyu_core::error::CommandError;
 
 fn skin_images_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -36,10 +37,12 @@ fn normalize_skin_image_extension(source: &Path) -> Result<&'static str, String>
 }
 
 #[tauri::command]
-pub fn import_skin_image(app: AppHandle, source_path: String) -> Result<String, String> {
+pub fn import_skin_image(app: AppHandle, source_path: String) -> Result<String, CommandError> {
     let source = PathBuf::from(source_path);
     if !source.is_file() {
-        return Err("Selected skin image file does not exist".to_string());
+        return Err(CommandError::not_found(
+            "Selected skin image file does not exist",
+        ));
     }
 
     let extension = normalize_skin_image_extension(&source)?;

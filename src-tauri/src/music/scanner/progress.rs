@@ -29,7 +29,7 @@ const MIN_EMIT_GAP_MS: u64 = 200;
 
 /// 进度帧负载。serde 字段名是前端契约：只能调整声明排布，不能改名。
 #[derive(Serialize, Clone)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 struct ScanFrame {
   failed: bool,
   done: bool,
@@ -44,7 +44,7 @@ struct ScanFrame {
 
 /// 批量增量帧负载。serde 字段名是前端契约：同上，只动排布不动名。
 #[derive(Serialize, Clone)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 struct BatchDelta {
   folder_total: usize,
   folder_index: usize,
@@ -66,8 +66,8 @@ fn unix_millis_now() -> u64 {
 /// 扫描进度上报器。
 ///
 /// 句柄可克隆并带入 rayon 解析线程并发推进：计数走原子量，增量缓冲走互斥锁。
-#[derive(Clone)] // 实现
-pub(crate) struct ScanProgressReporter { // 实现
+#[derive(Clone)]
+pub(crate) struct ScanProgressReporter {
   handle: AppHandle,
   scope_folder: String,
   scope_index: usize,

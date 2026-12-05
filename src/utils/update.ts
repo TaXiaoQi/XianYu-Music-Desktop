@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { updateApi } from "../services/tauri/updateApi";
-import { tauriInvoke } from "../services/tauri/invoke";
+import { normalizeCommandError, tauriInvoke } from "../services/tauri/invoke";
 import { getAuthBaseUrl, signedRequest } from "../services/auth/authService";
 import { getDeviceId } from "../services/domain/usageStats";
 import { assertSafeOutboundUrl } from "./urlGuard";
@@ -80,7 +80,7 @@ export async function fetchLatestRelease(
             payload = JSON.parse(rawJson);
         } catch (error) {
             throw new Error(
-                `[Rust Backend] ${error instanceof Error ? error.message : String(error)}`,
+                `[Rust Backend] ${normalizeCommandError(error).message}`,
                 { cause: error },
             );
         }

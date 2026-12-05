@@ -1,3 +1,4 @@
+use crate::error::CommandError;
 use keyring::Entry;
 use serde::Serialize;
 use serde_json::Value;
@@ -162,7 +163,7 @@ pub async fn authed_request(
     action: String,
     body: Value,
     fetch_timeout_ms: Option<u64>,
-) -> Result<Value, String> {
+) -> Result<Value, CommandError> {
     let base_url = read_base_url(&app_handle);
     let url = format!("{}/?action={}", base_url, action);
     let api_secret = read_api_secret(&app_handle);
@@ -176,6 +177,7 @@ pub async fn authed_request(
         &api_secret,
     )
     .await
+    .map_err(CommandError::network)
 }
 
 async fn do_signed_post(
@@ -272,15 +274,15 @@ pub async fn save_auth_credentials(
     app_handle: AppHandle,
     token: String,
     user: Value,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     tauri::async_runtime::spawn_blocking(move || save_token_to_keyring(&token))
         .await
-        .map_err(|e| format!("keyring 任务失败: {e}"))??;
+        .map_err(|e| CommandError::internal(format!("keyring 任务失败: {e}")))??;
 
     let user_path = user_file_path(&app_handle)?;
-    let user_json =
-        serde_json::to_string_pretty(&user).map_err(|e| format!("user 序列化失败: {e}"))?;
-    fs::write(&user_path, user_json).map_err(|e| format!("user 文件写入失败: {e}"))?;
+    let user_json = serde_json::to_string_pretty(&user)
+        .map_err(|e| CommandError::internal(format!("user 序列化失败: {e}")))?;
+    fs::write(&user_path, user_json).map_err(|e| CommandError::io(format!("user 文件写入失败: {e}")))?;
 
     Ok(())
 }
@@ -288,10 +290,10 @@ pub async fn save_auth_credentials(
 #[tauri::command]
 pub async fn get_auth_credentials(
     app_handle: AppHandle,
-) -> Result<Option<AuthCredentials>, String> {
+) -> Result<Option<AuthCredentials>, CommandError> {
     let token = tauri::async_runtime::spawn_blocking(|| read_token_from_keyring())
         .await
-        .map_err(|e| format!("keyring 任务失败: {e}"))?;
+        .map_err(|e| CommandError::internal(format!("keyring 任务失败: {e}")))?;
 
     let Some(token) = token else {
         return Ok(None);
@@ -299,9 +301,10 @@ pub async fn get_auth_credentials(
 
     let user_path = user_file_path(&app_handle)?;
     let user: Value = if user_path.exists() {
-        let content =
-            fs::read_to_string(&user_path).map_err(|e| format!("user 文件读取失败: {e}"))?;
-        serde_json::from_str(&content).map_err(|e| format!("user JSON 解析失败: {e}"))?
+        let content = fs::read_to_string(&user_path)
+            .map_err(|e| CommandError::io(format!("user 文件读取失败: {e}")))?;
+        serde_json::from_str(&content)
+            .map_err(|e| CommandError::invalid_argument(format!("user JSON 解析失败: {e}")))?
     } else {
         Value::Null
     };
@@ -310,10 +313,10 @@ pub async fn get_auth_credentials(
 }
 
 #[tauri::command]
-pub async fn clear_auth_credentials(app_handle: AppHandle) -> Result<(), String> {
+pub async fn clear_auth_credentials(app_handle: AppHandle) -> Result<(), CommandError> {
     tauri::async_runtime::spawn_blocking(|| delete_token_from_keyring())
         .await
-        .map_err(|e| format!("keyring 任务失败: {e}"))??;
+        .map_err(|e| CommandError::internal(format!("keyring 任务失败: {e}")))??;
 
     let user_path = user_file_path(&app_handle)?;
     if user_path.exists() {
@@ -324,7 +327,7 @@ pub async fn clear_auth_credentials(app_handle: AppHandle) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn set_auth_base_url(app_handle: AppHandle, base_url: String) -> Result<(), String> {
+pub async fn set_auth_base_url(app_handle: AppHandle, base_url: String) -> Result<(), CommandError> {
     let trimmed = base_url.trim();
     let url = if trimmed.is_empty() {
         DEFAULT_AUTH_BASE_URL.to_string()
@@ -333,32 +336,32 @@ pub async fn set_auth_base_url(app_handle: AppHandle, base_url: String) -> Resul
     };
 
     let path = base_url_file_path(&app_handle)?;
-    fs::write(&path, &url).map_err(|e| format!("base_url 文件写入失败: {e}"))?;
+    fs::write(&path, &url).map_err(|e| CommandError::io(format!("base_url 文件写入失败: {e}")))?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn get_auth_base_url(app_handle: AppHandle) -> Result<String, String> {
+pub async fn get_auth_base_url(app_handle: AppHandle) -> Result<String, CommandError> {
     Ok(read_base_url(&app_handle))
 }
 
 #[tauri::command]
-pub async fn set_auth_api_secret(app_handle: AppHandle, api_secret: String) -> Result<(), String> {
+pub async fn set_auth_api_secret(app_handle: AppHandle, api_secret: String) -> Result<(), CommandError> {
     let trimmed = api_secret.trim();
     let path = api_secret_file_path(&app_handle)?;
     // 空值 = 恢复内置默认密钥：删除文件而不是把默认密钥写盘（明文落盘）。
     if trimmed.is_empty() {
         if path.exists() {
-            fs::remove_file(&path).map_err(|e| format!("api_secret 删除失败: {e}"))?;
+            fs::remove_file(&path).map_err(|e| CommandError::io(format!("api_secret 删除失败: {e}")))?;
         }
         return Ok(());
     }
-    fs::write(&path, trimmed).map_err(|e| format!("api_secret 文件写入失败: {e}"))?;
+    fs::write(&path, trimmed).map_err(|e| CommandError::io(format!("api_secret 文件写入失败: {e}")))?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn get_auth_api_secret(app_handle: AppHandle) -> Result<String, String> {
+pub async fn get_auth_api_secret(app_handle: AppHandle) -> Result<String, CommandError> {
     let secret = read_api_secret(&app_handle);
     Ok(if secret == DEFAULT_API_SECRET {
         String::new()

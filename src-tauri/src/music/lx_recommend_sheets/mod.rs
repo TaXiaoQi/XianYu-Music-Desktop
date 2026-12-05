@@ -1,6 +1,7 @@
 // lx_recommend_sheets shim：四平台推荐歌单聚合实现统一在共享 core
 // （xianyu_core::music::lx_recommend_sheets），端侧仅保留 Tauri 命令包装
 // （command 参数为 owned 值、聚合结果包装为 Result）。
+use crate::error::CommandError;
 pub(crate) use xianyu_core::music::lx_recommend_sheets::{
     LxRecommendSheetsResult, LxRecommendTagsResult,
 };
@@ -9,7 +10,7 @@ pub(crate) use xianyu_core::music::lx_recommend_sheets::{
 #[tauri::command]
 pub async fn lx_recommend_sheet_tags(
     sources: Vec<String>,
-) -> Result<LxRecommendTagsResult, String> {
+) -> Result<LxRecommendTagsResult, CommandError> {
     Ok(xianyu_core::music::lx_recommend_sheets::lx_recommend_sheet_tags(&sources).await)
 }
 
@@ -20,9 +21,10 @@ pub async fn lx_recommend_sheets_by_tag(
     tag_id: String,
     digest: String,
     page: u32,
-) -> Result<LxRecommendSheetsResult, String> {
+) -> Result<LxRecommendSheetsResult, CommandError> {
     xianyu_core::music::lx_recommend_sheets::lx_recommend_sheets_by_tag(
         &source, &tag_id, &digest, page,
     )
     .await
+    .map_err(CommandError::from)
 }

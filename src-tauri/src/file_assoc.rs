@@ -258,8 +258,12 @@ mod platform {
 
 /// 让指定扩展名出现在/移出「选择应用以打开」列表（并尽力设默认）。
 #[tauri::command]
-pub fn set_audio_file_associations(enabled: Vec<String>, disabled: Vec<String>) -> Result<(), String> {
+pub fn set_audio_file_associations(
+    enabled: Vec<String>,
+    disabled: Vec<String>,
+) -> Result<(), xianyu_core::error::CommandError> {
     platform::set(&enabled, &disabled)
+        .map_err(|e| xianyu_core::error::CommandError::internal(e))
 }
 
 /// 读回 HKCU 里当前已关联（出现在「打开方式」列表）的扩展名。
@@ -354,15 +358,18 @@ mod mac_default {
 /// 生效——LaunchServices 按 bundle 注册，dev 裸二进制无 bundle 不适用。
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn set_macos_default_audio_player(app: tauri::AppHandle) -> Result<(), String> {
+pub fn set_macos_default_audio_player(app: tauri::AppHandle) -> Result<(), xianyu_core::error::CommandError> {
     let bundle_id = app.config().identifier.clone();
     mac_default::set_default_audio_player(&bundle_id)
+        .map_err(|e| xianyu_core::error::CommandError::internal(e))
 }
 
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-pub fn set_macos_default_audio_player(_app: tauri::AppHandle) -> Result<(), String> {
-    Err("仅 macOS 支持设为默认音频播放器".to_string())
+pub fn set_macos_default_audio_player(_app: tauri::AppHandle) -> Result<(), xianyu_core::error::CommandError> {
+    Err(xianyu_core::error::CommandError::unsupported(
+        "仅 macOS 支持设为默认音频播放器",
+    ))
 }
 
 #[cfg(test)]

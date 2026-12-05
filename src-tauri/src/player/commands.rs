@@ -22,16 +22,17 @@ use std::path::{Path};
 use std::sync::atomic::{Ordering};
 use core::time::Duration;
 use tauri::{Emitter};
+use xianyu_core::error::CommandError;
 
 /// 远端歌词缓存就绪事件名（前端契约冻结）。
-const REMOTE_LYRICS_CACHE_READY_EVENT: &str = "remote-lyrics-cache-ready"; // 实现
+const REMOTE_LYRICS_CACHE_READY_EVENT: &str = "remote-lyrics-cache-ready";
 
 /// 在线音频请求使用的浏览器 UA 标识（对远端服务行为保持不变）。
 pub(crate) const DEFAULT_STREAM_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /// 远端歌词缓存就绪事件负载（字段名冻结）。
 #[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 struct RemoteLyricsCacheReadyPayload { // RemoteLyricsCacheReadyPayload
     uri: String,        // 远端资源标识
     song: Option<Song>, // 回填后的曲库条目
@@ -42,14 +43,19 @@ struct RemoteLyricsCacheReadyPayload { // RemoteLyricsCacheReadyPayload
 // ---------------------------------------------------------------------------
 
 /// 向播放线程投递命令的统一入口。
-fn dispatch(state: &tauri::State<PlayerState>, command: AudioCommand) -> Result<(), String> {
-    let sender = state.tx.lock().map_err(|e| e.to_string())?;
-    sender.send(command).map_err(|e| e.to_string())
+fn dispatch(state: &tauri::State<PlayerState>, command: AudioCommand) -> Result<(), CommandError> {
+    let sender = state
+        .tx
+        .lock()
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+    sender
+        .send(command)
+        .map_err(|e| CommandError::internal(e.to_string()))
 }
 
 /// 覆写 SMTC 播放态（控制器缺失时静默忽略）。
 fn set_smtc_playback(state: &tauri::State<PlayerState>, playback: MediaPlayback) {
-    if let Ok(mut controls) = state.controls.lock() { // 实现
+    if let Ok(mut controls) = state.controls.lock() {
         if let Some(media) = controls.as_mut() {
             let _ = media.set_playback(playback);
         }
@@ -94,7 +100,7 @@ fn monitor_midway_stream_failure(
 fn smtc_cover_uri(cover: &str) -> Option<String> {
     let text = cover.trim();
     if text.is_empty() {
-        return None; // 实现
+        return None;
     }
 
     const KNOWN_SCHEMES: [&str; 4] = ["file://", "http://", "https://", "data:"];
@@ -226,9 +232,9 @@ async fn settle_streaming_source(
     duration_secs: u32,
     app: &tauri::AppHandle,
     cache_key: Option<&str>,
-) -> Result<(AudioSource, AudioOutputMode), String> {
+) -> Result<(AudioSource, AudioOutputMode), CommandError> {
     crate::security::ssrf::validate_url_ip_literal(path)
-        .map_err(|why| format!("播放链接校验失败: {why}"))?;
+        .map_err(|why| CommandError::invalid_argument(format!("播放链接校验失败: {why}")))?;
 
     let stream_state = crate::player::stream_cache::start_streaming_download(
         path,
@@ -238,7 +244,7 @@ async fn settle_streaming_source(
         cek,
         cache_key,
     )
-    .map_err(|why| format!("在线音频缓存启动失败: {why}"))?;
+    .map_err(|why| CommandError::network(format!("在线音频缓存启动失败: {why}")))?;
 
     if full_buffer {
         wait_for_cloud_head(&stream_state, duration_secs).await;
@@ -249,11 +255,11 @@ async fn settle_streaming_source(
         let why = stream_state
             .download_error()
             .unwrap_or_else(|| "未知原因".to_string());
-        return Err(format!(
+        return Err(CommandError::network(format!(
             "在线音频缓存下载失败，已下载 {} bytes，原因: {}",
             stream_state.downloaded_bytes(),
             why
-        ));
+        )));
     }
 
     monitor_midway_stream_failure(app, &stream_state, path);
@@ -269,12 +275,12 @@ async fn settle_remote_source(
     path: &str,
     headers: Option<&std::collections::HashMap<String, String>>,
     requested_mode: AudioOutputMode,
-    db_state: &DbState, // 实现
+    db_state: &DbState,
     app: &tauri::AppHandle,
     state: &tauri::State<'_, PlayerState>,
     playback_id: u64,
-    duration: u32, // 实现
-) -> Result<(AudioSource, AudioOutputMode), String> {
+    duration: u32,
+) -> Result<(AudioSource, AudioOutputMode), CommandError> {
     match remote_playback_source(db_state, path) {
         Ok(RemotePlaybackSource::Cached { path }) => {
             Ok((AudioSource::LocalFile(path), requested_mode))
@@ -314,15 +320,15 @@ async fn settle_playback_source(
     headers: Option<&std::collections::HashMap<String, String>>,
     ekey: Option<&str>,
     cek: Option<&str>,
-    db_state: &DbState, // 实现
+    db_state: &DbState,
     app: &tauri::AppHandle,
     state: &tauri::State<'_, PlayerState>,
     playback_id: u64,
-    duration: u32, // 实现
+    duration: u32,
     requested_mode: AudioOutputMode,
     full_buffer: bool,
     cache_key: Option<&str>,
-) -> Result<(AudioSource, AudioOutputMode), String> {
+) -> Result<(AudioSource, AudioOutputMode), CommandError> {
     let is_http_stream = path.starts_with("http://") || path.starts_with("https://");
 
     if is_http_stream {
@@ -349,7 +355,7 @@ async fn settle_playback_source(
 // 播放控制命令
 // ---------------------------------------------------------------------------
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn play_audio(
     path: String, title: String,
     artist: String, album: String, cover: String,
@@ -363,7 +369,7 @@ pub async fn play_audio(
     // 稳定流缓存 key（可选，云盘播放传 cloud:// 路径）：直链轮换后仍按 key 命中缓存
     cache_key: Option<String>,
     app: tauri::AppHandle, db_state: tauri::State<'_, DbState>, state: tauri::State<'_, PlayerState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
     let session_seq = state.playback_id.fetch_add(1, Ordering::Relaxed) + 1;
 
     let playable_path = tidy_playback_path(&path);
@@ -413,7 +419,7 @@ pub async fn play_audio(
         },
     )?;
 
-    if let Ok(mut controls) = state.controls.lock() { // 实现
+    if let Ok(mut controls) = state.controls.lock() {
         apply_smtc_snapshot(
             &mut controls,
             &title,
@@ -428,7 +434,7 @@ pub async fn play_audio(
     Ok(())
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_stream_cache_max_size(bytes: u64) {
     crate::player::stream_cache::set_max_cache_size(bytes);
 }
@@ -443,7 +449,7 @@ pub fn get_stream_cache_dir() -> String {
     crate::player::stream_cache::get_cache_dir_str()
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_stream_cache_info() -> std::collections::HashMap<&'static str, u64> {
     std::collections::HashMap::from([
         ("current", crate::player::stream_cache::current_cache_size()),
@@ -451,40 +457,44 @@ pub fn get_stream_cache_info() -> std::collections::HashMap<&'static str, u64> {
     ])
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn clear_stream_cache() {
     crate::player::stream_cache::clear_all();
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn is_stream_cached(url: String) -> bool {
     let hit = crate::player::stream_cache::is_url_cached(&url);
     hit
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn copy_stream_cache(
     app_handle: tauri::AppHandle,
     url: String,
     file_name: String,
-) -> Result<u64, String> {
-    let download_root = crate::toolbox::read_authorized_download_dir(&app_handle)?;
-    let safe_name = crate::security::path_validator::sanitize_filename_component(&file_name)?;
+) -> Result<u64, CommandError> {
+    let download_root = crate::toolbox::read_authorized_download_dir(&app_handle)
+        .map_err(CommandError::from)?;
+    let safe_name = crate::security::path_validator::sanitize_filename_component(&file_name)
+        .map_err(CommandError::from)?;
     let destination = download_root.join(&safe_name);
     if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent).map_err(|why| format!("创建下载目录失败: {why}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|why| CommandError::io(format!("创建下载目录失败: {why}")))?;
     }
     crate::player::stream_cache::copy_cache_to(&url, &destination.to_string_lossy())
+        .map_err(CommandError::from)
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn prefetch_audio_head(
     url: String,
     headers: Option<std::collections::HashMap<String, String>>,
     max_bytes: Option<u64>,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     crate::security::ssrf::validate_url_ip_literal(&url)
-        .map_err(|why| format!("预取链接校验失败: {why}"))?;
+        .map_err(|why| CommandError::invalid_argument(format!("预取链接校验失败: {why}")))?;
     Ok(crate::player::audio_head_cache::prefetch(
         &url,
         headers,
@@ -509,9 +519,9 @@ pub fn probe_cloud_track_meta(
 
 /// 过半后真正触发缓存，并广播歌词缓存就绪事件。
 async fn finish_remote_cache(
-    app: tauri::AppHandle, // 实现
-    conn: std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>, // 实现
-    remote_uri: String, // 实现
+    app: tauri::AppHandle,
+    conn: std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
+    remote_uri: String,
 ) {
     let db_state = DbState { conn };
     if let Ok(cache_path) = ensure_cached_path(&app, &db_state, &remote_uri).await {
@@ -528,13 +538,13 @@ async fn finish_remote_cache(
 
 /// 远端流播放过半后触发后台缓存；换曲则放弃本轮预热。
 fn schedule_midway_remote_cache(
-    app: tauri::AppHandle, // 实现
-    conn: std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>, // 实现
-    progress: std::sync::Arc<crate::player::types::SharedProgress>, // 实现
-    playback_id: std::sync::Arc<std::sync::atomic::AtomicU64>, // 实现
-    expected_playback_id: u64, // 实现
-    remote_uri: String, // 实现
-    duration: u32, // 实现
+    app: tauri::AppHandle,
+    conn: std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
+    progress: std::sync::Arc<crate::player::types::SharedProgress>,
+    playback_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    expected_playback_id: u64,
+    remote_uri: String,
+    duration: u32,
 ) {
     let gate_seconds = if duration > 0 {
         f64::from(duration) * 0.5
@@ -542,14 +552,14 @@ fn schedule_midway_remote_cache(
         30.0
     };
 
-    tauri::async_runtime::spawn(async move { // 实现
+    tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_secs(2)).await; // 实现
-            if playback_id.load(Ordering::Relaxed) != expected_playback_id { // 实现
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if playback_id.load(Ordering::Relaxed) != expected_playback_id {
                 return; // 已切歌，本轮预热作废
             }
 
-            let rate = progress.sample_rate.load(Ordering::Relaxed); // 实现
+            let rate = progress.sample_rate.load(Ordering::Relaxed);
             let lanes = progress.channels.load(Ordering::Relaxed);
             if rate == 0 || lanes == 0 {
                 continue;
@@ -569,38 +579,38 @@ fn schedule_midway_remote_cache(
 
 /// 把已缓存的远端音频回填进曲库；路径不一致时返回 None。
 fn rebuild_cached_remote_song(
-    db_state: &DbState, // 实现
-    remote_uri: &str, // 实现
-    cache_path: &str, // 实现
-) -> Option<Song> { // 实现
+    db_state: &DbState,
+    remote_uri: &str,
+    cache_path: &str,
+) -> Option<Song> {
     let (source, remote_path, etag, stored_uri) = {
-        let conn = db_state.conn.lock().ok()?; // 实现
-        get_source_for_remote_uri(&conn, remote_uri).ok()? // 实现
+        let conn = db_state.conn.lock().ok()?;
+        get_source_for_remote_uri(&conn, remote_uri).ok()?
     };
     let canonical_uri = stored_uri.unwrap_or_else(|| remote_uri.to_string());
     let byte_count = std::fs::metadata(cache_path)
         .map(|meta| meta.len())
-        .unwrap_or(0); // 实现
+        .unwrap_or(0);
     let leaf_name = remote_path
-        .trim_end_matches('/') // 实现
-        .rsplit('/') // 实现
+        .trim_end_matches('/')
+        .rsplit('/')
         .next()
         .filter(|name| !name.is_empty())
-        .unwrap_or(&remote_path) // 实现
-        .to_string(); // 实现
+        .unwrap_or(&remote_path)
+        .to_string();
     let entry = RemoteFileEntry {
         name: leaf_name,
-        remote_path, // 实现
+        remote_path,
         size: byte_count,
         etag,
-        modified_at: None, // 实现
-        is_dir: false, // 实现
+        modified_at: None,
+        is_dir: false,
     };
     let song = song_from_cached_remote_file(&source, &entry, Path::new(cache_path))?;
     if song.path != canonical_uri {
-        return None; // 实现
+        return None;
     }
-    if let Ok(mut conn) = db_state.conn.lock() { // 实现
+    if let Ok(mut conn) = db_state.conn.lock() {
         let updated = std::slice::from_ref(&song);
         let _ = apply_scan_changes(&mut conn, &[], updated, &[], None);
     }
@@ -611,19 +621,19 @@ fn rebuild_cached_remote_song(
 // SMTC 与查询命令
 // ---------------------------------------------------------------------------
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn update_playback_metadata( // update_playback_metadata
     title: String, artist: String, album: String, cover: String,
     duration: u32, is_playing: bool,
-    state: tauri::State<PlayerState>, // 实现
-) -> Result<(), String> { // 实现
+    state: tauri::State<PlayerState>,
+) -> Result<(), CommandError> {
     let cover_uri = smtc_cover_uri(&cover);
     let playback = if is_playing {
         MediaPlayback::Playing { progress: Some(MediaPosition(Duration::from_secs(0))) }
     } else {
         MediaPlayback::Paused { progress: None }
     };
-    if let Ok(mut controls) = state.controls.lock() { // 实现
+    if let Ok(mut controls) = state.controls.lock() {
         apply_smtc_snapshot(
             &mut controls,
             &title,
@@ -638,35 +648,35 @@ pub fn update_playback_metadata( // update_playback_metadata
     Ok(())
 }
 
-#[tauri::command] // 实现
-pub fn pause_audio(state: tauri::State<PlayerState>) -> Result<(), String> { // pause_audio
+#[tauri::command]
+pub fn pause_audio(state: tauri::State<PlayerState>) -> Result<(), CommandError> { // pause_audio
     dispatch(&state, AudioCommand::Pause)?;
     set_smtc_playback(&state, MediaPlayback::Paused { progress: None });
     Ok(())
 }
 
-#[tauri::command] // 实现
-pub fn stop_audio(state: tauri::State<PlayerState>) -> Result<(), String> { // stop_audio
+#[tauri::command]
+pub fn stop_audio(state: tauri::State<PlayerState>) -> Result<(), CommandError> { // stop_audio
     dispatch(&state, AudioCommand::Stop)?;
     set_smtc_playback(&state, MediaPlayback::Stopped);
     Ok(())
 }
 
-#[tauri::command] // 实现
-pub fn resume_audio(state: tauri::State<PlayerState>) -> Result<(), String> { // resume_audio
+#[tauri::command]
+pub fn resume_audio(state: tauri::State<PlayerState>) -> Result<(), CommandError> { // resume_audio
     dispatch(&state, AudioCommand::Resume)?;
     set_smtc_playback(&state, MediaPlayback::Playing { progress: None });
     Ok(())
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn seek_audio( // seek_audio
     time: f64, is_playing: bool, request_id: u64,
-    state: tauri::State<PlayerState>, // 实现
-) -> Result<(), String> { // 实现
+    state: tauri::State<PlayerState>,
+) -> Result<(), CommandError> {
     dispatch(&state, AudioCommand::Seek { time, is_playing, request_id })?;
 
-    if let Ok(mut controls) = state.controls.lock() { // 实现
+    if let Ok(mut controls) = state.controls.lock() {
         if let Some(media) = controls.as_mut() {
             let position = MediaPosition(Duration::from_secs_f64(time.max(0.0)));
             let playback = if is_playing {
@@ -681,17 +691,17 @@ pub fn seek_audio( // seek_audio
     Ok(())
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_volume(
     volume: f32,
-    state: tauri::State<PlayerState>, // 实现
-) -> Result<(), String> { // 实现
+    state: tauri::State<PlayerState>,
+) -> Result<(), CommandError> {
     dispatch(&state, AudioCommand::SetVolume(volume))
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_playback_progress(state: tauri::State<PlayerState>) -> f64 { // get_playback_progress
-    let rate = state.progress.sample_rate.load(Ordering::Relaxed); // 实现
+    let rate = state.progress.sample_rate.load(Ordering::Relaxed);
     let lanes = state.progress.channels.load(Ordering::Relaxed);
     if rate == 0 || lanes == 0 {
         return 0.0;
@@ -703,33 +713,35 @@ pub fn get_playback_progress(state: tauri::State<PlayerState>) -> f64 { // get_p
     (played + skipped) as f64 / per_second as f64
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_playback_duration(state: tauri::State<PlayerState>) -> f64 {
     f64::from_bits(state.progress.total_duration_secs.load(Ordering::Relaxed))
 }
 
 /// 设置 AB 循环区间（原曲时间轴秒数）。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_ab_loop(
     a: f64, b: f64,
-    state: tauri::State<PlayerState>, // 实现
-) -> Result<(), String> { // 实现
+    state: tauri::State<PlayerState>,
+) -> Result<(), CommandError> {
     if !(a.is_finite() && b.is_finite()) || a < 0.0 || b <= a {
-        return Err("AB loop range invalid: require 0 <= a < b".to_string());
+        return Err(CommandError::invalid_argument(
+            "AB loop range invalid: require 0 <= a < b".to_string(),
+        ));
     }
     dispatch(&state, AudioCommand::SetAbLoop { a_secs: a, b_secs: b })
 }
 
 /// 清除 AB 循环。
-#[tauri::command] // 实现
-pub fn clear_ab_loop(state: tauri::State<PlayerState>) -> Result<(), String> { // 实现
+#[tauri::command]
+pub fn clear_ab_loop(state: tauri::State<PlayerState>) -> Result<(), CommandError> {
     dispatch(&state, AudioCommand::ClearAbLoop)
 }
 
 /// 当前 AB 循环状态（前端标记持久化/恢复用）。
-#[tauri::command] // 实现
-pub fn get_ab_loop(state: tauri::State<PlayerState>) -> AbLoopSnapshot { // 实现
-    let (enabled, a, b, wraps) = match state.progress.ab_loop.secs() { // 实现
+#[tauri::command]
+pub fn get_ab_loop(state: tauri::State<PlayerState>) -> AbLoopSnapshot {
+    let (enabled, a, b, wraps) = match state.progress.ab_loop.secs() {
         Some((a, b)) => (
             true,
             a,
@@ -752,7 +764,7 @@ pub struct AbLoopSnapshot { // AbLoopSnapshot
 
 #[tauri::command]
 pub fn get_playback_ready(state: tauri::State<PlayerState>) -> bool {
-    let rate = state.progress.sample_rate.load(Ordering::Relaxed); // 实现
+    let rate = state.progress.sample_rate.load(Ordering::Relaxed);
     rate != 0
 }
 
@@ -762,7 +774,7 @@ pub fn get_playback_start_failed(state: tauri::State<PlayerState>) -> bool {
     failed
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_playback_start_failed_reason(state: tauri::State<PlayerState>) -> Option<String> {
     let slot = state.progress.start_failed_reason.lock().ok()?;
     slot.clone()
@@ -775,7 +787,7 @@ pub struct PlaybackStartFailedInfo {
     pub reason: Option<String>, // 失败原因
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_playback_start_failed_info(state: tauri::State<PlayerState>) -> PlaybackStartFailedInfo {
     let failed = state.progress.start_failed.load(Ordering::Relaxed);
     let reason = state
@@ -787,10 +799,10 @@ pub fn get_playback_start_failed_info(state: tauri::State<PlayerState>) -> Playb
     PlaybackStartFailedInfo { failed, reason }
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn get_audio_visualizer_samples(state: tauri::State<PlayerState>) -> Vec<f32> { // get_audio_visualizer_samples
     let snapshot = state.progress.visualizer.snapshot();
-    let rate = state.progress.sample_rate.load(Ordering::Relaxed); // 实现
+    let rate = state.progress.sample_rate.load(Ordering::Relaxed);
     build_frequency_bands(&snapshot, rate, VISUALIZER_BAND_COUNT)
 }
 
@@ -807,7 +819,7 @@ pub fn set_playback_features(
     skip_threshold_db: Option<f32>,
     skip_keep_ms: Option<u32>,
     state: tauri::State<PlayerState>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let crossfade_ms = if crossfade_enabled {
         (crossfade_seconds.clamp(1.0, 12.0) * 1000.0).round() as u64
     } else {
@@ -826,7 +838,7 @@ pub fn set_playback_features(
 
 /// 取消预拼接（手动切歌 / 关闭无缝播放 / 暂停时调用）。
 #[tauri::command]
-pub fn cancel_prepare_next(state: tauri::State<PlayerState>) -> Result<(), String> {
+pub fn cancel_prepare_next(state: tauri::State<PlayerState>) -> Result<(), CommandError> {
     dispatch(&state, AudioCommand::CancelPrepareNext)
 }
 
@@ -844,7 +856,7 @@ pub async fn prepare_next_track(
     prevent_clipping: Option<bool>,
     db_state: tauri::State<'_, DbState>,
     state: tauri::State<'_, PlayerState>,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     let playable_path = tidy_playback_path(&path);
     let Some(current_path) = for_path.as_deref().map(tidy_playback_path) else {
         return Ok(false);
@@ -925,26 +937,29 @@ pub async fn prepare_next_track(
 // 响度与参数设置命令
 // ---------------------------------------------------------------------------
 
-#[tauri::command] // 实现
-pub async fn get_track_loudness_info( // 实现
+#[tauri::command]
+pub async fn get_track_loudness_info(
     song_id: i64, db_state: tauri::State<'_, DbState>,
-) -> Result<Option<LoudnessRecord>, String> { // 实现
-    let guard = db_state.conn.lock().map_err(|e| e.to_string())?;
-    get_song_loudness_record(&guard, song_id)
+) -> Result<Option<LoudnessRecord>, CommandError> {
+    let guard = db_state
+        .conn
+        .lock()
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+    get_song_loudness_record(&guard, song_id).map_err(CommandError::from)
 }
 
-#[tauri::command] // 实现
-pub async fn update_loudness_settings( // 实现
+#[tauri::command]
+pub async fn update_loudness_settings(
     enabled: bool, song_id: Option<i64>, song_path: Option<String>,
     gain_offset_db: f32, prevent_clipping: bool,
     db_state: tauri::State<'_, DbState>, state: tauri::State<'_, PlayerState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
     let mut target_gain = 1.0_f32;
-    if enabled { // 实现
+    if enabled {
         if let Some(s_id) = song_id {
             if let Some(path) = song_path.as_deref() {
                 if let Ok(mut conn) = db_state.conn.lock() {
-                    target_gain = // 实现
+                    target_gain =
                         linear_balance_gain(&mut conn, s_id, path, gain_offset_db, prevent_clipping);
                 }
             }
@@ -955,19 +970,23 @@ pub async fn update_loudness_settings( // 实现
 }
 
 /// 校验并钳制均衡器参数到 ±12 dB（NaN/Inf 一律拒绝）。
-fn sanitize_equalizer_params(preamp: f32, gains: &[f32]) -> Result<(f32, [f32; 10]), String> {
-    if gains.len() != 10 { // 实现
-        return Err(format!(
+fn sanitize_equalizer_params(preamp: f32, gains: &[f32]) -> Result<(f32, [f32; 10]), CommandError> {
+    if gains.len() != 10 {
+        return Err(CommandError::invalid_argument(format!(
             "均衡器频段数量错误，期望 10，实际 {}",
             gains.len()
-        ));
+        )));
     }
-    if !preamp.is_finite() { // 实现
-        return Err("Preamp 增益必须为有限浮点数，严禁 NaN/Inf".to_string()); // 实现
+    if !preamp.is_finite() {
+        return Err(CommandError::invalid_argument(
+            "Preamp 增益必须为有限浮点数，严禁 NaN/Inf".to_string(),
+        ));
     }
     for (index, &value) in gains.iter().enumerate() {
         if !value.is_finite() {
-            return Err(format!("频段 {index} 增益必须为有限浮点数，严禁 NaN/Inf"));
+            return Err(CommandError::invalid_argument(format!(
+                "频段 {index} 增益必须为有限浮点数，严禁 NaN/Inf"
+            )));
         }
     }
 
@@ -979,16 +998,16 @@ fn sanitize_equalizer_params(preamp: f32, gains: &[f32]) -> Result<(f32, [f32; 1
     Ok((clamped_preamp, clamped_gains))
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn set_equalizer_settings(
     enabled: bool, preamp: f32, gains: Vec<f32>,
     state: tauri::State<'_, PlayerState>,
-) -> Result<(), String> { // 实现
+) -> Result<(), CommandError> {
     let (preamp_clamped, gains_clamped) = sanitize_equalizer_params(preamp, &gains)?;
-    let settings = EqualizerSettings { // 实现
+    let settings = EqualizerSettings {
         enabled,
-        preamp: preamp_clamped, // 实现
-        gains: gains_clamped, // 实现
+        preamp: preamp_clamped,
+        gains: gains_clamped,
     };
     dispatch(&state, AudioCommand::SetEqualizerSettings { settings })
 }
@@ -996,10 +1015,12 @@ pub fn set_equalizer_settings(
 pub fn set_sound_effect_settings( // set_sound_effect_settings
     settings: SoundEffectSettings, // 音效参数
     state: tauri::State<'_, PlayerState>, // 播放器状态
-) -> Result<(), String> { // 返回结果类型
+) -> Result<(), CommandError> { // 返回结果类型
     let both_finite = settings.pitch_shift.is_finite() && settings.playback_rate.is_finite();
     if !both_finite {
-        return Err("音效参数 pitchShift/playbackRate 必须为有限浮点数".to_string()); // 非有限数拒绝
+        return Err(CommandError::invalid_argument(
+            "音效参数 pitchShift/playbackRate 必须为有限浮点数".to_string(),
+        )); // 非有限数拒绝
     } // set_equalizer_settings
     dispatch(&state, AudioCommand::SetSoundEffectSettings { settings })
 } // set_equalizer_settings

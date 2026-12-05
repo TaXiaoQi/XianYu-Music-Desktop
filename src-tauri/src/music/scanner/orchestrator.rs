@@ -10,7 +10,7 @@
 
 use super::super::types::FolderNode;
 use super::super::types::{GeneratedFolder, Song};
-use super::super::utils::{ // 实现
+use super::super::utils::{
   descendant_like_patterns, is_supported_library_extension, normalize_path,
 };
 use super::diff::{build_scan_delta, load_db_snapshot, FolderDiff};
@@ -18,6 +18,7 @@ use super::parser::parse_given_paths;
 use super::progress::ScanProgressReporter as ScanNotifier;
 use crate::music::scanner::ScanOptions;
 use crate::database::{DbState};
+use crate::error::CommandError;
 use rusqlite::{OptionalExtension, params};
 use std::collections::{HashMap};
 use std::{fs};
@@ -78,7 +79,7 @@ pub fn scan_single_directory_internal( // scan_single_directory_internal
   folder_index: usize,
   folder_total: usize,
   options: ScanOptions,
-) -> Result<Vec<Song>, String> { // 实现
+) -> Result<Vec<Song>, String> {
   let root = normalize_path(&folder_path);
   let notifier = app
     .as_ref()
@@ -114,14 +115,14 @@ pub fn scan_single_directory_internal( // scan_single_directory_internal
 // ---------- Tauri 命令 ----------
 
 /// 扫描单个音乐文件夹并入库。
-#[tauri::command] // 实现
-pub async fn scan_music_folder( // 实现
+#[tauri::command]
+pub async fn scan_music_folder(
   folder_path: String,
   minimum_duration_seconds: Option<u32>,
   minimum_file_size_bytes: Option<u64>,
   app: AppHandle,
   db_state: State<'_, DbState>,
-) -> Result<Vec<Song>, String> { // 实现
+) -> Result<Vec<Song>, CommandError> {
   let handle = db_state.conn.clone();
   let options = ScanOptions::from_minimum_duration_seconds(minimum_duration_seconds)
     .with_minimum_file_size_bytes(minimum_file_size_bytes);
@@ -130,39 +131,42 @@ pub async fn scan_music_folder( // 实现
   let pending = tauri::async_runtime::spawn_blocking(move || {
     scan_single_directory_internal(folder_path, handle, Some(app), 1, 1, options)
   });
-  pending.await.map_err(|error| error.to_string())?
+  pending
+    .await
+    .map_err(|error| CommandError::internal(error.to_string()))?
+    .map_err(CommandError::from)
 }
 
 /// 仅解析给定路径清单并返回结果，不写库。
-#[tauri::command] // 实现
-pub async fn parse_audio_files( // 实现
+#[tauri::command]
+pub async fn parse_audio_files(
   paths: Vec<String>,
   minimum_duration_seconds: Option<u32>,
   minimum_file_size_bytes: Option<u64>,
-) -> Result<Vec<Song>, String> { // 实现
+) -> Result<Vec<Song>, CommandError> {
   let options = ScanOptions::from_minimum_duration_seconds(minimum_duration_seconds)
     .with_minimum_file_size_bytes(minimum_file_size_bytes);
 
   let decoded = tauri::async_runtime::spawn_blocking(move || parse_given_paths(paths, options))
     .await
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| CommandError::internal(error.to_string()))?;
   Ok(decoded)
 }
 
 /// 递归收集文件夹内受支持路径后批量解析，不写库。
-#[tauri::command] // 实现
-pub async fn parse_music_folder( // 实现
+#[tauri::command]
+pub async fn parse_music_folder(
   folder_path: String,
   minimum_duration_seconds: Option<u32>,
   minimum_file_size_bytes: Option<u64>,
-) -> Result<Vec<Song>, String> { // 实现
+) -> Result<Vec<Song>, CommandError> {
   let options = ScanOptions::from_minimum_duration_seconds(minimum_duration_seconds)
     .with_minimum_file_size_bytes(minimum_file_size_bytes);
 
   let pending = tauri::async_runtime::spawn_blocking(move || {
     let root = Path::new(&folder_path);
     if !root.is_dir() || fs::read_dir(root).is_err() {
-      return Err("所选路径不是可读取的文件夹".to_string());
+      return Err(CommandError::not_found("所选路径不是可读取的文件夹"));
     }
 
     // 递归收罗所有受支持扩展名的文件，排序去重后交给批量解析。
@@ -187,18 +191,20 @@ pub async fn parse_music_folder( // 实现
 
     Ok(parse_given_paths(candidates, options))
   });
-  pending.await.map_err(|error| error.to_string())?
+  pending
+    .await
+    .map_err(|error| CommandError::internal(error.to_string()))?
 }
 
 /// 扫描并把结果按子文件夹组织成播放列表。
-#[tauri::command] // 实现
-pub async fn scan_folder_as_playlists( // 实现
+#[tauri::command]
+pub async fn scan_folder_as_playlists(
   root_path: String,
   minimum_duration_seconds: Option<u32>,
   minimum_file_size_bytes: Option<u64>,
   app: AppHandle,
   db_state: State<'_, DbState>,
-) -> Result<Vec<GeneratedFolder>, String> { // 实现
+) -> Result<Vec<GeneratedFolder>, CommandError> {
   let songs = scan_music_folder(
     root_path.clone(),
     minimum_duration_seconds,
@@ -221,7 +227,7 @@ pub async fn scan_folder_as_playlists( // 实现
     .filter(|(_, pile)| !pile.is_empty())
     .map(|(dir, pile)| {
       let label = dir
-        .file_name() // 实现
+        .file_name()
         .map(|piece| piece.to_string_lossy().into_owned())
         .unwrap_or_else(|| "未知文件夹".to_string());
       GeneratedFolder {
@@ -236,19 +242,23 @@ pub async fn scan_folder_as_playlists( // 实现
 }
 
 /// 查询文件夹首曲路径。
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn get_folder_first_song(
   folder_path: String,
   db_state: State<'_, DbState>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, CommandError> {
   let handle = db_state.conn.clone();
 
   let pending = tauri::async_runtime::spawn_blocking(move || {
-    let guard = handle.lock().map_err(|error| error.to_string())?;
+    let guard = handle
+      .lock()
+      .map_err(|error| CommandError::internal(error.to_string()))?;
     let target = Path::new(&folder_path);
     Ok(locate_first_track(target, &guard))
   });
-  pending.await.map_err(|error| error.to_string())?
+  pending
+    .await
+    .map_err(|error| CommandError::internal(error.to_string()))?
 }
 
 // ---------- 文件夹树查询 ----------
@@ -324,7 +334,7 @@ pub fn scan_folder_recursive( // scan_folder_recursive
   current_depth: u32,
   max_depth: u32,
   conn: &rusqlite::Connection,
-) -> Option<FolderNode> { // 实现
+) -> Option<FolderNode> {
   // 深度超限直接放弃，防止对超深目录树无限展开。
   if current_depth > max_depth {
     return None;

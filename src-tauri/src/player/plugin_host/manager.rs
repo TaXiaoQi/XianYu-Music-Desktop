@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+﻿use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
@@ -7,6 +7,7 @@ use truce_rack::core::plugin::Plugin;
 
 use super::scanner::{load_instance, scan_directories_with_extra, PluginScanEntry};
 use super::{rack_handle, RackConfig};
+use xianyu_core::error::CommandError;
 
 // 事件名仅 Windows 插件编辑器实现 emit（mac 无编辑器窗口，编译期裁剪）。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -101,19 +102,19 @@ pub async fn plugin_host_get_plugin_parameters(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginParameterEntry>, String> {
+) -> Result<Vec<PluginParameterEntry>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         get_plugin_parameters_blocking(format, unique_id, path)
     })
     .await
-    .map_err(|e| format!("插件参数任务执行失败: {e}"))?
+    .map_err(|e| CommandError::internal(format!("插件参数任务执行失败: {e}")))?
 }
 
 fn get_plugin_parameters_blocking(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginParameterEntry>, String> {
+) -> Result<Vec<PluginParameterEntry>, CommandError> {
     let cache_key = format!("{format}::{unique_id}");
 
     if let Some(entries) = rack_handle().with_slot(&format, &unique_id, |slot| {
@@ -131,7 +132,7 @@ fn get_plugin_parameters_blocking(
         }
     }
 
-    let mut instance = load_instance(&format, &unique_id, &path)?;
+    let mut instance = load_instance(&format, &unique_id, &path).map_err(CommandError::from)?;
     let entries = collect_parameter_entries(&mut *instance);
     drop(instance);
 
@@ -146,19 +147,19 @@ pub async fn plugin_host_get_parameter_values(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginParameterValueEntry>, String> {
+) -> Result<Vec<PluginParameterValueEntry>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         get_parameter_values_blocking(format, unique_id, path)
     })
     .await
-    .map_err(|e| format!("插件参数值任务执行失败: {e}"))?
+    .map_err(|e| CommandError::internal(format!("插件参数值任务执行失败: {e}")))?
 }
 
 fn get_parameter_values_blocking(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginParameterValueEntry>, String> {
+) -> Result<Vec<PluginParameterValueEntry>, CommandError> {
     let rack = rack_handle();
     if let Some(values) = rack.with_slot(&format, &unique_id, |slot| {
         collect_parameter_values(&mut *slot.instance)
@@ -166,7 +167,7 @@ fn get_parameter_values_blocking(
         return Ok(values);
     }
 
-    let mut instance = load_instance(&format, &unique_id, &path)?;
+    let mut instance = load_instance(&format, &unique_id, &path).map_err(CommandError::from)?;
     if let Some(config) = find_slot_params(&rack.snapshot_config(), &format, &unique_id) {
         for (&index, &value) in &config {
             let _ = instance.set_parameter(index, value);
@@ -183,7 +184,7 @@ pub async fn plugin_host_set_parameter(
     unique_id: String,
     index: usize,
     value: f64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let rack = rack_handle();
     let config = rack.snapshot_config();
     let enabled = config
@@ -191,7 +192,7 @@ pub async fn plugin_host_set_parameter(
         .iter()
         .any(|s| s.enabled && s.format == format && s.unique_id == unique_id);
     if !enabled {
-        return Err("该插件未在机架中启用".into());
+        return Err(CommandError::invalid_argument("该插件未在机架中启用".to_string()));
     }
     rack.update_slot_param(&format, &unique_id, index, value.clamp(0.0, 1.0));
     Ok(())
@@ -202,19 +203,19 @@ pub async fn plugin_host_get_plugin_presets(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginPresetEntry>, String> {
+) -> Result<Vec<PluginPresetEntry>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         get_plugin_presets_blocking(format, unique_id, path)
     })
     .await
-    .map_err(|e| format!("插件预设任务执行失败: {e}"))?
+    .map_err(|e| CommandError::internal(format!("插件预设任务执行失败: {e}")))?
 }
 
 fn get_plugin_presets_blocking(
     format: String,
     unique_id: String,
     path: String,
-) -> Result<Vec<PluginPresetEntry>, String> {
+) -> Result<Vec<PluginPresetEntry>, CommandError> {
     let cache_key = format!("{format}::{unique_id}");
 
     if let Some(presets) = rack_handle().with_slot(&format, &unique_id, |slot| {
@@ -232,7 +233,7 @@ fn get_plugin_presets_blocking(
         }
     }
 
-    let mut instance = load_instance(&format, &unique_id, &path)?;
+    let mut instance = load_instance(&format, &unique_id, &path).map_err(CommandError::from)?;
     let presets = collect_preset_entries(&mut *instance);
     drop(instance);
 
@@ -248,12 +249,12 @@ pub async fn plugin_host_load_preset(
     unique_id: String,
     path: String,
     preset_number: i32,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         load_preset_blocking(format, unique_id, path, preset_number)
     })
     .await
-    .map_err(|e| format!("插件预设加载任务执行失败: {e}"))?
+    .map_err(|e| CommandError::internal(format!("插件预设加载任务执行失败: {e}")))?
 }
 
 fn load_preset_blocking(
@@ -261,7 +262,7 @@ fn load_preset_blocking(
     unique_id: String,
     path: String,
     preset_number: i32,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let rack = rack_handle();
     if rack
         .with_slot(&format, &unique_id, |slot| {
@@ -278,13 +279,13 @@ fn load_preset_blocking(
         .iter()
         .any(|s| s.enabled && s.format == format && s.unique_id == unique_id);
     if !enabled {
-        return Err("该插件未在机架中启用".into());
+        return Err(CommandError::invalid_argument("该插件未在机架中启用".to_string()));
     }
 
-    let mut instance = load_instance(&format, &unique_id, &path)?;
+    let mut instance = load_instance(&format, &unique_id, &path).map_err(CommandError::from)?;
     instance
         .load_preset(preset_number)
-        .map_err(|e| format!("预设加载失败: {e}"))?;
+        .map_err(|e| CommandError::internal(format!("预设加载失败: {e}")))?;
     let count = instance.parameter_count();
     for index in 0..count {
         if let Ok(value) = instance.parameter_value(index) {
@@ -302,7 +303,7 @@ pub async fn plugin_host_open_editor(
     format: String,
     unique_id: String,
     title: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     use tauri::Emitter;
 
     let rack = rack_handle();
@@ -313,11 +314,13 @@ pub async fn plugin_host_open_editor(
             .iter()
             .any(|s| s.enabled && s.format == format && s.unique_id == unique_id);
         if !enabled {
-            return Err("该插件未在机架中启用".into());
+            return Err(CommandError::invalid_argument("该插件未在机架中启用".to_string()));
         }
         rack.ensure_ready_default();
         if !rack.slot_loaded(&format, &unique_id) {
-            return Err("插件实例加载失败，无法打开编辑器".into());
+            return Err(CommandError::not_found(
+                "插件实例加载失败，无法打开编辑器".to_string(),
+            ));
         }
     }
 
@@ -343,7 +346,8 @@ pub async fn plugin_host_open_editor(
             })
             .unwrap_or(std::ptr::null_mut());
         if owner.is_null() {
-            return Err("无法获取主窗口句柄".into());
+            return Err(CommandError::not_found(
+                "无法获取主窗口句柄".to_string()));
         }
 
         super::editor_window::open_editor(owner, rack, &format, &unique_id, &title, move || {
@@ -353,6 +357,7 @@ pub async fn plugin_host_open_editor(
             )
             .ok();
         })
+        .map_err(CommandError::from)
     }
     #[cfg(target_os = "macos")]
     {
@@ -370,6 +375,7 @@ pub async fn plugin_host_open_editor(
                 .ok();
             },
         )
+        .map_err(CommandError::from)
     }
 }
 
@@ -380,8 +386,8 @@ pub async fn plugin_host_open_editor(
     _format: String,
     _unique_id: String,
     _title: String,
-) -> Result<(), String> {
-    Err("仅支持 Windows 与 macOS 平台".into())
+) -> Result<(), CommandError> {
+    Err(CommandError::unsupported("仅支持 Windows 与 macOS 平台".into()))
 }
 
 #[tauri::command]
@@ -585,7 +591,7 @@ mod tests {
             plugin_host_get_plugin_parameters("vst3".into(), "nope".into(), "C:/no.vst3".into())
                 .await;
         assert!(result.is_err());
-        let message = result.unwrap_err();
+        let message = result.unwrap_err().to_string();
         assert!(message.contains("VST3"), "unexpected: {message}");
     }
 
@@ -608,7 +614,7 @@ mod tests {
     async fn set_parameter_for_disabled_slot_rejected() {
         let result = plugin_host_set_parameter("vst3".into(), "nope".into(), 0, 0.5).await;
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("未在机架中启用"));
+        assert!(result.unwrap_err().to_string().contains("未在机架中启用"));
     }
 
     #[tokio::test]
@@ -616,7 +622,7 @@ mod tests {
         let result =
             plugin_host_load_preset("vst3".into(), "nope".into(), "C:/no.vst3".into(), 0).await;
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("未在机架中启用"));
+        assert!(result.unwrap_err().to_string().contains("未在机架中启用"));
     }
 
     #[test]

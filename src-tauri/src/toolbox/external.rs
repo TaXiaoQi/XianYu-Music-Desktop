@@ -2,6 +2,7 @@ use crate::security::path_validator;
 use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
+use xianyu_core::error::CommandError;
 
 fn authorized_programs_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     app_handle
@@ -42,7 +43,7 @@ fn save_authorized_programs(
 }
 
 #[tauri::command]
-pub fn register_external_program(app_handle: tauri::AppHandle) -> Result<String, String> {
+pub fn register_external_program(app_handle: tauri::AppHandle) -> Result<String, CommandError> {
     use tauri_plugin_dialog::DialogExt;
 
     // Windows 分支会追加 exe 过滤器（需要 mut）；其余平台只读使用。
@@ -57,10 +58,13 @@ pub fn register_external_program(app_handle: tauri::AppHandle) -> Result<String,
     };
     let program_path = picked
         .into_path()
-        .map_err(|e| format!("解析所选路径失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("解析所选路径失败: {e}")))?;
 
     if !program_path.is_file() {
-        return Err(format!("目标程序文件不存在: {}", program_path.display()));
+        return Err(CommandError::not_found(format!(
+            "目标程序文件不存在: {}",
+            program_path.display()
+        )));
     }
 
     #[cfg(windows)]
@@ -71,13 +75,15 @@ pub fn register_external_program(app_handle: tauri::AppHandle) -> Result<String,
             .map(|e| e.to_lowercase())
             .unwrap_or_default();
         if ext != "exe" {
-            return Err(format!("仅允许添加 .exe 程序，当前扩展名: .{ext}"));
+            return Err(CommandError::invalid_argument(format!(
+                "仅允许添加 .exe 程序，当前扩展名: .{ext}"
+            )));
         }
     }
 
     let canonical = program_path
         .canonicalize()
-        .map_err(|e| format!("路径规范化失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("路径规范化失败: {e}")))?;
 
     let mut programs = read_authorized_programs(&app_handle);
     if !programs.contains(&canonical) {
@@ -93,17 +99,23 @@ pub fn open_external_program(
     app_handle: tauri::AppHandle,
     path: String,
     args: Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     use std::process::{Command};
 
-    let validated = path_validator::validate_path(&path, None)?;
+    let validated = path_validator::validate_path(&path, None)
+        .map_err(CommandError::invalid_argument)?;
 
     if !validated.is_file() {
-        return Err(format!("目标程序文件不存在: {}", validated.display()));
+        return Err(CommandError::not_found(format!(
+            "目标程序文件不存在: {}",
+            validated.display()
+        )));
     }
 
     if !read_authorized_programs(&app_handle).contains(&validated) {
-        return Err("该程序未获授权，请先在工具箱中重新选择".to_string());
+        return Err(CommandError::unauthorized(
+            "该程序未获授权，请先在工具箱中重新选择",
+        ));
     }
 
     #[cfg(windows)]
@@ -114,19 +126,21 @@ pub fn open_external_program(
             .map(|e| e.to_lowercase())
             .unwrap_or_default();
         if ext != "exe" {
-            return Err(format!("仅允许启动 .exe 程序，当前扩展名: .{ext}"));
+            return Err(CommandError::invalid_argument(format!(
+                "仅允许启动 .exe 程序，当前扩展名: .{ext}"
+            )));
         }
     }
 
     if args.len() > 1 {
-        return Err("最多允许传递一个启动参数".to_string());
+        return Err(CommandError::invalid_argument("最多允许传递一个启动参数"));
     }
 
     let safe_args: Vec<String> = args
         .into_iter()
         .map(|arg| {
             if arg.contains('\0') {
-                return Err("参数包含非法空字节".to_string());
+                return Err(CommandError::invalid_argument("参数包含非法空字节"));
             }
             Ok(arg)
         })
@@ -138,7 +152,7 @@ pub fn open_external_program(
     }
 
     cmd.spawn()
-        .map_err(|e| format!("Failed to launch program: {}", e))?;
+        .map_err(|e| CommandError::io(format!("Failed to launch program: {}", e)))?;
 
     Ok(())
 }

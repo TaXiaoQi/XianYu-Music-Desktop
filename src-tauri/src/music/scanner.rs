@@ -33,7 +33,7 @@ mod repository;
 
 pub(crate) use self::parser::parse_song_from_file;
 pub(crate) use self::repository::apply_scan_changes;
-pub use orchestrator::{ // 实现
+pub use orchestrator::{
   get_folder_first_song, parse_audio_files, parse_music_folder, scan_folder_as_playlists,
   scan_folder_recursive, scan_music_folder, scan_single_directory_internal,
 };
@@ -52,7 +52,7 @@ pub(super) const ALBUM_FALLBACK_TEXT: &str = "未知专辑";
 /// 一次扫描任务的可调开关：最短时长门槛（秒）与单文件体积门槛（字节），
 /// 任一为 0 表示该维度不过滤。
 #[derive(Default, Debug, Copy, Clone)]
-pub(crate) struct ScanOptions { // 实现
+pub(crate) struct ScanOptions {
   pub(crate) min_duration_secs: u32,
   pub(crate) min_file_size_bytes: u64,
 }

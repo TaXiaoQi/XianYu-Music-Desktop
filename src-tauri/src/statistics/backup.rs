@@ -11,6 +11,7 @@ use rusqlite::OptionalExtension;
 use tauri::State;
 
 use crate::database::DbState;
+use xianyu_core::error::CommandError;
 
 use super::matching::{build_library_match_index, match_song_identity};
 use super::portable::{
@@ -36,17 +37,17 @@ const CANCELED_EXPORT_MESSAGE: &str = "已取消导出";
 const ALREADY_IMPORTED_MESSAGE: &str = "该统计备份似乎已经导入过";
 
 /// 读入并校验一个备份文件：格式串不对、JSON 坏了、版本过新都会被拒。
-fn read_export_bundle(file_path: &str) -> Result<PortableStatisticsExport, String> {
-    let text = fs::read_to_string(file_path).map_err(error_text)?;
+fn read_export_bundle(file_path: &str) -> Result<PortableStatisticsExport, CommandError> {
+    let text = fs::read_to_string(file_path).map_err(|e| CommandError::io(error_text(e)))?;
     let bundle: PortableStatisticsExport =
-        serde_json::from_str(&text).map_err(|_| DAMAGED_BACKUP_MESSAGE.to_string())?;
+        serde_json::from_str(&text).map_err(|_| CommandError::invalid_argument(DAMAGED_BACKUP_MESSAGE))?;
 
     if bundle.format != "xianyu-stats" {
-        return Err(DAMAGED_BACKUP_MESSAGE.to_string());
+        return Err(CommandError::invalid_argument(DAMAGED_BACKUP_MESSAGE));
     }
 
     if bundle.version > STATS_SCHEMA_VERSION {
-        return Err(FUTURE_VERSION_MESSAGE.to_string());
+        return Err(CommandError::unsupported(FUTURE_VERSION_MESSAGE));
     }
 
     Ok(bundle)
@@ -81,7 +82,7 @@ fn gather_export_payload(
 /// 导出统计到用户选择的位置；取消保存对话框时按「已取消导出」返回。
 // async：对话框阻塞调用需离开主线程（同 register_download_directory 注释）
 #[tauri::command]
-pub async fn export_statistics_file(app_handle: tauri::AppHandle, db: State<'_, DbState>, options: StatisticsExportOptions) -> Result<StatisticsExportResult, String> {
+pub async fn export_statistics_file(app_handle: tauri::AppHandle, db: State<'_, DbState>, options: StatisticsExportOptions) -> Result<StatisticsExportResult, CommandError> {
     let conn = db.conn.lock().map_err(error_text)?;
     ensure_statistics_aggregates(&conn)?;
 
@@ -114,9 +115,9 @@ pub async fn export_statistics_file(app_handle: tauri::AppHandle, db: State<'_, 
         }),
     )?;
     let Some(destination) = picked else {
-        return Err(CANCELED_EXPORT_MESSAGE.to_string());
+        return Err(CommandError::internal(CANCELED_EXPORT_MESSAGE));
     };
-    fs::write(&destination, content).map_err(error_text)?;
+    fs::write(&destination, content).map_err(|e| CommandError::io(error_text(e)))?;
 
     Ok(StatisticsExportResult {
         file_path: destination.display().to_string(),
@@ -128,8 +129,9 @@ pub async fn export_statistics_file(app_handle: tauri::AppHandle, db: State<'_, 
 /// 导入前先看一眼：文件版本、各区块条数、能匹配上多少首歌，
 /// 以及这个文件是不是已经导入过。
 #[tauri::command]
-pub fn preview_statistics_import(db: State<DbState>, options: StatisticsImportPreviewOptions) -> Result<StatisticsImportPreview, String> {
-    crate::security::path_validator::validate_path(&options.file_path, None)?;
+pub fn preview_statistics_import(db: State<DbState>, options: StatisticsImportPreviewOptions) -> Result<StatisticsImportPreview, CommandError> {
+    crate::security::path_validator::validate_path(&options.file_path, None)
+        .map_err(CommandError::invalid_argument)?;
     let bundle = read_export_bundle(&options.file_path)?;
     let conn = db.conn.lock().map_err(error_text)?;
     ensure_statistics_aggregates(&conn)?;
@@ -161,15 +163,16 @@ pub fn preview_statistics_import(db: State<DbState>, options: StatisticsImportPr
 /// 正式导入。覆盖模式先清空现有聚合与导入日志；合并模式直接累加。
 /// 匹配不上的歌曲按原样写进去，保证这部分统计不丢，只是暂时没有路径。
 #[tauri::command]
-pub fn import_statistics_file(db: State<DbState>, options: StatisticsImportOptions) -> Result<StatisticsImportResult, String> {
-    crate::security::path_validator::validate_path(&options.file_path, None)?;
+pub fn import_statistics_file(db: State<DbState>, options: StatisticsImportOptions) -> Result<StatisticsImportResult, CommandError> {
+    crate::security::path_validator::validate_path(&options.file_path, None)
+        .map_err(CommandError::invalid_argument)?;
     let bundle = read_export_bundle(&options.file_path)?;
     let mut conn = db.conn.lock().map_err(error_text)?;
     ensure_statistics_aggregates(&conn)?;
 
     let repeated = seen_in_import_log(&conn, &bundle.export_id)?;
     if repeated && !options.continue_duplicate_import {
-        return Err(ALREADY_IMPORTED_MESSAGE.to_string());
+        return Err(CommandError::internal(ALREADY_IMPORTED_MESSAGE));
     }
 
     let match_index = build_library_match_index(&conn)?;

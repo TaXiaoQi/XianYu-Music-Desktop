@@ -3,6 +3,7 @@
 
 use crate::database::DbState;
 use std::path::PathBuf;
+use xianyu_core::error::CommandError;
 use xianyu_core::toolbox::{
     apply_rename as core_apply_rename, preview_rename as core_preview_rename, RenameConfig,
     RenameOperation, RenamePreview,
@@ -12,15 +13,15 @@ use xianyu_core::toolbox::{
 pub fn preview_rename(
     root_path: String,
     config: RenameConfig,
-) -> Result<Vec<RenamePreview>, String> {
-    core_preview_rename(root_path, config)
+) -> Result<Vec<RenamePreview>, CommandError> {
+    core_preview_rename(root_path, config).map_err(CommandError::from)
 }
 
 #[tauri::command]
 pub fn apply_rename(
     operations: Vec<RenameOperation>,
     db_state: tauri::State<'_, DbState>,
-) -> Result<u32, String> {
+) -> Result<u32, CommandError> {
     let roots: Vec<PathBuf> = {
         let conn = db_state.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
@@ -34,5 +35,5 @@ pub fn apply_rename(
         paths.into_iter().map(PathBuf::from).collect()
     };
 
-    core_apply_rename(operations, Some(&roots))
+    core_apply_rename(operations, Some(&roots)).map_err(CommandError::from)
 }

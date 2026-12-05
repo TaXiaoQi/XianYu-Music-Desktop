@@ -1,6 +1,6 @@
-use crate::music::{ // 实现
-    run_cache_cleanup, FullCoverImageConcurrencyLimit, ThumbnailImageConcurrencyLimit, // 实现
-    FULL_COVER_IMAGE_CONCURRENCY_LIMIT, THUMBNAIL_IMAGE_CONCURRENCY_LIMIT, // 实现
+use crate::music::{
+    run_cache_cleanup, FullCoverImageConcurrencyLimit, ThumbnailImageConcurrencyLimit,
+    FULL_COVER_IMAGE_CONCURRENCY_LIMIT, THUMBNAIL_IMAGE_CONCURRENCY_LIMIT,
 };
 use crate::player::{init_player};
 use crate::player::PlaybackSessionState;
@@ -8,21 +8,22 @@ use std::collections::{HashSet};
 use std::path::{PathBuf, Path};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex};
-use tauri::{ // 实现
+use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, // 实现
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager,
 };
 use tokio::sync::{Semaphore};
 use tauri_plugin_window_state::{StateFlags, WindowExt};
+use xianyu_core::error::CommandError;
 
-const APP_SHOW_MAIN_EVENT: &str = "app:show-main"; // 实现
+const APP_SHOW_MAIN_EVENT: &str = "app:show-main";
 const APP_DEEP_LINK_EVENT: &str = "app:deep-link";
 const APP_TRAY_MENU_EVENT: &str = "app:tray-menu";
-const APP_TRAY_MENU_OPEN_EVENT: &str = "app:tray-menu-open"; // 实现
+const APP_TRAY_MENU_OPEN_EVENT: &str = "app:tray-menu-open";
 const DEEP_LINK_SCHEME: &str = "xianyu://";
-const MAIN_WINDOW_LABEL: &str = "main"; // 实现
-const MINI_PLAYER_WINDOW_LABEL: &str = "mini-player"; // 实现
+const MAIN_WINDOW_LABEL: &str = "main";
+const MINI_PLAYER_WINDOW_LABEL: &str = "mini-player";
 const TRAY_ID: &str = "tray";
 const TRAY_MENU_TRACK_TITLE_ID: &str = "track-title";
 const TRAY_MENU_TRACK_ARTIST_ID: &str = "track-artist";
@@ -49,7 +50,7 @@ pub(crate) const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
     .union(StateFlags::FULLSCREEN);
 
 #[derive(serde::Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 pub(crate) struct NativeTrayMenuSong {
     title: Option<String>,
     name: Option<String>,
@@ -57,7 +58,7 @@ pub(crate) struct NativeTrayMenuSong {
 }
 
 #[derive(serde::Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 pub(crate) struct NativeTrayMenuState {
     current_song: Option<NativeTrayMenuSong>,
     pub(crate) is_playing: bool,
@@ -103,18 +104,18 @@ impl TrayMenuRuntimeState {
 }
 
 #[derive(Copy, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")] // 实现
+#[serde(rename_all = "camelCase")]
 struct TrayMenuOpenPayload { // TrayMenuOpenPayload
     x: f64,
     y: f64,
 }
 
 fn append_unique_paths(target: &mut Vec<String>, incoming: impl IntoIterator<Item = String>) { // append_unique_paths
-    let mut seen = target.iter().cloned().collect::<HashSet<_>>(); // 实现
+    let mut seen = target.iter().cloned().collect::<HashSet<_>>();
 
-    for path in incoming { // 实现
-        if seen.insert(path.clone()) { // 实现
-            target.push(path); // 实现
+    for path in incoming {
+        if seen.insert(path.clone()) {
+            target.push(path);
         }
     }
 }
@@ -127,15 +128,15 @@ fn has_autostart_flag(args: impl IntoIterator<Item = String>) -> bool {
 }
 
 fn collect_existing_open_paths( // collect_existing_open_paths
-    args: impl IntoIterator<Item = String>, // 实现
-    current_exe: Option<&Path>, // 实现
-) -> Vec<String> { // 实现
-    let mut paths = Vec::new(); // 实现
-    let mut seen = HashSet::new(); // 实现
+    args: impl IntoIterator<Item = String>,
+    current_exe: Option<&Path>,
+) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut seen = HashSet::new();
 
-    for arg in args { // 实现
-        let trimmed = arg.trim(); // 实现
-        if trimmed.is_empty() { // 实现
+    for arg in args {
+        let trimmed = arg.trim();
+        if trimmed.is_empty() {
             continue;
         }
 
@@ -148,44 +149,44 @@ fn collect_existing_open_paths( // collect_existing_open_paths
             continue;
         }
 
-        let normalized = crate::music::utils::normalize_path(trimmed); // 实现
-        if normalized.is_empty() { // 实现
+        let normalized = crate::music::utils::normalize_path(trimmed);
+        if normalized.is_empty() {
             continue;
         }
 
-        let candidate = PathBuf::from(&normalized); // 实现
-        if !candidate.exists() { // 实现
+        let candidate = PathBuf::from(&normalized);
+        if !candidate.exists() {
             continue;
         }
 
-        if current_exe.is_some_and(|exe| exe == candidate.as_path()) { // 实现
+        if current_exe.is_some_and(|exe| exe == candidate.as_path()) {
             continue;
         }
 
-        if seen.insert(normalized.clone()) { // 实现
-            paths.push(normalized); // 实现
+        if seen.insert(normalized.clone()) {
+            paths.push(normalized);
         }
     }
 
     paths
 }
 
-fn queue_open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<String>) { // 实现
-    if paths.is_empty() { // 实现
+fn queue_open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<String>) {
+    if paths.is_empty() {
         return;
     }
 
-    if let Some(state) = app.try_state::<PendingOpenPaths>() { // 实现
-        if let Ok(mut pending_paths) = state.0.lock() { // 实现
-            append_unique_paths(&mut pending_paths, paths); // 实现
+    if let Some(state) = app.try_state::<PendingOpenPaths>() {
+        if let Ok(mut pending_paths) = state.0.lock() {
+            append_unique_paths(&mut pending_paths, paths);
         }
     }
 }
 
 fn collect_deep_links(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut links = Vec::new();
-    let mut seen = HashSet::new(); // 实现
-    for arg in args { // 实现
+    let mut seen = HashSet::new();
+    for arg in args {
         let trimmed = arg.trim().to_string();
         if trimmed.starts_with(DEEP_LINK_SCHEME) && seen.insert(trimmed.clone()) {
             links.push(trimmed);
@@ -214,21 +215,21 @@ fn queue_deep_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, links: Vec<Str
     }
 }
 
-fn reveal_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) { // 实现
-    let mini_player_visible = app // 实现
-        .get_webview_window(MINI_PLAYER_WINDOW_LABEL) // 实现
-        .and_then(|window| window.is_visible().ok()) // 实现
-        .unwrap_or(false); // 实现
+fn reveal_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let mini_player_visible = app
+        .get_webview_window(MINI_PLAYER_WINDOW_LABEL)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
 
-    if mini_player_visible { // 实现
-        let _ = app.emit(APP_SHOW_MAIN_EVENT, ()); // 实现
+    if mini_player_visible {
+        let _ = app.emit(APP_SHOW_MAIN_EVENT, ());
         return;
     }
 
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) { // 实现
-        let _ = window.unminimize(); // 实现
-        let _ = window.show(); // 实现
-        let _ = window.set_focus(); // 实现
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -238,8 +239,8 @@ pub(crate) fn emit_tray_action<R: tauri::Runtime>(app: &tauri::AppHandle<R>, act
     let _ = app.emit(APP_TRAY_MENU_EVENT, serde_json::json!({ "action": action, "payload": null }));
 }
 
-fn emit_tray_menu_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, x: f64, y: f64) { // 实现
-    let _ = app.emit(APP_TRAY_MENU_OPEN_EVENT, TrayMenuOpenPayload { x, y }); // 实现
+fn emit_tray_menu_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, x: f64, y: f64) {
+    let _ = app.emit(APP_TRAY_MENU_OPEN_EVENT, TrayMenuOpenPayload { x, y });
 }
 
 /// 心跳超时阈值：超过该时长未收到前端心跳即认定 webview 不可用。
@@ -341,7 +342,7 @@ fn is_native_tray_menu_enabled<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> 
 }
 
 fn set_native_tray_menu_enabled<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>, // 实现
+    app: &tauri::AppHandle<R>,
     enabled: bool,
 ) -> Result<(), String> {
     if let Some(state) = app.try_state::<TrayMenuRuntimeState>() {
@@ -363,7 +364,7 @@ fn set_native_tray_menu_enabled<R: tauri::Runtime>(
 }
 
 fn set_native_tray_menu_state<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>, // 实现
+    app: &tauri::AppHandle<R>,
     state: NativeTrayMenuState,
 ) -> Result<(), String> {
     if let Some(runtime_state) = app.try_state::<TrayMenuRuntimeState>() {
@@ -532,15 +533,15 @@ fn apply_tray_menu<R: tauri::Runtime>(
 
 // Windows 块才消费 app 参数；非 Windows 平台的实现为空。
 #[cfg_attr(not(windows), allow(unused_variables))]
-fn install_window_boundary<R: tauri::Runtime>(app: &tauri::App<R>) { // 实现
+fn install_window_boundary<R: tauri::Runtime>(app: &tauri::App<R>) {
     #[cfg(windows)]
     {
-        if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) { // 实现
+        if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
             use raw_window_handle::{HasWindowHandle};
 
-            if let Ok(handle) = window.as_ref().window().window_handle() { // 实现
-                if let raw_window_handle::RawWindowHandle::Win32(win32) = handle.as_raw() { // 实现
-                    crate::window_boundary::install_boundary_subclass(win32.hwnd.get() as isize); // 实现
+            if let Ok(handle) = window.as_ref().window().window_handle() {
+                if let raw_window_handle::RawWindowHandle::Win32(win32) = handle.as_raw() {
+                    crate::window_boundary::install_boundary_subclass(win32.hwnd.get() as isize);
                 }
             }
         }
@@ -608,7 +609,7 @@ fn desktop_tray_icon() -> tauri::Result<tauri::image::Image<'static>> {
     Ok(tauri::image::Image::new_owned(decoded.into_raw(), width, height))
 }
 
-fn build_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> { // 实现
+fn build_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     // mac 分支会覆盖为 template 图标；Windows/Linux 用专用 glyph 托盘图标
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut builder = {
@@ -627,7 +628,7 @@ fn build_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> { // 
         }
     }
     .tooltip("弦予音乐")
-    .show_menu_on_left_click(false); // 实现
+    .show_menu_on_left_click(false);
 
     // mac：菜单栏图标走单色 template（彩色应用图标直接进菜单栏不符合系统观感）
     #[cfg(target_os = "macos")]
@@ -657,20 +658,20 @@ fn build_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> { // 
                 _ => {}
             }
         })
-        .on_tray_icon_event(|tray, event| { // 实现
-            if let TrayIconEvent::Click { // 实现
-                button: MouseButton::Left, // 实现
-                button_state: MouseButtonState::Up, // 实现
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
                 ..
             } = event
             {
-                reveal_main_window(&tray.app_handle()); // 实现
+                reveal_main_window(&tray.app_handle());
                 return;
             }
 
-            if let TrayIconEvent::Click { // 实现
-                button: MouseButton::Right, // 实现
-                button_state: MouseButtonState::Up, // 实现
+            if let TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Up,
                 position,
                 ..
             } = event
@@ -695,28 +696,28 @@ fn build_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> { // 
                 degrade_to_native_tray_menu(&app);
             }
         })
-        .build(app.handle())?; // 实现
+        .build(app.handle())?;
 
     Ok(())
 }
 
 // 仅 release 构建使用（debug 不挂单实例插件，见 lib.rs）。
 #[cfg(not(debug_assertions))]
-pub(crate) fn handle_single_instance<R: tauri::Runtime>( // 实现
-    app: &tauri::AppHandle<R>, // 实现
-    argv: Vec<String>, // 实现
+pub(crate) fn handle_single_instance<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    argv: Vec<String>,
 ) {
-    let current_exe = std::env::current_exe().ok(); // 实现
+    let current_exe = std::env::current_exe().ok();
     let deep_links = collect_deep_links(argv.iter().cloned());
-    let open_paths = collect_existing_open_paths(argv, current_exe.as_deref()); // 实现
-    let has_open_paths = !open_paths.is_empty(); // 实现
+    let open_paths = collect_existing_open_paths(argv, current_exe.as_deref());
+    let has_open_paths = !open_paths.is_empty();
     queue_deep_links(app, deep_links);
-    queue_open_paths(app, open_paths); // 实现
-    let _ = app.emit("app:open-paths", ()); // 实现
+    queue_open_paths(app, open_paths);
+    let _ = app.emit("app:open-paths", ());
     // 有本地文件时不抢先亮主窗：前端按「打开本地音频默认 mini 小窗」
     // 设置自行决定显示 mini 还是主窗（否则会先闪一下主窗再被 mini 接管）。
     if !has_open_paths {
-        reveal_main_window(app); // 实现
+        reveal_main_window(app);
     }
 }
 
@@ -725,7 +726,7 @@ pub(crate) fn handle_single_instance<R: tauri::Runtime>( // 实现
     allow(dead_code)
 )]
 pub(crate) fn handle_opened_urls<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>, // 实现
+    app: &tauri::AppHandle<R>,
     urls: Vec<tauri::Url>,
 ) {
     // URL scheme 深链（macOS Shortcuts/浏览器直达）：xianyu://play|pause|...
@@ -746,17 +747,17 @@ pub(crate) fn handle_opened_urls<R: tauri::Runtime>(
         .map(|path| crate::music::utils::normalize_path(path.to_string_lossy().as_ref()))
         .filter(|normalized| !normalized.is_empty())
         .collect();
-    if paths.is_empty() { // 实现
+    if paths.is_empty() {
         return;
     }
     queue_open_paths(app, paths);
-    let _ = app.emit("app:open-paths", ()); // 实现
+    let _ = app.emit("app:open-paths", ());
     // 同单实例：本地文件已入队，主窗揭示交给前端（可能切 mini 小窗）
 }
 
 pub(crate) fn setup_app( // setup_app
-    app: &mut tauri::App<tauri::Wry>, // 实现
-) -> Result<(), Box<dyn std::error::Error>> { // 实现
+    app: &mut tauri::App<tauri::Wry>,
+) -> Result<(), Box<dyn std::error::Error>> {
     // 黑匣子最先装：后续任何启动期 panic 也要有落盘痕迹。
     crate::crash_log::install(app.handle());
 
@@ -783,7 +784,7 @@ pub(crate) fn setup_app( // setup_app
     // （重启/强杀入口），正常退出时收到事件随主进程自退（仅 Windows）。
     crate::tray_daemon::spawn();
 
-    app.manage(PendingOpenPaths::default()); // 实现
+    app.manage(PendingOpenPaths::default());
     app.manage(PendingDeepLinks::default());
     app.manage(TrayMenuRuntimeState::new(now_ms()));
     app.manage(crate::sleep_timer::SleepTimerState::default());
@@ -840,7 +841,7 @@ pub(crate) fn setup_app( // setup_app
         eprintln!("[菜单] 应用 mac 应用菜单失败: {error}");
     }
 
-    let db_state = crate::database::open_app_db(app.handle())?; // 实现
+    let db_state = crate::database::open_app_db(app.handle())?;
 
     let playback_session = PlaybackSessionState::new();
     if let Err(e) = playback_session.load_from_db(&db_state) {
@@ -848,45 +849,45 @@ pub(crate) fn setup_app( // setup_app
     }
     app.manage(playback_session);
 
-    app.manage(db_state); // 实现
+    app.manage(db_state);
 
-    let player_state = init_player(app.handle()); // 实现
-    app.manage(player_state); // 实现
+    let player_state = init_player(app.handle());
+    app.manage(player_state);
 
-    app.manage(ThumbnailImageConcurrencyLimit(Semaphore::new( // 实现
-        THUMBNAIL_IMAGE_CONCURRENCY_LIMIT, // 实现
+    app.manage(ThumbnailImageConcurrencyLimit(Semaphore::new(
+        THUMBNAIL_IMAGE_CONCURRENCY_LIMIT,
     )));
-    app.manage(FullCoverImageConcurrencyLimit(Semaphore::new( // 实现
-        FULL_COVER_IMAGE_CONCURRENCY_LIMIT, // 实现
+    app.manage(FullCoverImageConcurrencyLimit(Semaphore::new(
+        FULL_COVER_IMAGE_CONCURRENCY_LIMIT,
     )));
 
     let plugin_engine_state = crate::plugin_host::commands::init_engine_state(app.handle());
     app.manage(plugin_engine_state);
 
-    run_cache_cleanup(app.handle()); // 实现
+    run_cache_cleanup(app.handle());
 
-    let current_exe = std::env::current_exe().ok(); // 实现
+    let current_exe = std::env::current_exe().ok();
     let startup_args: Vec<String> = std::env::args().skip(1).collect();
-    let initial_open_paths = // 实现
+    let initial_open_paths =
         collect_existing_open_paths(startup_args.iter().cloned(), current_exe.as_deref());
-    queue_open_paths(app.handle(), initial_open_paths); // 实现
+    queue_open_paths(app.handle(), initial_open_paths);
     let initial_deep_links = collect_deep_links(startup_args);
     queue_deep_links(app.handle(), initial_deep_links);
 
-    install_window_boundary(app); // 实现
+    install_window_boundary(app);
     #[cfg(windows)]
     if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         use raw_window_handle::HasWindowHandle;
 
         if let Ok(handle) = window.as_ref().window().window_handle() {
             if let raw_window_handle::RawWindowHandle::Win32(win32) = handle.as_raw() {
-                set_taskbar_icon_big(win32.hwnd.get() as isize); // 实现
+                set_taskbar_icon_big(win32.hwnd.get() as isize);
             }
         }
     }
-    build_tray(app)?; // 实现
+    build_tray(app)?;
 
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) { // 实现
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         crate::webview_settings::disable_browser_accelerator_keys(&window);
     }
 
@@ -936,19 +937,25 @@ fn start_control_channel(handle: tauri::AppHandle) {
     });
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) fn consume_pending_open_paths( // consume_pending_open_paths
-    state: tauri::State<PendingOpenPaths>, // 实现
-) -> Result<Vec<String>, String> { // 实现
-    let mut pending_paths = state.0.lock().map_err(|error| error.to_string())?; // 实现
-    Ok(std::mem::take(&mut *pending_paths)) // 实现
+    state: tauri::State<PendingOpenPaths>,
+) -> Result<Vec<String>, CommandError> {
+    let mut pending_paths = state
+        .0
+        .lock()
+        .map_err(|error| CommandError::internal(error.to_string()))?;
+    Ok(std::mem::take(&mut *pending_paths))
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) fn consume_pending_deep_links(
     state: tauri::State<PendingDeepLinks>,
-) -> Result<Vec<String>, String> { // 实现
-    let mut pending = state.0.lock().map_err(|error| error.to_string())?;
+) -> Result<Vec<String>, CommandError> {
+    let mut pending = state
+        .0
+        .lock()
+        .map_err(|error| CommandError::internal(error.to_string()))?;
     Ok(std::mem::take(&mut *pending))
 }
 
@@ -958,7 +965,7 @@ pub(crate) fn was_launched_at_startup(state: tauri::State<LaunchedAtStartupState
     state.0
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) fn exit_app(app: tauri::AppHandle) {
     crate::graceful_shutdown(&app);
 }
@@ -969,7 +976,7 @@ pub(crate) fn exit_app(app: tauri::AppHandle) {
 /// Tauri 的 `AppHandle::restart()`——从非主线程调用时它会触发一次正常的退出流程
 /// （窗口状态保存、WebView 缓存清理等照常发生），再拉起新进程。
 #[tauri::command]
-pub(crate) fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+pub(crate) fn restart_app(app: tauri::AppHandle) -> Result<(), CommandError> {
     // restart 在主线程直接走 process::restart，不触发 RunEvent::Exit，
     // 需先显式通知守护进程随旧进程退出（新进程会拉起自己的守护进程）
     crate::tray_daemon::signal_exit();
@@ -1002,14 +1009,15 @@ pub(crate) fn handle_app_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>
     }
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub(crate) fn update_native_tray_menu(
     app: tauri::AppHandle,
     state: NativeTrayMenuState,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     set_native_tray_menu_state(&app, state.clone())?;
     set_native_tray_menu_enabled(&app, !state.use_custom_tray_menu)?;
-    apply_tray_menu(&app, &state).map_err(|error| error.to_string())?;
+    apply_tray_menu(&app, &state)
+        .map_err(|error| CommandError::internal(error.to_string()))?;
     // mac：应用菜单栏「控制」子菜单的动态项（播放/暂停、收藏、桌面歌词等）
     // 依赖同一份状态，状态变化时一并重建
     #[cfg(target_os = "macos")]
@@ -1026,19 +1034,19 @@ pub(crate) fn update_native_tray_menu(
 }
 
 #[cfg(any(feature = "devtools", debug_assertions))]
-#[tauri::command] // 实现
-pub(crate) fn open_devtools(app: tauri::AppHandle) -> Result<(), String> {
+#[tauri::command]
+pub(crate) fn open_devtools(app: tauri::AppHandle) -> Result<(), CommandError> {
     let window = app
         .get_webview_window(MAIN_WINDOW_LABEL)
-        .ok_or("main window not found")?;
+        .ok_or(CommandError::not_found("main window not found"))?;
     let _: () = window.open_devtools();
     Ok(())
 }
 
 #[cfg(not(any(feature = "devtools", debug_assertions)))]
-#[tauri::command] // 实现
-pub(crate) fn open_devtools(_app: tauri::AppHandle) -> Result<(), String> {
-    Err("DevTools 在生产构建中不可用".to_string())
+#[tauri::command]
+pub(crate) fn open_devtools(_app: tauri::AppHandle) -> Result<(), CommandError> {
+    Err(CommandError::unsupported("DevTools 在生产构建中不可用"))
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use crate::error::CommandError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -363,7 +364,7 @@ pub async fn get_lx_cover_url(song_info: &LxUrlSongInfo) -> Option<String> {
 // ==================== Tauri Commands ====================
 
 #[tauri::command]
-pub async fn get_lx_cover(song_info: LxUrlSongInfo) -> Result<Option<String>, String> {
+pub async fn get_lx_cover(song_info: LxUrlSongInfo) -> Result<Option<String>, CommandError> {
     Ok(get_lx_cover_url(&song_info).await)
 }
 
@@ -475,8 +476,11 @@ fn is_match(
 pub async fn resolve_qs_play(
     track_id: String,
     quality: String,
-) -> Result<serde_json::Value, String> {
-    let payload = crate::music::lx_search::qs_resolve_play(&track_id, &quality).await?;
+) -> Result<serde_json::Value, CommandError> {
+    let payload =
+        crate::music::lx_search::qs_resolve_play(&track_id, &quality)
+            .await
+            .map_err(CommandError::network)?;
     let cek = if payload.play_auth.is_empty() {
         None
     } else {
@@ -498,7 +502,7 @@ pub async fn find_alternative_lx_source(
     song_artist: String,
     song_duration: f64,
     failed_sources: Vec<String>,
-) -> Result<Option<AlternativeSourceResult>, String> {
+) -> Result<Option<AlternativeSourceResult>, CommandError> {
     let target_name = normalize_name(&song_name);
     if target_name.is_empty() {
         return Ok(None);

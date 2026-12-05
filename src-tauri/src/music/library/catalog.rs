@@ -3,8 +3,9 @@
 use tauri::State;
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::types::{AlbumCatalogItem, ArtistCatalogItem};
-use crate::music::utils::clamp_i64_to_u32; // 实现
+use crate::music::utils::clamp_i64_to_u32;
 
 use super::common::{db_err, prepare, run_with_db, string_column};
 
@@ -25,10 +26,10 @@ fn artist_catalog_entry(row: &rusqlite::Row) -> rusqlite::Result<ArtistCatalogIt
 }
 
 /// 歌手目录：按歌手聚合曲目数与代表作路径。
-#[tauri::command] // 实现
-pub async fn get_library_artist_catalog( // 实现
+#[tauri::command]
+pub async fn get_library_artist_catalog(
   db_state: State<'_, DbState>,
-) -> Result<Vec<ArtistCatalogItem>, String> { // 实现
+) -> Result<Vec<ArtistCatalogItem>, CommandError> {
   run_with_db(&db_state, |conn| {
     let mut stmt = prepare(
       conn,
@@ -60,6 +61,7 @@ pub async fn get_library_artist_catalog( // 实现
     Ok(roster)
   })
   .await
+  .map_err(CommandError::from)
 }
 
 // 专辑目录行 → AlbumCatalogItem；无 album_key 时用「album::artist」小写合成键。
@@ -88,10 +90,10 @@ fn album_catalog_entry(row: &rusqlite::Row) -> rusqlite::Result<AlbumCatalogItem
 }
 
 /// 专辑目录：按专辑三元组聚合曲目数与首曲路径。
-#[tauri::command] // 实现
-pub async fn get_library_album_catalog( // 实现
+#[tauri::command]
+pub async fn get_library_album_catalog(
   db_state: State<'_, DbState>,
-) -> Result<Vec<AlbumCatalogItem>, String> { // 实现
+) -> Result<Vec<AlbumCatalogItem>, CommandError> {
   run_with_db(&db_state, |conn| {
         let mut stmt = prepare(
             conn,
@@ -130,14 +132,15 @@ pub async fn get_library_album_catalog( // 实现
         Ok(shelf)
     })
     .await
+    .map_err(CommandError::from)
 }
 
 /// 某位歌手名下的全部曲目路径（标题排序）。
-#[tauri::command] // 实现
-pub async fn get_library_song_paths_by_artist( // 实现
+#[tauri::command]
+pub async fn get_library_song_paths_by_artist(
   artist_name: String,
   db_state: State<'_, DbState>,
-) -> Result<Vec<String>, String> { // 实现
+) -> Result<Vec<String>, CommandError> {
   run_with_db(&db_state, move |conn| {
     let mut stmt = prepare(
       conn,
@@ -152,14 +155,15 @@ pub async fn get_library_song_paths_by_artist( // 实现
     string_column(&mut stmt, [artist_name])
   })
   .await
+  .map_err(CommandError::from)
 }
 
 /// 某张专辑（合成键）名下的全部曲目路径（标题排序）。
-#[tauri::command] // 实现
-pub async fn get_library_song_paths_by_album( // 实现
+#[tauri::command]
+pub async fn get_library_song_paths_by_album(
   album_key: String,
   db_state: State<'_, DbState>,
-) -> Result<Vec<String>, String> { // 实现
+) -> Result<Vec<String>, CommandError> {
   run_with_db(&db_state, move |conn| {
     let mut stmt = prepare(
       conn,
@@ -177,4 +181,5 @@ pub async fn get_library_song_paths_by_album( // 实现
     string_column(&mut stmt, [album_key])
   })
   .await
+  .map_err(CommandError::from)
 }

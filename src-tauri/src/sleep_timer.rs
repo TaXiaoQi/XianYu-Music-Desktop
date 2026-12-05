@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
+use xianyu_core::error::CommandError;
 
 use crate::player::types::PlayerState;
 use crate::player::{pause_audio, set_volume};
@@ -111,7 +112,7 @@ pub async fn set_sleep_timer(
     action: SleepAction,
     app: tauri::AppHandle,
     state: tauri::State<'_, SleepTimerState>,
-) -> Result<SleepTimerSnapshot, String> {
+) -> Result<SleepTimerSnapshot, CommandError> {
     let delay = Duration::from_secs(seconds.max(1));
     // 作用域内取完 generation 即释放锁，避免 MutexGuard 跨 await 存活
     let generation = {
@@ -127,7 +128,7 @@ pub async fn set_sleep_timer(
 
 /// 取消睡眠定时器。
 #[tauri::command]
-pub fn clear_sleep_timer(state: tauri::State<'_, SleepTimerState>) -> Result<(), String> {
+pub fn clear_sleep_timer(state: tauri::State<'_, SleepTimerState>) -> Result<(), CommandError> {
     state.lock()?.cancel();
     Ok(())
 }
@@ -136,13 +137,13 @@ pub fn clear_sleep_timer(state: tauri::State<'_, SleepTimerState>) -> Result<(),
 #[tauri::command]
 pub fn get_sleep_timer(
     state: tauri::State<'_, SleepTimerState>,
-) -> Result<Option<SleepTimerSnapshot>, String> {
+) -> Result<Option<SleepTimerSnapshot>, CommandError> {
     Ok(state.lock()?.snapshot(Instant::now()))
 }
 
 /// 立即执行动作：空闲模式触发时前端调这条，与倒计时到点走同一段逻辑。
 #[tauri::command]
-pub async fn run_sleep_action(action: SleepAction, app: tauri::AppHandle) -> Result<(), String> {
+pub async fn run_sleep_action(action: SleepAction, app: tauri::AppHandle) -> Result<(), CommandError> {
     // 空闲触发也要顺带取消可能同时存在的倒计时，避免二次触发
     if let Some(state) = app.try_state::<SleepTimerState>() {
         if let Ok(mut inner) = state.lock() {

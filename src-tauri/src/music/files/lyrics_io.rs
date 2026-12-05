@@ -7,6 +7,7 @@ use super::super::tags::{
 use super::super::types::{LyricsStorageSource, SongLyricsForEdit};
 use super::super::utils::normalize_path;
 use crate::database::DbState;
+use crate::error::CommandError;
 use crate::remote::{cache::is_remote_uri, repository::{get_song_cache_path, get_source_for_remote_uri}, webdav};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -227,30 +228,31 @@ async fn raw_lyrics_any(path: &str, db_state: &DbState) -> String {
 // ---- 命令 ----
 
 #[tauri::command]
-pub fn read_lyrics_file(path: String) -> Result<String, String> {
-    let path_obj = crate::security::path_validator::validate_path(&path, None)?;
+pub fn read_lyrics_file(path: String) -> Result<String, CommandError> {
+    let path_obj = crate::security::path_validator::validate_path(&path, None)
+        .map_err(|e| CommandError::invalid_argument(e))?;
     let is_lrc = path_obj
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("lrc"));
     if !is_lrc {
-        return Err("请选择 .lrc 歌词文件".to_string());
+        return Err(CommandError::unsupported("请选择 .lrc 歌词文件"));
     }
 
-    let metadata = fs::metadata(&path_obj).map_err(|error| error.to_string())?;
+    let metadata = fs::metadata(&path_obj)?;
     if !metadata.is_file() {
-        return Err("所选路径不是文件".to_string());
+        return Err(CommandError::not_found("所选路径不是文件"));
     }
     if metadata.len() > MAX_LYRICS_FILE_SIZE {
-        return Err("LRC 文件不能超过 2 MB".to_string());
+        return Err(CommandError::invalid_argument("LRC 文件不能超过 2 MB"));
     }
 
-    let bytes = fs::read(path_obj).map_err(|error| error.to_string())?;
+    let bytes = fs::read(path_obj)?;
     Ok(super::lyrics_codec::decode_lyrics_file_bytes(&bytes))
 }
 
 #[tauri::command]
-pub async fn parse_lyrics_text(text: String) -> Result<StructuredLyricsPayload, String> {
+pub async fn parse_lyrics_text(text: String) -> Result<StructuredLyricsPayload, CommandError> {
     Ok(build_structured_lyrics_payload(text))
 }
 
@@ -258,9 +260,10 @@ pub async fn parse_lyrics_text(text: String) -> Result<StructuredLyricsPayload, 
 pub async fn get_song_lyrics_payload(
     path: String,
     db_state: State<'_, DbState>,
-) -> Result<StructuredLyricsPayload, String> {
+) -> Result<StructuredLyricsPayload, CommandError> {
     if !is_remote_uri(&path) {
-        crate::security::path_validator::validate_path(&path, None)?;
+        crate::security::path_validator::validate_path(&path, None)
+            .map_err(|e| CommandError::invalid_argument(e))?;
     }
     Ok(build_structured_lyrics_payload(
         raw_lyrics_any(&path, &db_state).await,
@@ -268,9 +271,10 @@ pub async fn get_song_lyrics_payload(
 }
 
 #[tauri::command]
-pub async fn get_song_lyrics_for_edit(path: String) -> Result<SongLyricsForEdit, String> {
+pub async fn get_song_lyrics_for_edit(path: String) -> Result<SongLyricsForEdit, CommandError> {
     if !is_remote_uri(&path) {
-        crate::security::path_validator::validate_path(&path, None)?;
+        crate::security::path_validator::validate_path(&path, None)
+            .map_err(|e| CommandError::invalid_argument(e))?;
     }
     // 来源优先级：内嵌 → 伴生文件 → 空。
     if let Ok(tagged_file) = read_tagged_file_from_path(Path::new(&path)) {
@@ -305,10 +309,11 @@ pub async fn save_song_lyrics(
     lyrics: String,
     source: LyricsStorageSource,
     source_path: Option<String>,
-) -> Result<SongLyricsForEdit, String> {
-    let path_obj = crate::security::path_validator::validate_path(&path, None)?;
+) -> Result<SongLyricsForEdit, CommandError> {
+    let path_obj = crate::security::path_validator::validate_path(&path, None)
+        .map_err(|e| CommandError::invalid_argument(e))?;
     if !path_obj.exists() {
-        return Err("Song file does not exist".to_string());
+        return Err(CommandError::not_found("Song file does not exist"));
     }
 
     match source {

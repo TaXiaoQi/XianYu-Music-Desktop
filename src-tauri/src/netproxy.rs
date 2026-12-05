@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use xianyu_core::error::CommandError;
 
 const CONFIG_FILE: &str = "network-proxy.json";
 const KEYRING_SERVICE: &str = "xianyu-music";
@@ -379,7 +380,7 @@ fn clear_plugin_http_clients(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn get_network_proxy(app_handle: AppHandle) -> Result<NetworkProxyState, String> {
+pub async fn get_network_proxy(app_handle: AppHandle) -> Result<NetworkProxyState, CommandError> {
     let config = load_config(&app_handle);
     Ok(NetworkProxyState {
         enabled: config.enabled,
@@ -395,7 +396,7 @@ pub async fn set_network_proxy(
     app_handle: AppHandle,
     config: ProxyConfig,
     password: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     save(&app_handle, &config, password.as_deref())?;
     clear_plugin_http_clients(&app_handle);
     Ok(())
@@ -407,9 +408,9 @@ pub async fn set_network_proxy(
 pub async fn test_network_proxy(
     config: ProxyConfig,
     password: Option<String>,
-) -> Result<ProxyTestResult, String> {
+) -> Result<ProxyTestResult, CommandError> {
     if !config.enabled {
-        return Err("请先启用网络代理再测试".to_string());
+        return Err(CommandError::invalid_argument("请先启用网络代理再测试"));
     }
     let password = match password {
         Some(value) => value,

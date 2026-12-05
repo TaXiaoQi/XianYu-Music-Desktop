@@ -7,6 +7,7 @@ use crate::security::{path_validator, ssrf};
 use serde::{Deserialize, Serialize};
 use std::{fs};
 use std::path::{Path, PathBuf};
+use xianyu_core::error::CommandError;
 
 #[derive(Debug, Serialize)]
 pub struct FetchedImage {
@@ -14,17 +15,17 @@ pub struct FetchedImage {
     pub mime: String,
 }
 
-#[tauri::command] // 实现
-pub async fn fetch_image_bytes(url: String) -> Result<FetchedImage, String> {
+#[tauri::command]
+pub async fn fetch_image_bytes(url: String) -> Result<FetchedImage, CommandError> {
     use std::time::Duration;
 
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("无效的图片链接".to_string());
+        return Err(CommandError::invalid_argument("无效的图片链接"));
     }
 
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| format!("图片链接校验失败: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("图片链接校验失败: {e}")))?;
 
     let client = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(30))
@@ -32,16 +33,19 @@ pub async fn fetch_image_bytes(url: String) -> Result<FetchedImage, String> {
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| format!("创建请求客户端失败: {e}"))?;
+        .map_err(|e| CommandError::network(format!("创建请求客户端失败: {e}")))?;
 
     let response = client
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("请求图片失败: {e}"))?;
+        .map_err(|e| CommandError::network(format!("请求图片失败: {e}")))?;
 
-    if !response.status().is_success() { // 实现
-        return Err(format!("图片服务器返回错误状态: {}", response.status()));
+    if !response.status().is_success() {
+        return Err(CommandError::network(format!(
+            "图片服务器返回错误状态: {}",
+            response.status()
+        )));
     }
 
     let mime = response
@@ -49,16 +53,16 @@ pub async fn fetch_image_bytes(url: String) -> Result<FetchedImage, String> {
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("image/jpeg")
-        .to_string(); // 实现
+        .to_string();
 
     let data = response
         .bytes()
         .await
-        .map_err(|e| format!("读取图片数据失败: {e}"))?
+        .map_err(|e| CommandError::network(format!("读取图片数据失败: {e}")))?
         .to_vec();
 
     if data.is_empty() {
-        return Err("图片数据为空".to_string());
+        return Err(CommandError::network("图片数据为空"));
     }
 
     Ok(FetchedImage { data, mime })
@@ -96,21 +100,21 @@ pub fn pick_save_path(
     ))
 }
 
-fn write_file_bytes(dest: &Path, data: &[u8]) -> Result<(), String> {
+fn write_file_bytes(dest: &Path, data: &[u8]) -> Result<(), CommandError> {
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| CommandError::io(format!("创建目录失败: {e}")))?;
     }
-    fs::write(dest, data).map_err(|e| format!("写入文件失败: {e}"))
+    fs::write(dest, data).map_err(|e| CommandError::io(format!("写入文件失败: {e}")))
 }
 
 // async：对话框阻塞调用需离开主线程（同 register_download_directory 注释）
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn save_text_via_dialog(
-    app_handle: tauri::AppHandle, // 实现
+    app_handle: tauri::AppHandle,
     default_file_name: String,
     filter: Option<SaveDialogFilter>,
     content: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, CommandError> {
     let Some(dest) = pick_save_path(&app_handle, &default_file_name, filter.as_ref())? else {
         return Ok(None);
     };
@@ -119,15 +123,15 @@ pub async fn save_text_via_dialog(
 }
 
 // async：对话框阻塞调用需离开主线程（同 register_download_directory 注释）
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn save_bytes_via_dialog(
-    app_handle: tauri::AppHandle, // 实现
+    app_handle: tauri::AppHandle,
     default_file_name: String,
     filter: Option<SaveDialogFilter>,
     data: Vec<u8>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, CommandError> {
     if data.is_empty() {
-        return Err("保存数据为空".to_string());
+        return Err(CommandError::invalid_argument("保存数据为空"));
     }
     let Some(dest) = pick_save_path(&app_handle, &default_file_name, filter.as_ref())? else {
         return Ok(None);
@@ -161,11 +165,11 @@ pub struct FinalizeDownloadExtrasResult {
     pub cover_mime: String,
 }
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn finalize_download_extras(
-    app_handle: tauri::AppHandle, // 实现
+    app_handle: tauri::AppHandle,
     request: FinalizeDownloadExtrasRequest,
-) -> Result<FinalizeDownloadExtrasResult, String> {
+) -> Result<FinalizeDownloadExtrasResult, CommandError> {
     let mut result = FinalizeDownloadExtrasResult::default();
 
     let download_dir = if request.lyrics_path.is_some() || request.cover_path.is_some() {
@@ -176,7 +180,9 @@ pub async fn finalize_download_extras(
 
     if let (Some(text), Some(name)) = (&request.lyrics_text, &request.lyrics_path) {
         if !text.is_empty() {
-            let dir = download_dir.clone().ok_or("下载目录未授权")?;
+            let dir = download_dir
+                .clone()
+                .ok_or_else(|| CommandError::unauthorized("下载目录未授权"))?;
             let name = path_validator::sanitize_filename_component(name)?;
             let dest = dir.join(name);
             match tokio::fs::write(&dest, text).await {
@@ -191,7 +197,9 @@ pub async fn finalize_download_extras(
             match fetch_image_bytes(url.clone()).await {
                 Ok(img) => {
                     if let Some(name) = &request.cover_path {
-                        let dir = download_dir.clone().ok_or("下载目录未授权")?;
+                        let dir = download_dir
+                .clone()
+                .ok_or_else(|| CommandError::unauthorized("下载目录未授权"))?;
                         let name = path_validator::sanitize_filename_component(name)?;
                         let actual_ext = if img.mime.contains("png") {
                             ".png"

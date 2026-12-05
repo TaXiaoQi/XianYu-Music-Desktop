@@ -13,7 +13,7 @@ use crate::player::output::shared::{restore_current_playback, SharedOutputBacken
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::player::output::ExclusivePlayback;
 use crate::player::output::{OutputBackend};
-use crate::player::types::{ // 实现
+use crate::player::types::{
     AbLoopedPayload, AudioCommand, AudioOutputMode, AudioOutputStatus, AudioSource,
     BufferedMonitor, PlaybackBufferPayload, PlaybackProgressPayload, PlayerState,
     SeekCompletedPayload, SharedProgress, SharedVisualizer,
@@ -65,7 +65,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
     let worker_controls = media_hub.clone();
 
     let worker_eq = Arc::new(crate::player::equalizer::EqualizerHandle::new(
-        crate::player::equalizer::EqualizerSettings::default(), // 实现
+        crate::player::equalizer::EqualizerSettings::default(),
     ));
     let worker_se = Arc::new(crate::player::sound_effect::SoundEffectHandle::new(
         crate::player::sound_effect::SoundEffectSettings::default(), // 默认音效参数
@@ -916,7 +916,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                         );
                     }
                 }
-                Err(RecvTimeoutError::Timeout) => { // 实现
+                Err(RecvTimeoutError::Timeout) => {
                     #[cfg(target_os = "macos")]
                     let listener_follow = default_device_event_pending;
                     #[cfg(target_os = "macos")]
@@ -936,7 +936,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                         if needs_output_salvage {
                             last_output_salvage = std::time::Instant::now();
                             if let Some(sink) = &sink_slot {
-                                sink.stop(); // 实现
+                                sink.stop();
                             }
                             sink_slot = None;
                             let salvaged_rig = confine_device_fault_with(|| {
@@ -1002,7 +1002,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
                         {
                             prior_system_default = refreshed_default;
                             if let Some(sink) = &sink_slot {
-                                sink.stop(); // 实现
+                                sink.stop();
                             }
                             sink_slot = None;
                             shared_out = None;
@@ -1125,7 +1125,7 @@ pub fn init_player(app: &AppHandle) -> PlayerState { // init_player
         }
     });
 
-    PlayerState { // 实现
+    PlayerState {
         tx: Mutex::new(command_tx),
         progress: runtime_progress,
         playback_id: Arc::new(AtomicU64::default()),

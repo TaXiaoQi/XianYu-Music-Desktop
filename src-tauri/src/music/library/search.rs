@@ -4,6 +4,7 @@ use tauri::State;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::types::LibrarySong;
 
 use super::common::{db_err, run_with_db, song_from_row, SONG_CACHE_COLUMNS};
@@ -65,7 +66,7 @@ fn two_tier_search(
   conn: &rusqlite::Connection,
   raw_query: &str,
   cap: usize,
-) -> Result<Vec<LibrarySong>, String> { // 实现
+) -> Result<Vec<LibrarySong>, String> {
   let folded_query = fold_text_for_search(raw_query);
   let tokens: Vec<&str> = folded_query.split_whitespace().collect();
   if tokens.is_empty() {
@@ -104,12 +105,14 @@ fn two_tier_search(
 }
 
 /// 曲库内搜索：双桶排序，整串命中优先。
-#[tauri::command] // 实现
+#[tauri::command]
 pub async fn search_library_songs(
   query: String,
   limit: Option<usize>,
   db_state: State<'_, DbState>,
-) -> Result<Vec<LibrarySong>, String> { // 实现
+) -> Result<Vec<LibrarySong>, CommandError> {
   let cap = limit.unwrap_or(200);
-  run_with_db(&db_state, move |conn| two_tier_search(conn, &query, cap)).await
+  run_with_db(&db_state, move |conn| two_tier_search(conn, &query, cap))
+    .await
+    .map_err(CommandError::from)
 }

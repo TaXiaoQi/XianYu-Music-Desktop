@@ -4,6 +4,7 @@ use super::pairing::{self, PairingManager};
 use super::protocol::{MSG_NOW_PLAYING, MSG_POSITION, MSG_STATE};
 use super::ControlCore;
 use serde::Serialize;
+use xianyu_core::error::CommandError;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +47,7 @@ fn pairing() -> Option<std::sync::Arc<PairingManager>> {
 }
 
 #[tauri::command]
-pub async fn control_channel_status() -> Result<ControlChannelStatus, String> {
+pub async fn control_channel_status() -> Result<ControlChannelStatus, CommandError> {
     let core = ControlCore::shared();
     let (enabled, pairing_code, expires_in, devices) = match pairing() {
         Some(pm) => {
@@ -87,8 +88,8 @@ pub async fn control_channel_status() -> Result<ControlChannelStatus, String> {
 }
 
 #[tauri::command]
-pub async fn control_channel_refresh_pairing_code() -> Result<PairingCodeInfo, String> {
-    let pm = pairing().ok_or("控制通道未初始化")?;
+pub async fn control_channel_refresh_pairing_code() -> Result<PairingCodeInfo, CommandError> {
+    let pm = pairing().ok_or(CommandError::internal("控制通道未初始化"))?;
     let (code, ttl) = pm.new_pairing_code();
     Ok(PairingCodeInfo {
         pairing_code: code,
@@ -97,8 +98,8 @@ pub async fn control_channel_refresh_pairing_code() -> Result<PairingCodeInfo, S
 }
 
 #[tauri::command]
-pub async fn control_channel_forget_device(token: String) -> Result<bool, String> {
-    let pm = pairing().ok_or("控制通道未初始化")?;
+pub async fn control_channel_forget_device(token: String) -> Result<bool, CommandError> {
+    let pm = pairing().ok_or(CommandError::internal("控制通道未初始化"))?;
     let removed = pm.forget(&token);
     if removed {
         ControlCore::shared().kick_by_token(&token);
@@ -107,9 +108,9 @@ pub async fn control_channel_forget_device(token: String) -> Result<bool, String
 }
 
 #[tauri::command]
-pub async fn control_channel_set_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+pub async fn control_channel_set_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), CommandError> {
     let core = ControlCore::shared();
-    let pm = pairing().ok_or("控制通道未初始化")?;
+    let pm = pairing().ok_or(CommandError::internal("控制通道未初始化"))?;
     pm.set_enabled(enabled);
     if enabled {
         let port = core.ensure_started().await?;
@@ -125,7 +126,7 @@ pub async fn control_channel_set_enabled(app: tauri::AppHandle, enabled: bool) -
 // ---------------- 状态推送（TS 语义层回灌） ----------------
 
 #[tauri::command]
-pub fn control_channel_push_state(is_playing: bool, volume: f64) -> Result<(), String> {
+pub fn control_channel_push_state(is_playing: bool, volume: f64) -> Result<(), CommandError> {
     let payload = serde_json::json!({
         "isPlaying": is_playing,
         "volume": volume,
@@ -141,7 +142,7 @@ pub fn control_channel_push_now_playing(
     artist: String,
     album: String,
     duration: f64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let payload = serde_json::json!({
         "id": id,
         "title": title,
@@ -155,7 +156,7 @@ pub fn control_channel_push_now_playing(
 }
 
 #[tauri::command]
-pub fn control_channel_push_position(pos: f64, duration: f64) -> Result<(), String> {
+pub fn control_channel_push_position(pos: f64, duration: f64) -> Result<(), CommandError> {
     let payload = serde_json::json!({
         "pos": pos,
         "duration": duration,

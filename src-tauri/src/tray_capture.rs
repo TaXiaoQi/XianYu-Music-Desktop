@@ -6,11 +6,13 @@
 //! 机制：菜单显示期间安装 WH_MOUSE_LL 低级鼠标钩子，任何落在托盘窗
 //! 之外的鼠标按下即收起菜单——无论焦点归属如何都生效。
 
+use xianyu_core::error::CommandError;
+
 /// 托盘窗显示后开启关外点击捕获（幂等；已在捕获中则仅刷新目标句柄）。
 #[tauri::command]
-pub fn start_tray_mouse_capture(app: tauri::AppHandle, label: String) -> Result<(), String> {
+pub fn start_tray_mouse_capture(app: tauri::AppHandle, label: String) -> Result<(), CommandError> {
     #[cfg(target_os = "windows")]
-    return imp::start(&app, &label);
+    return imp::start(&app, &label).map_err(xianyu_core::error::CommandError::internal);
 
     #[cfg(not(target_os = "windows"))]
     {

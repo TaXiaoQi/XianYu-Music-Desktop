@@ -13,6 +13,7 @@ use base64::{Engine as _, engine::general_purpose};
 use serde::{Serialize};
 use tauri::{Manager, AppHandle};
 use uuid::{Uuid};
+use xianyu_core::error::CommandError;
 
 /// 支持导入的字体格式。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,8 +63,8 @@ impl FontKind {
   }
 }
 
-#[derive(Serialize)] // 实现
-#[serde(rename_all = "camelCase")] // 实现
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImportedLyricsFont { // ImportedLyricsFont
   id: String,
   name: String,
@@ -106,14 +107,14 @@ fn ensure_fonts_directory(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// 导入一个歌词字体文件：校验格式后复制到应用数据目录。
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn import_lyrics_font( // import_lyrics_font
   app: AppHandle,
   source_path: String,
-) -> Result<ImportedLyricsFont, String> { // 实现
+) -> Result<ImportedLyricsFont, CommandError> {
   let source = PathBuf::from(source_path);
   if !source.is_file() {
-    return Err("Selected font file does not exist".to_string());
+    return Err(CommandError::not_found("Selected font file does not exist"));
   }
 
   let kind = FontKind::probe(&source)?;
@@ -135,11 +136,11 @@ pub fn import_lyrics_font( // import_lyrics_font
 
 /// 把已导入的字体文件读取为 base64 data URL。
 /// 出于安全考虑，仅允许读取位于自定义字体目录内的文件。
-#[tauri::command] // 实现
-pub fn read_lyrics_font_data_url(app: AppHandle, font_path: String) -> Result<String, String> { // read_lyrics_font_data_url
+#[tauri::command]
+pub fn read_lyrics_font_data_url(app: AppHandle, font_path: String) -> Result<String, CommandError> { // read_lyrics_font_data_url
   let candidate = PathBuf::from(font_path);
   if !candidate.is_file() {
-    return Err("Imported font file does not exist".to_string());
+    return Err(CommandError::not_found("Imported font file does not exist"));
   }
 
   let kind = FontKind::probe(&candidate)?;
@@ -147,7 +148,9 @@ pub fn read_lyrics_font_data_url(app: AppHandle, font_path: String) -> Result<St
   let real_path = fs::canonicalize(&candidate).map_err(|err| err.to_string())?;
 
   if !real_path.starts_with(&fonts_dir) {
-    return Err("Imported font file is outside the custom lyrics fonts directory".to_string());
+    return Err(CommandError::invalid_argument(
+      "Imported font file is outside the custom lyrics fonts directory",
+    ));
   }
 
   let bytes = fs::read(real_path).map_err(|err| err.to_string())?;

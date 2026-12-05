@@ -12,7 +12,7 @@ use std::sync::mpsc::{TryRecvError, Sender, RecvTimeoutError, Receiver, sync_cha
 use std::thread::{JoinHandle, self};
 use core::time::Duration;
 
-use wasapi::{ // 实现
+use wasapi::{
   deinitialize, initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat,
 };
 
@@ -322,14 +322,14 @@ fn attempt_dop_playback(
           is_playing: next_playing,
         } => {
           if is_playing {
-            let _ = audio_client.stop_stream(); // 实现
+            let _ = audio_client.stop_stream();
           }
           audio_client.reset_stream().map_err(|e| e.to_string())?;
           let target_frame = (time.as_secs_f64() * dop_rate as f64).round() as u64;
           let frame = source.seek_to_frame(target_frame)?;
           request
             .progress
-            .samples_played // 实现
+            .samples_played
             .store(frame * info.channels as u64, Ordering::Relaxed);
           prime_dop_buffer(&mut source, &render_client, buffer_size, &mut write_buffer)?;
           if next_playing {
@@ -366,7 +366,7 @@ fn attempt_dop_playback(
     let (wrote, ended) = {
       let frames = source.next_frames(&mut write_buffer, available)?;
       if frames > 0 {
-        render_client // 实现
+        render_client
           .write_to_device(frames, &write_buffer, None)
           .map_err(|e| e.to_string())?;
       }
@@ -429,11 +429,11 @@ fn prime_dop_buffer(
   render_client: &wasapi::AudioRenderClient,
   buffer_size: usize,
   write_buffer: &mut Vec<u8>,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   write_buffer.clear();
   let frames = source.next_frames(write_buffer, buffer_size)?;
   if frames > 0 {
-    render_client // 实现
+    render_client
       .write_to_device(frames, write_buffer, None)
       .map_err(|e| e.to_string())?;
   }
@@ -475,7 +475,7 @@ fn run_exclusive_playback( // run_exclusive_playback
   request: ExclusivePlayRequest,
   control_rx: Receiver<ExclusiveControl>,
   init_tx: std::sync::mpsc::SyncSender<Result<String, String>>,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   initialize_mta()
     .ok()
     .map_err(|error| format!("COM initialization failed: {error}"))?;
@@ -535,7 +535,7 @@ fn run_exclusive_playback( // run_exclusive_playback
     .map_err(|error| error.to_string())?;
 
   if request.is_playing {
-    audio_client // 实现
+    audio_client
       .start_stream()
       .map_err(|error| error.to_string())?;
   }
@@ -608,7 +608,7 @@ fn run_exclusive_playback( // run_exclusive_playback
     }
 
     let ended = feed.read_frames_into(available_frames, negotiated.encoding, &mut write_buffer);
-    render_client // 实现
+    render_client
       .write_to_device(available_frames, &write_buffer, None)
       .map_err(|error| error.to_string())?;
 

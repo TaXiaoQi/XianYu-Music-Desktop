@@ -82,18 +82,18 @@ mod imp {
     use super::collect_family_names;
     use std::collections::{BTreeSet};
     use std::ptr::{null_mut};
-    use windows_sys::Win32::Foundation::{ // 实现
-        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, // 实现
+    use windows_sys::Win32::Foundation::{
+        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
     };
-    use windows_sys::Win32::System::Registry::{ // 实现
-        RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, // 实现
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
         KEY_READ,
     };
 
     /// Windows 存放字体注册项的两个位置：NT 内核路径与旧版兼容路径。
     const REGISTRY_FONT_KEYS: [&str; 2] = [
-        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", // 实现
-        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Fonts", // 实现
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Fonts",
     ];
 
     /// 转 UTF-16 并补上终止符。
@@ -105,11 +105,11 @@ mod imp {
     /// 键不存在视为空结果，不报错。
     fn scan_registry_key(root: HKEY, path: &str, sink: &mut BTreeSet<String>) -> Result<(), String> {
         let wide_path = utf16z(path);
-        let mut key: HKEY = null_mut(); // 实现
+        let mut key: HKEY = null_mut();
 
         let opened = unsafe { RegOpenKeyExW(root, wide_path.as_ptr(), 0, KEY_READ, &mut key) };
         if opened == ERROR_FILE_NOT_FOUND {
-            return Ok(()); // 实现
+            return Ok(());
         }
         if opened != ERROR_SUCCESS {
             return Err(format!("RegOpenKeyExW failed for {path}: {opened}"));
@@ -131,8 +131,8 @@ mod imp {
             let mut buffer = vec![0u16; 256usize];
             let name = loop {
                 let mut written: u32 = buffer.len() as u32;
-                let status = unsafe { // 实现
-                    RegEnumValueW( // 实现
+                let status = unsafe {
+                    RegEnumValueW(
                         key,
                         index,
                         buffer.as_mut_ptr(),
@@ -223,9 +223,9 @@ mod imp {
 }
 
 /// 枚举系统全部字体家族名（去重并按字典序排序）。
-#[tauri::command] // 实现
-pub fn get_system_fonts() -> Result<Vec<String>, String> { // get_system_fonts
-    imp::get_system_fonts() // 实现
+#[tauri::command]
+pub fn get_system_fonts() -> Result<Vec<String>, xianyu_core::error::CommandError> { // get_system_fonts
+    imp::get_system_fonts().map_err(xianyu_core::error::CommandError::internal)
 }
 
 #[cfg(test)]

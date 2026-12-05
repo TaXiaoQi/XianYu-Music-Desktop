@@ -15,6 +15,7 @@ use super::history::RecentHistoryImportEntry;
 use super::support::text_cell;
 use crate::database::DbState;
 use crate::music::utils::normalize_path;
+use xianyu_core::error::CommandError;
 
 /// 归组时从 songs 表捞出的精简行：路径外加分类要用的几个字段。
 #[derive(Debug)]
@@ -273,7 +274,7 @@ fn fetch_listing_row(conn: &rusqlite::Connection, norm_path: &str) -> Result<Opt
 /// 把收藏列表归成歌手目录：歌手按出现次数计数，再回查 artists 表补头像。
 #[tauri::command]
 pub fn get_favorite_artist_catalog(db: State<DbState>, favorite_paths: Vec<String>)
-    -> Result<Vec<crate::music::types::ArtistCatalogItem>, String> {
+    -> Result<Vec<crate::music::types::ArtistCatalogItem>, CommandError> {
     if favorite_paths.is_empty() { return Ok(vec![]); }
 
     let conn = db.conn.lock().map_err(|err| err.to_string())?;
@@ -327,7 +328,7 @@ pub fn get_favorite_artist_catalog(db: State<DbState>, favorite_paths: Vec<Strin
 /// 把收藏列表归成专辑目录：同键专辑合并计数，首个路径作代表。
 #[tauri::command]
 pub fn get_favorite_album_catalog(db: State<DbState>, favorite_paths: Vec<String>)
-    -> Result<Vec<crate::music::types::AlbumCatalogItem>, String> {
+    -> Result<Vec<crate::music::types::AlbumCatalogItem>, CommandError> {
     if favorite_paths.is_empty() { return Ok(vec![]); }
 
     let conn = db.conn.lock().map_err(|err| err.to_string())?;
@@ -368,7 +369,7 @@ pub fn get_favorite_album_catalog(db: State<DbState>, favorite_paths: Vec<String
 /// 把最近播放归成专辑目录，每张专辑只保留最近一次播放的时间与路径。
 #[tauri::command]
 pub fn get_recent_album_catalog(db: State<DbState>, recent_entries: Vec<RecentHistoryImportEntry>)
-    -> Result<Vec<RecentAlbumCatalogItem>, String> {
+    -> Result<Vec<RecentAlbumCatalogItem>, CommandError> {
     if recent_entries.is_empty() { return Ok(vec![]); }
 
     let conn = db.conn.lock().map_err(|err| err.to_string())?;
@@ -411,7 +412,7 @@ pub fn get_recent_album_catalog(db: State<DbState>, recent_entries: Vec<RecentHi
 pub fn get_favorite_song_paths_view(db: State<DbState>, favorite_paths: Vec<String>, query: Option<String>,
     sort_mode: SongPathSortMode, detail_filter_type: Option<String>, detail_filter_value: Option<String>,
 )
-    -> Result<Vec<String>, String> {
+    -> Result<Vec<String>, CommandError> {
     if favorite_paths.is_empty() { return Ok(vec![]); }
 
     let conn = db.conn.lock().map_err(|err| err.to_string())?;
@@ -465,7 +466,7 @@ pub fn get_recent_song_paths_view(
     db: State<DbState>, recent_entries: Vec<RecentHistoryImportEntry>,
     query: Option<String>, sort_mode: SongPathSortMode,
 )
-    -> Result<Vec<String>, String> {
+    -> Result<Vec<String>, CommandError> {
     if recent_entries.is_empty() { return Ok(vec![]); }
 
     let conn = db.conn.lock().map_err(|err| err.to_string())?;
@@ -502,7 +503,7 @@ pub fn get_recent_song_paths_view(
 /// 一首都没听过的歌单不出现在结果里。
 #[tauri::command]
 pub fn get_recent_playlist_catalog(playlists: Vec<PlaylistImportItem>, recent_entries: Vec<RecentHistoryImportEntry>)
-    -> Result<Vec<RecentPlaylistCatalogItem>, String> {
+    -> Result<Vec<RecentPlaylistCatalogItem>, CommandError> {
     if playlists.is_empty() || recent_entries.is_empty() { return Ok(vec![]); }
 
     // 路径 → 最近一次播放时刻。

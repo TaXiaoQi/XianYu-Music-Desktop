@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 use tauri::Manager;
+use xianyu_core::error::CommandError;
 
 const DOWNLOAD_DIR_FILE: &str = "download_dir.json";
 
@@ -17,15 +18,19 @@ fn download_dir_config_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, St
         .map(|dir| dir.join(DOWNLOAD_DIR_FILE))
 }
 
-pub fn read_authorized_download_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub fn read_authorized_download_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, CommandError> {
     let path = download_dir_config_path(app_handle)?;
     if !path.is_file() {
-        return Err("未设置下载目录，请先在设置中选择下载目录".to_string());
+        return Err(CommandError::not_found(
+            "未设置下载目录，请先在设置中选择下载目录",
+        ));
     }
-    let content = fs::read_to_string(&path).map_err(|e| format!("读取下载目录配置失败: {e}"))?;
+    let content = fs::read_to_string(&path).map_err(|e| CommandError::io(format!("读取下载目录配置失败: {e}")))?;
     let dir = PathBuf::from(content.trim());
     if !dir.is_dir() {
-        return Err("下载目录不可用，请重新在设置中选择下载目录".to_string());
+        return Err(CommandError::not_found(
+            "下载目录不可用，请重新在设置中选择下载目录",
+        ));
     }
     Ok(dir)
 }
@@ -33,7 +38,7 @@ pub fn read_authorized_download_dir(app_handle: &tauri::AppHandle) -> Result<Pat
 // async 命令在异步运行时线程执行：blocking_pick_folder 若在主线程（同步命令）调用，
 // 会用 rx.recv() 卡死事件循环整个对话框时长，部分机型上表现为设置下载位置时窗口未响应/失败。
 #[tauri::command]
-pub async fn register_download_directory(app_handle: tauri::AppHandle) -> Result<String, String> {
+pub async fn register_download_directory(app_handle: tauri::AppHandle) -> Result<String, CommandError> {
     use tauri_plugin_dialog::DialogExt;
 
     let Some(picked) = app_handle.dialog().file().blocking_pick_folder() else {
@@ -41,17 +46,20 @@ pub async fn register_download_directory(app_handle: tauri::AppHandle) -> Result
     };
     let dir = picked
         .into_path()
-        .map_err(|e| format!("解析所选路径失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("解析所选路径失败: {e}")))?;
     if !dir.is_dir() {
-        return Err(format!("所选路径不是目录: {}", dir.display()));
+        return Err(CommandError::invalid_argument(format!(
+            "所选路径不是目录: {}",
+            dir.display()
+        )));
     }
 
     let config_path = download_dir_config_path(&app_handle)?;
     if let Some(parent) = config_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| CommandError::io(format!("创建应用数据目录失败: {e}")))?;
     }
     fs::write(&config_path, dir.to_string_lossy().as_bytes())
-        .map_err(|e| format!("写入下载目录配置失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("写入下载目录配置失败: {e}")))?;
 
     Ok(dir.to_string_lossy().to_string())
 }
@@ -61,31 +69,32 @@ pub fn resolve_download_path(
     app_handle: tauri::AppHandle,
     file_name: String,
     overwrite_existing: bool,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let dir = read_authorized_download_dir(&app_handle)?;
     xianyu_core::toolbox::resolve_download_path(
         dir.to_string_lossy().to_string(),
         file_name,
         overwrite_existing,
     )
+    .map_err(CommandError::from)
 }
 
 // ==================== 下载文件名统一计算 ====================
 // 纯逻辑已迁入共享 core（xianyu_core::toolbox::download_filename），
 // 端侧命令仅保留下载目录授权，构建与冲突消解交给 core。
 
-#[tauri::command] // 实现
+#[tauri::command]
 pub fn resolve_download_full_path(
-    app_handle: tauri::AppHandle, // 实现
+    app_handle: tauri::AppHandle,
     title: String,
     artist: String,
     album: String,
-    url: String, // 实现
+    url: String,
     quality: String,
     keep_source_filename: bool,
     file_name_style: String,
     overwrite_existing: bool,
-) -> Result<String, String> { // 实现
+) -> Result<String, CommandError> {
     let dir = read_authorized_download_dir(&app_handle)?;
     xianyu_core::toolbox::resolve_download_full_path(
         dir.to_string_lossy().to_string(),
@@ -99,6 +108,7 @@ pub fn resolve_download_full_path(
         overwrite_existing,
         None,
     )
+    .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -134,19 +144,19 @@ pub async fn download_online_song(
     ekey: Option<String>,
     headers: Option<std::collections::HashMap<String, String>>,
     cek: Option<String>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     use std::time::Instant;
     use tauri::Emitter;
     use tokio::fs::File;
     use tokio::io::AsyncWriteExt;
 
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("无效的下载链接".to_string());
+        return Err(CommandError::invalid_argument("无效的下载链接"));
     }
 
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| format!("下载链接校验失败: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("下载链接校验失败: {e}")))?;
 
     let client = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(600))
@@ -154,7 +164,7 @@ pub async fn download_online_song(
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| format!("创建下载请求客户端失败: {e}"))?;
+        .map_err(|e| CommandError::network(format!("创建下载请求客户端失败: {e}")))?;
 
     let send_with_range = |req_url: &str, with_range: bool| {
         let mut builder = client.get(req_url).header(
@@ -219,24 +229,24 @@ pub async fn download_online_song(
     }
     let mut response = match response {
         Some(r) => r,
-        None => return Err(last_err),
+        None => return Err(CommandError::network(last_err)),
     };
 
     let total_size = response.content_length().unwrap_or(0);
 
     let dir = read_authorized_download_dir(&app_handle)?;
     let file_name = path_validator::sanitize_filename_component(&file_name)
-        .map_err(|e| format!("下载文件名非法: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("下载文件名非法: {e}")))?;
     let dest = dir.join(&file_name);
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent)
             .await
-            .map_err(|e| format!("创建下载目录失败: {e}"))?;
+            .map_err(|e| CommandError::io(format!("创建下载目录失败: {e}")))?;
     }
 
     let mut file = File::create(&dest)
         .await
-        .map_err(|e| format!("创建目标文件失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("创建目标文件失败: {e}")))?;
     let mut downloaded: u64 = 0;
     let start_time = Instant::now();
     let mut last_emit = Instant::now();
@@ -246,7 +256,7 @@ pub async fn download_online_song(
             Ok(Some(chunk)) => {
                 file.write_all(&chunk)
                     .await
-                    .map_err(|e| format!("写入文件失败: {e}"))?;
+                    .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?;
                 downloaded += chunk.len() as u64;
 
                 let now = Instant::now();
@@ -276,29 +286,28 @@ pub async fn download_online_song(
             Err(e) => {
                 drop(file);
                 let _ = tokio::fs::remove_file(&dest).await;
-                return Err(format!("下载数据分块失败: {e}"));
+                return Err(CommandError::network(format!("下载数据分块失败: {e}")));
             }
         }
     }
 
     file.flush()
         .await
-        .map_err(|e| format!("刷新文件缓存失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("刷新文件缓存失败: {e}")))?;
     drop(file);
 
     if total_size > 0 && downloaded < total_size {
         let _ = tokio::fs::remove_file(&dest).await;
-        return Err(format!(
+        return Err(CommandError::network(format!(
             "下载不完整（{downloaded}/{total_size} 字节），可能被其他下载器（如 IDM）拦截。请在下载器设置中排除本应用，或临时退出下载器后重试。"
-        ));
+        )));
     }
-
     if let Some(ref ek) = ekey {
         if !ek.is_empty() {
             match decrypt_qmc_file_inplace(&dest, ek) {
                 Ok(_) => {}
                 Err(e) => {
-                    return Err(format!("QMC2 解密失败: {e}"));
+                    return Err(CommandError::internal(format!("QMC2 解密失败: {e}")));
                 }
             }
         }
@@ -306,21 +315,21 @@ pub async fn download_online_song(
         // 汽水 CENC 加密流：下载完成后按 moov/senc 元数据原地解密
         if !ck.is_empty() {
             let key = crate::player::cenc::cek_to_key(ck)
-                .map_err(|e| format!("CEK 解析失败: {e}"))?;
+                .map_err(|e| CommandError::internal(format!("CEK 解析失败: {e}")))?;
             let mut data = tokio::fs::read(&dest)
                 .await
-                .map_err(|e| format!("读取下载文件失败: {e}"))?;
+                .map_err(|e| CommandError::io(format!("读取下载文件失败: {e}")))?;
             match crate::player::cenc::decrypt_cenc_in_place(&mut data, &key) {
                 Ok(true) => {
                     tokio::fs::write(&dest, &data)
                         .await
-                        .map_err(|e| format!("写回解密文件失败: {e}"))?;
+                        .map_err(|e| CommandError::io(format!("写回解密文件失败: {e}")))?;
                 }
                 Ok(false) => {
                     // 非 CENC（未加密直链），按原样保留
                 }
                 Err(e) => {
-                    return Err(format!("CENC 解密失败: {e}"));
+                    return Err(CommandError::internal(format!("CENC 解密失败: {e}")));
                 }
             }
         }
@@ -328,7 +337,9 @@ pub async fn download_online_song(
         match decrypt_qmc_file_inplace(&dest, &extracted_ekey) {
             Ok(_) => {}
             Err(e) => {
-                return Err(format!("QMC2 解密失败（footer ekey）: {e}"));
+                return Err(CommandError::internal(format!(
+                    "QMC2 解密失败（footer ekey）: {e}"
+                )));
             }
         }
     }
@@ -380,7 +391,7 @@ fn download_history_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, Strin
 }
 
 #[tauri::command]
-pub async fn read_download_history(app_handle: tauri::AppHandle) -> Result<String, String> {
+pub async fn read_download_history(app_handle: tauri::AppHandle) -> Result<String, CommandError> {
     let path = download_history_path(&app_handle)?;
     if !path.is_file() {
         return Ok("{}".to_string());
@@ -388,7 +399,7 @@ pub async fn read_download_history(app_handle: tauri::AppHandle) -> Result<Strin
     match tokio::fs::read_to_string(&path).await {
         Ok(content) if !content.trim().is_empty() => Ok(content),
         Ok(_) => Ok("{}".to_string()),
-        Err(e) => Err(format!("读取下载记录失败: {e}")),
+        Err(e) => Err(CommandError::io(format!("读取下载记录失败: {e}"))),
     }
 }
 
@@ -396,16 +407,16 @@ pub async fn read_download_history(app_handle: tauri::AppHandle) -> Result<Strin
 pub async fn write_download_history(
     app_handle: tauri::AppHandle,
     content: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let path = download_history_path(&app_handle)?;
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent)
             .await
-            .map_err(|e| format!("创建下载记录目录失败: {e}"))?;
+            .map_err(|e| CommandError::io(format!("创建下载记录目录失败: {e}")))?;
     }
     tokio::fs::write(&path, content)
         .await
-        .map_err(|e| format!("写入下载记录失败: {e}"))?;
+        .map_err(|e| CommandError::io(format!("写入下载记录失败: {e}")))?;
     Ok(())
 }
 
@@ -418,14 +429,14 @@ pub struct ProbeUrlInfo {
 }
 
 #[tauri::command]
-pub async fn probe_url_size(url: String) -> Result<ProbeUrlInfo, String> {
+pub async fn probe_url_size(url: String) -> Result<ProbeUrlInfo, CommandError> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("无效的探测链接".to_string());
+        return Err(CommandError::invalid_argument("无效的探测链接"));
     }
 
     ssrf::validate_outbound_url(&url)
         .await
-        .map_err(|e| format!("探测链接校验失败: {e}"))?;
+        .map_err(|e| CommandError::invalid_argument(format!("探测链接校验失败: {e}")))?;
 
     let client = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(8))
@@ -433,7 +444,7 @@ pub async fn probe_url_size(url: String) -> Result<ProbeUrlInfo, String> {
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| format!("创建探测客户端失败: {e}"))?;
+        .map_err(|e| CommandError::network(format!("创建探测客户端失败: {e}")))?;
 
     let candidates = media_url_candidates(&url);
     let mut resp_opt: Option<reqwest::Response> = None;

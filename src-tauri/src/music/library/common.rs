@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::database::{DbState};
 use crate::music::types::LibrarySong;
-use crate::music::utils::{ // 实现
+use crate::music::utils::{
   clamp_i64_to_u32, i64_to_u64_opt, i64_to_u8_opt,
 };
 
@@ -28,7 +28,7 @@ pub(super) fn prepare<'a>(
 pub(super) fn string_column(
   stmt: &mut rusqlite::Statement<'_>,
   params: impl rusqlite::Params,
-) -> Result<Vec<String>, String> { // 实现
+) -> Result<Vec<String>, String> {
   let mut values = Vec::new();
   let mut rows = stmt.query(params).map_err(db_err)?;
   while let Some(row) = rows.next().map_err(db_err)? {

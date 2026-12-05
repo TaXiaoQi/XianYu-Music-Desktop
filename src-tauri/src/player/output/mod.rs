@@ -28,8 +28,8 @@ pub(crate) use alsa_exclusive::AlsaExclusivePlayback as ExclusivePlayback;
 use rodio::{Sink};
 
 /// 打开输出链路失败的分类错误。
-#[derive(Debug)] // 实现
-pub(crate) enum OutputError { // 实现
+#[derive(Debug)]
+pub(crate) enum OutputError {
   DeviceUnavailable, // 系统当前没有可用输出设备
   Stream(String),    // 共享流打开失败
   Sink(String),      // 共享 Sink 创建失败
@@ -49,14 +49,14 @@ impl core::fmt::Display for OutputError {
 }
 
 /// 输出后端能力约定：报告实际生效设备，并提供可追加音源的 Sink。
-pub(crate) trait OutputBackend { // 实现
+pub(crate) trait OutputBackend {
   /// 当前实际接入的输出设备名。
   fn active_device_name(&self) -> &str;
   /// 新建一个可追加音源的 Sink。
   fn create_sink(&self) -> Result<Sink, OutputError>;
 }
 
-#[cfg(test)] // 实现
+#[cfg(test)]
 mod progress_math_tests {
   use super::shared::progress_seconds_from_samples;
 

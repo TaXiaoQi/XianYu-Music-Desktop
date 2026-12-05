@@ -402,7 +402,7 @@ fn reason_text<E: std::fmt::Display>(error: E) -> String {
 pub fn get_song_loudness_record( // get_song_loudness_record
   conn: &Connection,
   song_id: i64,
-) -> Result<Option<LoudnessRecord>, String> { // 实现
+) -> Result<Option<LoudnessRecord>, String> {
   let mut stmt = conn.prepare(LOUDNESS_SELECT_SQL).map_err(db_reason)?;
   let found = stmt
     .query_row(params![song_id], row_to_record)
@@ -415,7 +415,7 @@ pub fn get_song_loudness_record( // get_song_loudness_record
 pub fn upsert_song_loudness_record(
   conn: &Connection,
   record: &LoudnessRecord,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   let args = params![
     record.song_id,
     record.song_path,
@@ -449,7 +449,7 @@ pub fn create_pending_loudness_record( // create_pending_loudness_record
   song_path: &str,
   file_size: i64,
   file_modified_at: i64,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   let args = params![song_id, song_path, file_size, file_modified_at];
   conn
     .execute(LOUDNESS_PENDING_SQL, args)

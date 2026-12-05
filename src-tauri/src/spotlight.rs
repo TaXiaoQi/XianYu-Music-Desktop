@@ -16,6 +16,8 @@
 //! 前端同 path 重复索引已去重（playerLifecycle.ts），Rust 侧不再缓存。
 //! 仅 macOS 编译；其余平台为空 stub command，前端调用安全无感。
 
+use xianyu_core::error::CommandError;
+
 #[cfg(target_os = "macos")]
 mod imp {
     use objc2::rc::Retained;
@@ -96,8 +98,9 @@ pub fn spotlight_index_song(
     title: String,
     artist: String,
     duration: f64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     imp::index_song(&path, &title, &artist, duration)
+        .map_err(xianyu_core::error::CommandError::internal)
 }
 
 /// 非 mac 平台占位：Spotlight 是 macOS 独有服务
@@ -108,20 +111,20 @@ pub fn spotlight_index_song(
     _title: String,
     _artist: String,
     _duration: f64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     Ok(())
 }
 
 /// 清空 Spotlight 索引（macOS：CoreSpotlight；其它平台空操作）
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn spotlight_clear() -> Result<(), String> {
-    imp::clear()
+pub fn spotlight_clear() -> Result<(), CommandError> {
+    imp::clear().map_err(xianyu_core::error::CommandError::internal)
 }
 
 /// 非 mac 平台占位
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-pub fn spotlight_clear() -> Result<(), String> {
+pub fn spotlight_clear() -> Result<(), CommandError> {
     Ok(())
 }

@@ -13,17 +13,17 @@
 
 use crate::music::cue;
 use crate::music::types::Song;
-use super::super::utils::{ // 实现
+use super::super::utils::{
   descendant_like_patterns, is_cue_file_extension, is_supported_library_extension, normalize_path,
 };
-use super::parser::{ // 实现
+use super::parser::{
   apply_album_grouping, assemble_cue_track_song, container_info_absent, parse_song_from_file,
   plan_parse_workers, text_fields_missing,
 };
 use crate::music::scanner::progress::ScanProgressReporter;
 use super::ScanOptions;
 use crate::music::utils::{clamp_i64_to_u32, i64_to_bool, i64_to_u64_opt, i64_to_u8_opt};
-use rayon::prelude::*; // 实现
+use rayon::prelude::*;
 use rusqlite::{params};
 use std::collections::{HashMap, HashSet};
 use std::path::{PathBuf, Path};
@@ -150,7 +150,7 @@ pub(super) fn load_db_snapshot(
                 OR path LIKE ?2 ESCAPE '^' 
                 OR path LIKE ?3 ESCAPE '^'", 
         )
-        .map_err(|error| error.to_string())?; // 实现
+        .map_err(|error| error.to_string())?;
 
   let rows = stmt
     .query_map(params![normalized_folder, pattern_a, pattern_b], |row| {

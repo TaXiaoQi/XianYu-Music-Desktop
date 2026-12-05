@@ -4,6 +4,7 @@
 // 的 Tauri 命令包装与图片加载通道。HTTP 加载走 netproxy（系统代理），与 Core
 // 的 tokio 直连版本不同；data: URI 与本地文件读取逻辑保持一致。
 
+use crate::error::CommandError;
 use base64::Engine;
 use xianyu_core::music::palette::extract_palette_from_bytes;
 
@@ -69,7 +70,7 @@ pub async fn extract_palette(
     count: usize,
     color_boost: f64,
     depth: f64,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         // 图片加载失败或解码失败均返回静态回退调色板（Core 的
         // extract_palette_from_bytes 内部处理解码失败分支）。
@@ -79,5 +80,5 @@ pub async fn extract_palette(
         }
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| CommandError::internal(e.to_string()))?
 }

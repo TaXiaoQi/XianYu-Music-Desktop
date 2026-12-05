@@ -317,7 +317,7 @@ fn restamp_song_artist_links(
   rowids: &HashMap<String, i64>,
   roster: &mut HashMap<String, i64>,
   wipe_first: bool,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   if batch.is_empty() || rowids.is_empty() {
     return Ok(());
   }
@@ -388,7 +388,7 @@ fn write_song_slice(
   roster: &mut HashMap<String, i64>,
   mode: SliceMode,
   wipe_links_first: bool,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   if batch.is_empty() {
     return Ok(());
   }
@@ -422,7 +422,7 @@ fn flush_added_slice(
   batch: &[Song],
   roster: &mut HashMap<String, i64>,
   bulk_seed: bool,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   write_song_slice(conn, batch, roster, SliceMode::Upsert, !bulk_seed)
 }
 
@@ -431,7 +431,7 @@ fn flush_updated_slice(
   conn: &mut rusqlite::Connection,
   batch: &[Song],
   roster: &mut HashMap<String, i64>,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   write_song_slice(conn, batch, roster, SliceMode::Refresh, true)
 }
 
@@ -487,7 +487,7 @@ pub(crate) fn apply_scan_changes( // apply_scan_changes
   to_update: &[Song],
   to_delete: &[String],
   reporter: Option<&ScanPipe>,
-) -> Result<(), String> { // 实现
+) -> Result<(), String> {
   // 三份清单全空：仍补一条归零的 writing 帧，方便前端复位界面。
   let nothing_to_do = to_add.is_empty() && to_update.is_empty() && to_delete.is_empty();
   if nothing_to_do {

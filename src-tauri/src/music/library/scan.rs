@@ -3,19 +3,20 @@
 use tauri::{AppHandle, State};
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::scanner::{scan_single_directory_internal, ScanOptions};
 use crate::music::types::LibrarySong;
 
 use super::common::{db_err, read_song_cache};
 
 /// 触发全库扫描：逐根目录扫描后返回缓存曲目全量。
-#[tauri::command] // 实现
-pub async fn scan_library( // 实现
+#[tauri::command]
+pub async fn scan_library(
   minimum_duration_seconds: Option<u32>,
   minimum_file_size_bytes: Option<u64>,
   app: AppHandle,
   db_state: State<'_, DbState>,
-) -> Result<Vec<LibrarySong>, String> { // 实现
+) -> Result<Vec<LibrarySong>, CommandError> {
   let pooled = db_state.conn.clone();
   let scan_opts = ScanOptions::from_minimum_duration_seconds(minimum_duration_seconds)
     .with_minimum_file_size_bytes(minimum_file_size_bytes);
@@ -54,7 +55,7 @@ pub async fn scan_library( // 实现
     read_song_cache(&guard)
   })
   .await
-  .map_err(|e| e.to_string())??;
+  .map_err(|e| CommandError::internal(e.to_string()))??;
 
   Ok(outcome)
 }

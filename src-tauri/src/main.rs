@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // 实现
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
   xianyu_music_lib::run()

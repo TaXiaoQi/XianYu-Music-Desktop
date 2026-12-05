@@ -1,6 +1,7 @@
 use serde::{Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{UNIX_EPOCH, SystemTime};
+use xianyu_core::error::CommandError;
 // ==================== 取消标志 ====================
 
 static RECOGNIZE_CANCELLED: AtomicBool = AtomicBool::new(false);
@@ -22,12 +23,12 @@ pub struct RecognizeResponse { // RecognizeResponse
     pub body: String, // 响应体
 } // RecognizeResponse
 #[tauri::command] // 识别命令
-pub async fn cancel_recognize_system_audio() -> Result<(), String> {
+pub async fn cancel_recognize_system_audio() -> Result<(), CommandError> {
     RECOGNIZE_CANCELLED.store(true, Ordering::SeqCst);
     Ok(())
 } // cancel_recognize_system_audio
 #[tauri::command] // 系统音频识别命令
-pub async fn recognize_system_audio() -> Result<RecognizeResponse, String> { // 识别入口
+pub async fn recognize_system_audio() -> Result<RecognizeResponse, CommandError> { // 识别入口
     RECOGNIZE_CANCELLED.store(false, Ordering::SeqCst);
 
     let cancel_flag = &RECOGNIZE_CANCELLED;
@@ -35,18 +36,20 @@ pub async fn recognize_system_audio() -> Result<RecognizeResponse, String> { // 
         crate::system_audio::capture_system_audio_pcm(10, cancel_flag)
     })
     .await
-    .map_err(|e| format!("音频捕获线程失败: {}", e))??;
+    .map_err(|e| CommandError::internal(e.to_string()))??;
 
     if RECOGNIZE_CANCELLED.load(Ordering::SeqCst) {
-        return Err("识别已取消".to_string());
+        return Err(CommandError::internal("识别已取消"));
     }
     if pcm.is_empty() { // 空音频检查
-        return Err("未捕获到系统音频，请确认系统正在播放音乐".to_string()); // 空输入报错
+        return Err(CommandError::invalid_argument(
+            "未捕获到系统音频，请确认系统正在播放音乐",
+        )); // 空输入报错
     } // 空输入检查结束
     recognize_with_pcm_internal(&pcm).await
 }
 
-async fn recognize_with_pcm_internal(pcm: &[u8]) -> Result<RecognizeResponse, String> {
+async fn recognize_with_pcm_internal(pcm: &[u8]) -> Result<RecognizeResponse, CommandError> {
     let now = SystemTime::now() // 当前时间
         .duration_since(UNIX_EPOCH) // 纪元起算
         .map_err(|e| e.to_string())?; // 时间获取失败
@@ -97,7 +100,7 @@ async fn recognize_with_pcm_internal(pcm: &[u8]) -> Result<RecognizeResponse, St
     insert(&mut headers, "User-Agent", "KuGou/11490 (Android)")?; // 用户代理
     insert(&mut headers, "content-type", "application/octet-stream")?; // 二进制负载
     if RECOGNIZE_CANCELLED.load(Ordering::SeqCst) {
-        return Err("识别已取消".to_string());
+        return Err(CommandError::internal("识别已取消"));
     }
 
     let client = crate::netproxy::client_builder()
@@ -105,18 +108,18 @@ async fn recognize_with_pcm_internal(pcm: &[u8]) -> Result<RecognizeResponse, St
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .timeout(std::time::Duration::from_secs(30)) // 超时三十秒
         .build() // 构建客户端
-        .map_err(|e| format!("构建 HTTP 客户端失败: {}", e))?; // 构建失败提示
+        .map_err(|e| CommandError::network(format!("构建 HTTP 客户端失败: {}", e)))?; // 构建失败提示
     let response = client // 发起请求
         .post(&url) // POST 地址
         .headers(headers) // 附加头
         .body(pcm.to_vec()) // 音频指纹体
         .send() // 发送
         .await // 异步等待
-        .map_err(|e| format!("识别请求发送失败: {}", e))?; // 请求失败提示
+        .map_err(|e| CommandError::network(format!("识别请求发送失败: {}", e)))?; // 请求失败提示
     let status = response.status().as_u16(); // 状态码
     let body = response // 读取响应
         .text() // 文本形式
         .await // 等待完成
-        .map_err(|e| format!("读取响应体失败: {}", e))?; // 读取失败提示
+        .map_err(|e| CommandError::network(format!("读取响应体失败: {}", e)))?; // 读取失败提示
     Ok(RecognizeResponse { status, body }) // 返回结果
 } // recognize_with_pcm_internal

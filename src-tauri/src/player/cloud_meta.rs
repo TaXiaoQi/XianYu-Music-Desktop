@@ -15,6 +15,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use tauri::{Emitter, Manager};
+use xianyu_core::error::CommandError;
 
 use super::stream_cache;
 use crate::music::covers;
@@ -304,9 +305,9 @@ pub fn probe_cloud_head_meta(
     headers: Option<HashMap<String, String>>,
     cloud_path: String,
     duration_hint: Option<u32>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     crate::security::ssrf::validate_url_ip_literal(&url)
-        .map_err(|why| format!("播放链接校验失败: {why}"))?;
+        .map_err(|why| CommandError::invalid_argument(format!("播放链接校验失败: {why}")))?;
     tauri::async_runtime::spawn(async move {
         let host = url_host(&url).to_string();
         let hdr_note = match &headers {

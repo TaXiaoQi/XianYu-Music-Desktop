@@ -1,4 +1,5 @@
 use base64::Engine;
+use crate::error::CommandError;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -372,8 +373,14 @@ fn qrc_tripledes_crypt(input: &[u8], schedule: &[QrcSchedule; 3], output: &mut [
 /// Baka 系 musicfree 插件 getLyric 的注释即声明「由应用层解密」——与移动端/
 /// 腕上端一致，前端在密文检测命中后直接调本命令解密复用（三端后端同一实现）。
 #[tauri::command]
-pub async fn decrypt_plugin_lyric(encrypted_hex: String) -> Result<String, String> {
-    qrc_decrypt(&encrypted_hex)
+pub async fn decrypt_plugin_lyric(encrypted_hex: String) -> Result<String, CommandError> {
+    qrc_decrypt(&encrypted_hex).map_err(|e| {
+        if e == "Invalid hex data" {
+            CommandError::invalid_argument(e)
+        } else {
+            CommandError::internal(e)
+        }
+    })
 }
 
 fn qrc_decrypt(encrypted_hex: &str) -> Result<String, String> {

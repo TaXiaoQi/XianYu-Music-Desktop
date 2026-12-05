@@ -306,8 +306,8 @@ mod platform {
 
 /// 开启/关闭开机自启动（写/删系统条目）。
 #[tauri::command]
-pub fn set_launch_on_startup(enabled: bool) -> Result<(), String> {
-    platform::set(enabled)
+pub fn set_launch_on_startup(enabled: bool) -> Result<(), xianyu_core::error::CommandError> {
+    platform::set(enabled).map_err(xianyu_core::error::CommandError::internal)
 }
 
 /// 读回系统里真实的开机自启动状态（UI 以它为准）。

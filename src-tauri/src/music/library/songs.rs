@@ -3,6 +3,7 @@
 use tauri::State;
 
 use crate::database::{DbState};
+use crate::error::CommandError;
 use crate::music::types::LibrarySong;
 
 use super::common::{prepare, read_song_cache, run_with_db, string_column};
@@ -84,22 +85,24 @@ fn trimmed_nonempty(input: Option<String>) -> Option<String> {
 }
 
 /// 全量缓存曲目（按文件名排序）。
-#[tauri::command] // 实现
-pub async fn get_library_songs_cached( // 实现
+#[tauri::command]
+pub async fn get_library_songs_cached(
   db_state: State<'_, DbState>,
-) -> Result<Vec<LibrarySong>, String> { // 实现
-  run_with_db(&db_state, |conn| read_song_cache(conn)).await
+) -> Result<Vec<LibrarySong>, CommandError> {
+  run_with_db(&db_state, |conn| read_song_cache(conn))
+    .await
+    .map_err(CommandError::from)
 }
 
 /// 「全部歌曲」视图的路径清单：可叠加歌手/专辑/文本过滤与六种排序。
-#[tauri::command] // 实现
-pub async fn get_library_song_paths_for_all_view( // 实现
+#[tauri::command]
+pub async fn get_library_song_paths_for_all_view(
   query: Option<String>,
   artist_filter: Option<String>,
   album_filter: Option<String>,
   sort_mode: LibrarySongSortMode,
   db_state: State<'_, DbState>,
-) -> Result<Vec<String>, String> { // 实现
+) -> Result<Vec<String>, CommandError> {
   run_with_db(&db_state, move |conn| {
     let mut sql = String::from(ALL_VIEW_BASE_SQL);
     let mut args: Vec<String> = Vec::new();
@@ -132,4 +135,5 @@ pub async fn get_library_song_paths_for_all_view( // 实现
     string_column(&mut stmt, rusqlite::params_from_iter(args.iter()))
   })
   .await
+  .map_err(CommandError::from)
 }

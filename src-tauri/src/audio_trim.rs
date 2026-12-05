@@ -2,6 +2,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Emitter;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use xianyu_core::error::CommandError;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TrimLog {
@@ -32,7 +33,7 @@ fn parse_duration(s: &str) -> Option<f64> {
 pub async fn probe_audio_duration(
     input_path: String,
     ffmpeg_path: Option<String>,
-) -> Result<f64, String> {
+) -> Result<f64, CommandError> {
     let program = crate::ffmpeg_bin::resolve_ffmpeg(ffmpeg_path.as_deref());
 
     let output = tokio::process::Command::new(&program)
@@ -54,7 +55,9 @@ pub async fn probe_audio_duration(
             }
         }
     }
-    Err("无法解析音频时长（文件可能损坏或格式不受 ffmpeg 支持）".to_string())
+    Err(CommandError::internal(
+        "无法解析音频时长（文件可能损坏或格式不受 ffmpeg 支持）",
+    ))
 }
 
 #[tauri::command]
@@ -65,13 +68,15 @@ pub async fn trim_audio(
     end_secs: f64,
     output_dir: Option<String>,
     ffmpeg_path: Option<String>,
-) -> Result<TrimAudioResult, String> {
+) -> Result<TrimAudioResult, CommandError> {
     let in_path = PathBuf::from(&input_path);
     if !in_path.is_file() {
-        return Err("输入文件不存在".to_string());
+        return Err(CommandError::not_found("输入文件不存在"));
     }
     if !start_secs.is_finite() || !end_secs.is_finite() || end_secs <= start_secs {
-        return Err("无效的裁剪区间（需满足 0 ≤ 起点 < 终点）".to_string());
+        return Err(CommandError::invalid_argument(
+            "无效的裁剪区间（需满足 0 ≤ 起点 < 终点）",
+        ));
     }
     let clip_duration = end_secs - start_secs;
 
@@ -116,7 +121,7 @@ pub async fn trim_audio(
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            return Err(format!("启动 ffmpeg 失败：{e}"));
+            return Err(CommandError::internal(format!("启动 ffmpeg 失败：{e}")));
         }
     };
 

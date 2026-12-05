@@ -13,6 +13,7 @@ use tauri::State;
 
 use crate::database::DbState;
 use crate::music::utils::normalize_path;
+use xianyu_core::error::CommandError;
 
 use super::support::current_unix_secs;
 use super::write::clear_aggregate_statistics;
@@ -116,16 +117,17 @@ fn fold_latest_timestamps(events: Vec<RecentHistoryImportEntry>) -> HashMap<Stri
 
 /// 记一次"打开过这首歌"。
 #[tauri::command]
-pub fn add_to_history(db: State<DbState>, song_path: String) -> Result<(), String> {
+pub fn add_to_history(db: State<DbState>, song_path: String) -> Result<(), CommandError> {
     let guard = hold_db(&db)?;
     let key_path = normalize_path(&song_path);
 
     append_history_event(&guard, &key_path, current_unix_secs(), 0, "recent")
+        .map_err(CommandError::from)
 }
 
 /// 批量导入最近播放，同一路径重复出现时保留更晚的那条。
 #[tauri::command]
-pub fn import_recent_history(db: State<DbState>, entries: Vec<RecentHistoryImportEntry>) -> Result<(), String> {
+pub fn import_recent_history(db: State<DbState>, entries: Vec<RecentHistoryImportEntry>) -> Result<(), CommandError> {
     if entries.is_empty() { return Ok(()); }
 
     let newest_per_path = fold_latest_timestamps(entries);
@@ -136,12 +138,12 @@ pub fn import_recent_history(db: State<DbState>, entries: Vec<RecentHistoryImpor
         append_history_event(&tx, &key_path, moment, 0, "recent")?;
     }
 
-    tx.commit().map_err(db_err)
+    tx.commit().map_err(db_err).map_err(CommandError::from)
 }
 
 /// 取最近播放列表。limit 缺省 1000，夹在 1 到 5000 之间。
 #[tauri::command]
-pub fn get_recent_history(db: State<DbState>, limit: Option<usize>) -> Result<Vec<RecentHistoryEntry>, String> {
+pub fn get_recent_history(db: State<DbState>, limit: Option<usize>) -> Result<Vec<RecentHistoryEntry>, CommandError> {
     let guard = hold_db(&db)?;
     let max_rows = limit.unwrap_or(DEFAULT_RECENT_LIMIT).clamp(1, MAX_RECENT_LIMIT) as i64;
 
@@ -163,7 +165,7 @@ pub fn get_recent_history(db: State<DbState>, limit: Option<usize>) -> Result<Ve
 
 /// 把若干首歌从最近播放里摘掉，只删 recent 事件。
 #[tauri::command]
-pub fn remove_from_recent_history(db: State<DbState>, song_paths: Vec<String>) -> Result<(), String> {
+pub fn remove_from_recent_history(db: State<DbState>, song_paths: Vec<String>) -> Result<(), CommandError> {
     if song_paths.is_empty() { return Ok(()); }
 
     let mut guard = hold_db(&db)?;
@@ -177,13 +179,13 @@ pub fn remove_from_recent_history(db: State<DbState>, song_paths: Vec<String>) -
         }
     }
 
-    tx.commit().map_err(db_err)
+    tx.commit().map_err(db_err).map_err(CommandError::from)
 }
 
 /// 把若干首歌的全部历史事件抹掉，再按剩下的历史重算聚合。
 /// 这是"从统计里彻底删除"的入口。
 #[tauri::command]
-pub fn remove_songs_from_history_and_statistics(db: State<DbState>, song_paths: Vec<String>) -> Result<(), String> {
+pub fn remove_songs_from_history_and_statistics(db: State<DbState>, song_paths: Vec<String>) -> Result<(), CommandError> {
     if song_paths.is_empty() { return Ok(()); }
 
     let mut guard = hold_db(&db)?;
@@ -198,12 +200,12 @@ pub fn remove_songs_from_history_and_statistics(db: State<DbState>, song_paths: 
     }
 
     super::write::rebuild_statistics_aggregates(&tx)?;
-    tx.commit().map_err(db_err)
+    tx.commit().map_err(db_err).map_err(CommandError::from)
 }
 
 /// 清空最近播放，不动播放次数与时长。
 #[tauri::command]
-pub fn clear_recent_history(db: State<DbState>) -> Result<(), String> {
+pub fn clear_recent_history(db: State<DbState>) -> Result<(), CommandError> {
     let guard = hold_db(&db)?;
     exec_write(&guard, RECENT_WIPE_SQL, [])?;
     Ok(())
@@ -211,7 +213,7 @@ pub fn clear_recent_history(db: State<DbState>) -> Result<(), String> {
 
 /// 重置本机统计：历史事件和四张聚合表一起清空。
 #[tauri::command]
-pub fn reset_local_statistics(db: State<DbState>) -> Result<(), String> {
+pub fn reset_local_statistics(db: State<DbState>) -> Result<(), CommandError> {
     let guard = hold_db(&db)?;
     exec_write(&guard, HISTORY_WIPE_SQL, [])?;
     clear_aggregate_statistics(&guard)?;

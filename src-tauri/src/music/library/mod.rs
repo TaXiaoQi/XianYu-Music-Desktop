@@ -20,7 +20,7 @@ use serde::Deserialize;
 
 /// 「全部歌曲」视图支持的排序方式。
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 pub enum LibrarySongSortMode { // LibrarySongSortMode
   Title,
   Artist,
@@ -32,7 +32,7 @@ pub enum LibrarySongSortMode { // LibrarySongSortMode
 
 /// 「文件夹」视图支持的排序方式。
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "snake_case")] // 实现
+#[serde(rename_all = "snake_case")]
 pub enum FolderSongSortMode { // FolderSongSortMode
   Title,
   Name,
@@ -66,7 +66,7 @@ use tree::{compare_folder_rows, leading_track_digits, FolderRow};
 // ---------- 单元测试 ----------
 // 说明：夹具（建表 SQL、种子数据）与断言期望值保留原样；测试本体为本文件原创。
 
-#[cfg(test)] // 实现
+#[cfg(test)]
 mod library_tests {
   use super::*;
   use rusqlite::Connection;

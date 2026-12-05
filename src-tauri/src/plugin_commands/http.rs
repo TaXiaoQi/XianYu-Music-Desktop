@@ -4,6 +4,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use super::format_reqwest_error;
+use xianyu_core::error::CommandError;
 
 #[derive(Serialize)]
 pub struct PluginHttpResponse {
@@ -130,10 +131,10 @@ pub async fn plugin_http_request(
     body: Option<String>,
     timeout: Option<u64>,
     follow: Option<u32>,
-) -> Result<PluginHttpResponse, String> {
-    validate_plugin_http_url(&url)?;
-    let method =
-        reqwest::Method::from_bytes(method.trim().as_bytes()).map_err(|error| error.to_string())?;
+) -> Result<PluginHttpResponse, CommandError> {
+    validate_plugin_http_url(&url).map_err(CommandError::invalid_argument)?;
+    let method = reqwest::Method::from_bytes(method.trim().as_bytes())
+        .map_err(|error| CommandError::invalid_argument(error.to_string()))?;
 
     let redirect_limit = follow.unwrap_or(10);
     let timeout_secs = timeout.unwrap_or(30);
@@ -177,7 +178,7 @@ pub async fn plugin_http_request(
                     buf.extend_from_slice(&chunk);
                 }
                 Ok(None) => break,
-                Err(e) => return Err(format_reqwest_error(e)),
+                Err(e) => return Err(CommandError::network(format_reqwest_error(e))),
             }
         }
         String::from_utf8(buf).unwrap_or_else(|_| "[INVALID_UTF8]".to_string())
@@ -199,12 +200,12 @@ pub async fn plugin_http_request_binary(
     body: Option<String>,
     timeout: Option<u64>,
     follow: Option<u32>,
-) -> Result<PluginHttpBinaryResponse, String> {
+) -> Result<PluginHttpBinaryResponse, CommandError> {
     use base64::{engine::general_purpose, Engine as _};
 
-    validate_plugin_http_url(&url)?;
-    let method =
-        reqwest::Method::from_bytes(method.trim().as_bytes()).map_err(|error| error.to_string())?;
+    validate_plugin_http_url(&url).map_err(CommandError::invalid_argument)?;
+    let method = reqwest::Method::from_bytes(method.trim().as_bytes())
+        .map_err(|error| CommandError::invalid_argument(error.to_string()))?;
 
     let redirect_limit = follow.unwrap_or(10);
     let client = cached_plugin_http_client(Some(timeout.unwrap_or(30)), redirect_limit, false)?;
@@ -243,7 +244,7 @@ pub async fn plugin_http_request_binary(
                     buf.extend_from_slice(&chunk);
                 }
                 Ok(None) => break,
-                Err(e) => return Err(format_reqwest_error(e)),
+                Err(e) => return Err(CommandError::network(format_reqwest_error(e))),
             }
         }
         general_purpose::STANDARD.encode(&buf)
