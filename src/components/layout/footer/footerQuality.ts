@@ -1,6 +1,7 @@
 import type { DownloadQuality, QualityKey, Song } from '../../../types';
 import { ALL_QUALITY_KEYS, QUALITY_META } from '../../../types';
 import { formatFileSize } from '../../../utils/format';
+import { coreLosslessFormats } from '../../../services/tauri/coreAudioFormats';
 
 export type DownloadQualityFallback = 'lower' | 'higher';
 
@@ -67,13 +68,16 @@ export const localFormatLabel = (song: Song | null): string => {
   return /^[A-Za-z0-9]{1,5}$/.test(ext) ? ext.toUpperCase() : '';
 };
 
-const LOSSLESS_FORMATS = ['flac', 'ape', 'wav', 'alac', 'aiff', 'dsd', 'dff', 'dsf', 'wv', 'wavpack'];
+// 无损格式清单：Core 优先（music/utils.lossless_formats 单点），
+// Core 未就绪回退本地清单。
+const LOSSLESS_FORMATS_FALLBACK = ['flac', 'ape', 'wav', 'alac', 'aiff', 'dsd', 'dff', 'dsf', 'wv', 'wavpack'];
+const losslessFormats = (): readonly string[] => coreLosslessFormats() ?? LOSSLESS_FORMATS_FALLBACK;
 
 export const localQualityLabel = (song: Song | null): string => {
   if (!song) return 'HQ';
   if (song.bit_depth && song.bit_depth >= 24) return QUALITY_ABBR.flac24bit;
   const fmt = (song.format || song.codec || song.container || '').toLowerCase();
-  if (LOSSLESS_FORMATS.some(f => fmt.includes(f))) return QUALITY_ABBR.flac;
+  if (losslessFormats().some(f => fmt.includes(f))) return QUALITY_ABBR.flac;
   const bitrateKbps = song.bitrate
     ? (song.bitrate > 1000 ? Math.round(song.bitrate / 1000) : song.bitrate)
     : 0;

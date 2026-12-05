@@ -2,7 +2,7 @@ import type { Song } from '../../types';
 import { getStoredPlugins } from './pluginEngine';
 import { ensureLxPluginInstance, lxPluginGetLyric } from './lxPluginEngine';
 import { lyricsApi } from '../tauri/lyricsApi';
-import { buildLxLyricsRaw } from './lxLyricsBuilder';
+import { buildLxLyricsRawCoreFirst } from './lxLyricsBuilder';
 import { fallbackMethodDisabled } from '../fallbackModules/registry';
 import { kFallbackModuleLxLyric } from '../fallbackModules/types';
 // ==================== Types ==================== 
@@ -138,14 +138,14 @@ export async function fetchLxSongLyricsRaw(song: Song): Promise<string> {
       await ensureLxPluginInstance(matchedPlugin);
       const pluginLyrics = await lxPluginGetLyric(matchedPlugin, source, songInfo as any);
       if (pluginLyrics && (pluginLyrics.lyric || pluginLyrics.lxlyric || pluginLyrics.yrc || pluginLyrics.qrc || pluginLyrics.eslrc)) {
-        const result = buildLxLyricsRaw(pluginLyrics);
+        const result = await buildLxLyricsRawCoreFirst(pluginLyrics);
         if (result && result.trim()) {
           if (hasWordLevelContent(result) || !LX_SOURCES.has(source)) {
             return result;
           }
           const directLyrics = await fetchLxLyric(source as LxDirectSource, songInfo);
           if (directLyrics) {
-            const directResult = buildLxLyricsRaw(directLyrics);
+            const directResult = await buildLxLyricsRawCoreFirst(directLyrics);
             if (directResult && directResult.trim() && hasWordLevelContent(directResult)) {
               return directResult;
             }
@@ -163,7 +163,7 @@ export async function fetchLxSongLyricsRaw(song: Song): Promise<string> {
   if (LX_SOURCES.has(source)) {
     const lyrics = await fetchLxLyric(source as LxDirectSource, songInfo);
     if (lyrics) {
-      const result = buildLxLyricsRaw(lyrics);
+      const result = await buildLxLyricsRawCoreFirst(lyrics);
       return result;
     }
   }

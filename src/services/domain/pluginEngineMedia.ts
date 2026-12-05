@@ -19,7 +19,7 @@ import {
   resetMediaItem,
 } from './pluginResultMappers';
 import { isSongLevelError } from './lxPluginEngine';
-import { buildPluginLyricsRaw, decryptPluginLyricText, pluginLyricLooksEncrypted } from './pluginLyricsBuilder';
+import { buildPluginLyricsRawCoreFirst, decryptPluginLyricText, pluginLyricLooksEncrypted } from './pluginLyricsBuilder';
 import { normalizeMediaRequestHeaders, sanitizeMediaUrl } from '../../utils/mediaUrl';
 import { isQqMusicPluginSource, qqHostResolveMediaUrl } from './qqHostSearchFallback';
 import { pluginApi } from '../tauri/pluginApi';
@@ -300,7 +300,7 @@ async function runPluginGetMusicInfo(
   const actualQuality = inferActualQualityFromPluginResult(result, url, requestedSuccessQuality);
 
   const lyricsRaw = (ttml || lyric || tlyric || lxlyric || yrc || qrc || eslrc)
-    ? buildPluginLyricsRaw({ ttml, lyric, tlyric, lxlyric, yrc, qrc, eslrc })
+    ? await buildPluginLyricsRawCoreFirst({ ttml, lyric, tlyric, lxlyric, yrc, qrc, eslrc })
     : '';
 
   const headerKeys = Object.keys(headers);
@@ -516,7 +516,7 @@ export async function mfGetLyric(
       log(`[getLyric] ${source.name} rawLrc 为空, lrcSource keys: ${Object.keys(lrcSource).join(',')}`);
       return null;
     }
-    const lyricsRaw = buildPluginLyricsRaw({
+    const lyricsRaw = await buildPluginLyricsRawCoreFirst({
       ttml,
       lyric: rawLrc,
       tlyric: translation,

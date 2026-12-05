@@ -1,6 +1,7 @@
 import type { Song } from '../../types';
 import { convertBackupSong, createSongFromPath } from './backupImportSong';
 import { type BackupFormat, type ImportedPlaylist } from './backupImportTypes';
+import { coreAudioExtensions } from '../tauri/coreAudioFormats';
 
 
 // ==================== 格式检测 ====================
@@ -56,7 +57,15 @@ function parseMusicFree(data: any): ImportedPlaylist[] {
 
 // ==================== M3U / M3U8 解析 ====================
 
-const AUDIO_EXTENSIONS = /\.(flac|mp3|wav|ape|ogg|opus|m4a|aac|wv|dsf|dff|webm|mp4)$/i;
+// 音频扩展名 Core 优先（music/utils.audio_extensions 单点并集），
+// Core 未就绪回退本地正则清单。
+const AUDIO_EXTENSIONS_FALLBACK = /\.(flac|mp3|wav|ape|ogg|opus|m4a|aac|wv|dsf|dff|webm|mp4)$/i;
+
+const audioExtensionsPattern = (): RegExp => {
+  const exts = coreAudioExtensions();
+  if (!exts) return AUDIO_EXTENSIONS_FALLBACK;
+  return new RegExp(`\\.(${exts.join('|')})$`, 'i');
+};
 
 function extractBaseName(filePath: string): string {
   const fileName = filePath.split(/[\\/]/).pop() || filePath;
@@ -123,7 +132,7 @@ export function parseSaltPlayerContent(content: string, filePath: string): Impor
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
 
-    if (!AUDIO_EXTENSIONS.test(line) && !/[\\/]/.test(line)) continue;
+    if (!audioExtensionsPattern().test(line) && !/[\\/]/.test(line)) continue;
 
     const song = createSongFromPath(line, '', '', 0);
     if (song) songs.push(song);

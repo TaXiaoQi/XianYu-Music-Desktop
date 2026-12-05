@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     ensureLxPluginInstance: vi.fn(),
     lxPluginGetLyric: vi.fn(),
     lxSearch: vi.fn(),
-    buildLxLyricsRaw: vi.fn(),
+    buildLxLyricsRawCoreFirst: vi.fn(),
     loadLyrics: vi.fn(),
     tauriInvoke: vi.fn(),
     patchSongMeta: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("../../composables/lyrics", () => ({
 }));
 
 vi.mock("./lxLyricsBuilder", () => ({
-    buildLxLyricsRaw: mocks.buildLxLyricsRaw,
+    buildLxLyricsRawCoreFirst: mocks.buildLxLyricsRawCoreFirst,
 }));
 
 vi.mock("../tauri/invoke", () => ({

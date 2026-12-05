@@ -1,5 +1,6 @@
 
 import { lyricsApi } from '../tauri/lyricsApi';
+import { convertKugouKrcViaCore, convertLxLyricViaCore, isKugouKrcLikeViaCore } from '../tauri/coreMusicApi';
 
 const LRC_LINE_TIMESTAMP_PATTERN = /^\[(\d+:\d{2}(?:\.\d+)?)](.*)$/;
 const ENHANCED_TIMESTAMP_PATTERN = /<\d+:\d{2}(?:\.\d+)?>/;
@@ -426,6 +427,61 @@ export function buildPluginLyricsRaw(payload: PluginLyricsPayload): string {
     wordLevelContent = convertKugouKrcToEnhancedLrc(lyric);
   } else if (lyric) {
     // 无逐字字段，保留纯 LRC 走普通行
+  }
+
+  if (wordLevelContent) {
+    parts.push(wordLevelContent);
+  } else if (lyric) {
+    parts.push(lyric);
+  }
+
+  if (parts.length === 0) return '';
+
+  const tlyric = payload.tlyric?.trim();
+  const rlyric = payload.rlyric?.trim();
+  if (tlyric) parts.push(tlyric);
+  if (rlyric) parts.push(rlyric);
+
+  return parts.join('\n');
+}
+
+// ==================== Core 优先版本（解析内核单点） ====================
+//
+// lxlyric 解析内核改调 Core music/lyric_line.convert_plugin_lx_lyric、
+// krc 嗅探/转换改调 Core is_kugou_krc_like / convert_kugou_krc（经
+// convert_lx_lyric / convert_kugou_krc / is_kugou_krc_like 三个命令）；
+// Core 不可用/调用失败回退上方本地 TS 实现，行为不变。TTML/YRC/QRC/e-lrc
+// 原样透传，无需 Core。
+
+export async function buildPluginLyricsRawCoreFirst(payload: PluginLyricsPayload): Promise<string> {
+  const parts: string[] = [];
+
+  const ttml = payload.ttml?.trim();
+  const yrc = payload.yrc?.trim();
+  const qrc = payload.qrc?.trim();
+  const eslrc = payload.eslrc?.trim();
+  const lxlyric = payload.lxlyric?.trim();
+  const lyric = payload.lyric?.trim();
+
+  let wordLevelContent = '';
+  if (ttml) {
+    wordLevelContent = ttml;
+  } else if (yrc) {
+    wordLevelContent = yrc;
+  } else if (qrc) {
+    wordLevelContent = qrc;
+  } else if (eslrc) {
+    wordLevelContent = eslrc;
+  } else if (lxlyric) {
+    const core = await convertLxLyricViaCore(lxlyric, false).catch(() => null);
+    wordLevelContent = core !== null && core !== undefined ? core : convertPluginLxLyricToEnhancedLrc(lxlyric);
+  } else if (lyric) {
+    const coreLike = await isKugouKrcLikeViaCore(lyric).catch(() => null);
+    const krcLike = coreLike ?? isKugouKrcLike(lyric);
+    if (krcLike) {
+      const core = await convertKugouKrcViaCore(lyric).catch(() => null);
+      wordLevelContent = core !== null && core !== undefined ? core : convertKugouKrcToEnhancedLrc(lyric);
+    }
   }
 
   if (wordLevelContent) {

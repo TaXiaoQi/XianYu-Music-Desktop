@@ -1,3 +1,4 @@
+import { buildLrcLinesViaCore, type CoreLyricLine } from '../tauri/coreMusicApi';
 
 const LRC_LINE_TIMESTAMP_PATTERN = /^\[(\d+:\d{2}(?:\.\d+)?)](.*)$/;
 const ENHANCED_TIMESTAMP_PATTERN = /<\d+:\d{2}(?:\.\d+)?>/;
@@ -313,6 +314,59 @@ export function buildLxLyricsRaw(payload: LxLyricsPayload): string {
         const enhancedLrc = convertLxLyricToEnhancedLrc(lyric);
         if (enhancedLrc) parts.push(enhancedLrc);
         else parts.push(lyric);
+      } else {
+        parts.push(lyric);
+      }
+    }
+  }
+
+  const tlyric = payload.tlyric?.trim();
+  const rlyric = payload.rlyric?.trim();
+  if (tlyric) parts.push(tlyric);
+  if (rlyric) parts.push(rlyric);
+
+  return parts.join('\n');
+}
+
+// ==================== Core 优先版本（解析内核单点） ====================
+//
+// lxlyric / 带逐字标记 lyric 的解析内核改调 Core music/lyric_line
+// （build_lrc_lines，source_hint='lx' 即 LX 主链路语义），Core 输出
+// LyricLine{timeMs,text} 按 TS 形状（`[mm:ss.SSS]text` 行）映射回拼接串；
+// Core 不可用/调用失败时回退上方本地 TS 实现，行为不变。
+
+/** Core LyricLine → TS 增强型 LRC 行拼接（时间戳格式与本地 msToTimestamp 一致）。 */
+function coreLyricLinesToEnhancedLrc(lines: CoreLyricLine[]): string {
+  return lines.map((l) => `[${msToTimestamp(l.timeMs)}]${l.text}`).join('\n');
+}
+
+export async function buildLxLyricsRawCoreFirst(payload: LxLyricsPayload): Promise<string> {
+  const parts: string[] = [];
+  const yrc = payload.yrc?.trim();
+  const qrc = payload.qrc?.trim();
+  const eslrc = payload.eslrc?.trim();
+  const lxlyric = payload.lxlyric?.trim();
+
+  const convertViaCore = async (raw: string): Promise<string | null> => {
+    const lines = await buildLrcLinesViaCore(raw, 'lx').catch(() => null);
+    return lines !== null && lines !== undefined ? coreLyricLinesToEnhancedLrc(lines) : null;
+  };
+
+  if (yrc) {
+    parts.push(yrc);
+  } else if (qrc) {
+    parts.push(qrc);
+  } else if (eslrc) {
+    parts.push(eslrc);
+  } else if (lxlyric) {
+    const enhancedLrc = await convertViaCore(lxlyric);
+    parts.push(enhancedLrc || lxlyric);
+  } else {
+    const lyric = payload.lyric?.trim();
+    if (lyric) {
+      if (containsLxWordTimeMarkers(lyric)) {
+        const enhancedLrc = await convertViaCore(lyric);
+        parts.push(enhancedLrc || lyric);
       } else {
         parts.push(lyric);
       }

@@ -14,9 +14,6 @@
 //! - `orchestrator` 串联完整扫描流程并声明 Tauri 命令
 
 use crate::music::types::Song;
-use regex::{Regex};
-use std::collections::{HashSet};
-use std::sync::{OnceLock};
 
 #[path = "scanner/diff.rs"]
 mod diff;
@@ -145,38 +142,10 @@ fn prefer_tag_value(
 
 // ---------- 歌手字段 ----------
 
-/// 歌手合并字段的分隔模式：中英文顿号/逗号/分号/斜杠/&，外加 feat. 与 with。
-fn artist_split_pattern() -> &'static Regex {
-  static PATTERN_TEXT: &str = r"(?i)(?:[;,&/、]|feat\.|\s+with\s+)";
-  static CACHED: OnceLock<Regex> = OnceLock::new();
-  CACHED.get_or_init(|| Regex::new(PATTERN_TEXT).expect("build artist split pattern"))
-}
-
-/// 把 “A; B / feat. C” 一类的合并歌手字段拆成列表：按分隔符切开，
-/// 用小写副本判重（保留首次出现的原始大小写），结果保证非空。
+/// 歌手合并字段拆分已单点下沉 Core（music/scanner.split_artist_names，
+/// 分隔符/判重/整段回退语义一致）。
 pub(crate) fn split_into_artist_names(joined: &str) -> Vec<String> {
-  let mut seen: HashSet<String> = HashSet::new();
-  let mut names: Vec<String> = Vec::new();
-
-  artist_split_pattern()
-    .split(joined)
-    .map(str::trim)
-    .filter(|piece| !piece.is_empty())
-    .for_each(|piece| {
-      if seen.insert(piece.to_lowercase()) {
-        names.push(piece.to_owned());
-      }
-    });
-
-  // 整段没被切开时，把原文当作唯一歌手，确保至少返回一项。
-  if names.is_empty() {
-    let whole = joined.trim();
-    if !whole.is_empty() {
-      names.push(whole.to_owned());
-    }
-  }
-
-  names
+  xianyu_core::music::scanner::split_artist_names(joined)
 }
 
 /// 曲目的门面歌手：多歌手列表取首位；列表为空时退回单值歌手列。

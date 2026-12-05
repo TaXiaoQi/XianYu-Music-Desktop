@@ -7,10 +7,20 @@ import {
 } from './lxMusicSdkBase';
 import { fallbackMethodDisabled, fallbackModuleSourceOrder } from '../fallbackModules/registry';
 import { kFallbackModuleLxToplist } from '../fallbackModules/types';
+import {
+  lxToplistBoardsViaCore,
+  lxToplistBoardSongsViaCore,
+} from '../tauri/coreMusicApi';
 
 // ==================== lx_toplist 兜底模块（落雪音源榜单） ====================
 // 上游协议与移动端 rust lx_search 输出同构：歌曲条目为 snake_case LxSearchItem；
 // http:// 上游保持原样不升级 https。
+// Core 优先：榜单列表/歌曲页已单点下沉 Core（music/lx_toplist，命令
+// lx_toplist_boards_core / lx_toplist_board_songs_core），Core 不可用或
+// 调用失败回退下方 TS 抓取编排，行为不变。差异（以 Core 为准）：
+// - 榜单列表 Core 多平台并发、失败平台跳过（无 TS 的 6s 单源超时）；
+// - 歌曲页 Core 不返回 isEnd，按 list.length < limit 判定（tx 语义）；
+// - kw 歌曲页 Core 不做逐歌封面换取（kwSongCover），img 为空。
 
 const LIST_TIMEOUT_MS = 6000;
 const DETAIL_TIMEOUT_MS = 8000;
@@ -412,6 +422,22 @@ const TOPLIST_DETAIL_FETCHERS: Record<string, (id: string, page: number, limit: 
 };
 
 async function lxToplistGetTopLists(sources: string[]): Promise<LxToplistGroup[]> {
+  // Core 优先：失败平台跳过、按入参顺序合并，与 TS 语义一致
+  const coreBoards = await lxToplistBoardsViaCore(sources ?? []);
+  if (coreBoards && coreBoards.length > 0) {
+    return [{
+      title: '音源榜单',
+      data: coreBoards.map((b) => ({
+        id: b.id,
+        title: b.title,
+        coverImg: b.coverImg ?? '',
+        description: b.description,
+        source: b.source,
+      })).filter((e) => e.id && e.title),
+    }];
+  }
+  if (coreBoards !== null) return [];
+
   const buckets = await Promise.all((sources ?? []).map(async (s) => {
     const fn = TOPLIST_FETCHERS[s];
     if (!fn) return [];
@@ -432,6 +458,11 @@ async function lxToplistGetTopListDetail(
   page = 1,
   limit = 30,
 ): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
+  // Core 优先：isEnd 按 list.length < limit 判定（tx 语义）
+  const coreSongs = await lxToplistBoardSongsViaCore(source, id, page, limit);
+  if (coreSongs !== null) {
+    return { list: coreSongs as LxToplistSongItem[], isEnd: coreSongs.length < limit };
+  }
   const fn = TOPLIST_DETAIL_FETCHERS[source];
   if (!fn) throw new Error(`Unknown LX toplist source: ${source}`);
   return withTimeout(fn(id, page, limit), DETAIL_TIMEOUT_MS);

@@ -2,7 +2,11 @@
 // 「歌手 - 歌名.flac」「歌名 (FLAC).mp3」等常见命名 → {artist, title}。
 // 解析仅供展示与日推候选匹配，不参与播放（播放用 CloudFile 原始数据）。
 
-const AUDIO_EXTS = [
+import { coreAudioExtensions } from '../../services/tauri/coreAudioFormats';
+
+// 音频扩展名 Core 优先（music/utils.audio_extensions 单点并集），
+// Core 未就绪回退本地清单。
+const AUDIO_EXTS_FALLBACK = [
   'mp3',
   'flac',
   'm4a',
@@ -14,6 +18,8 @@ const AUDIO_EXTS = [
   'wma',
   'aiff',
 ];
+
+const audioExts = (): readonly string[] => coreAudioExtensions() ?? AUDIO_EXTS_FALLBACK;
 
 const TAG_KEYWORDS = [
   'flac',
@@ -49,7 +55,7 @@ function cleanCloudFileName(raw: string): string {
   const dot = name.lastIndexOf('.');
   if (dot > 0) {
     const ext = name.slice(dot + 1).toLowerCase();
-    if (AUDIO_EXTS.includes(ext)) name = name.slice(0, dot);
+    if (audioExts().includes(ext)) name = name.slice(0, dot);
   }
   name = name.replace(BRACKET_GROUP, (group) => {
     const low = group.toLowerCase();

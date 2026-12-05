@@ -4,6 +4,8 @@
 // 播放标识：`cloud://<provider>/<accountId>/<urlEncodedFileJson>`，
 // 具体 provider/account/分享上下文另存 QueueItem.cloudInfoJson。
 
+import { coreAudioExtensions } from '../tauri/coreAudioFormats';
+
 function str(v: unknown): string {
   return v == null ? '' : String(v);
 }
@@ -268,11 +270,17 @@ export class CloudFile {
     this.token = init.token ?? null;
   }
 
-  /** 常见音频扩展名（浏览页识别可播条目用）。 */
-  static readonly audioExts: ReadonlySet<string> = new Set([
-    'mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'ape', 'dsf', 'dff',
-    'wma', 'opus', 'aiff', 'aif', 'alac', 'wv', 'tak', 'tta', 'ac3', 'dts',
-  ]);
+  /** 常见音频扩展名（浏览页识别可播条目用）。
+   * Core 优先（music/utils.audio_extensions 单点并集，含 webm/mp4），
+   * Core 未就绪回退本地 19 项清单。 */
+  static get audioExts(): ReadonlySet<string> {
+    const exts = coreAudioExtensions();
+    if (exts) return new Set(exts);
+    return new Set([
+      'mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'ape', 'dsf', 'dff',
+      'wma', 'opus', 'aiff', 'aif', 'alac', 'wv', 'tak', 'tta', 'ac3', 'dts',
+    ]);
+  }
 
   get isAudio(): boolean {
     const n = this.name.toLowerCase();

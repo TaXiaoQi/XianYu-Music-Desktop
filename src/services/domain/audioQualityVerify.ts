@@ -1,10 +1,24 @@
 
 import { ALL_QUALITY_KEYS, QUALITY_META } from '../../types';
 import type { QualityKey } from '../../types';
+import { coreAudioExtensions, coreLossyFormats } from '../tauri/coreAudioFormats';
 
-const AUDIO_EXT_PATTERN = /^\.(mp3|flac|wav|m4a|aac|ape|ogg|wma)$/;
+// 扩展名清单 Core 优先（music/utils.audio_ext_pattern / lossy_formats 单点），
+// Core 未就绪回退本地清单。
+const AUDIO_EXT_PATTERN_FALLBACK = /^\.(mp3|flac|wav|m4a|aac|ape|ogg|wma)$/;
+const LOSSY_EXTENSIONS_FALLBACK = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.wma']);
 
-const LOSSY_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.wma']);
+const audioExtPattern = (): RegExp => {
+  const exts = coreAudioExtensions();
+  if (!exts) return AUDIO_EXT_PATTERN_FALLBACK;
+  return new RegExp(`^\\.(${exts.join('|')})$`, 'i');
+};
+
+const lossyExtensions = (): ReadonlySet<string> => {
+  const exts = coreLossyFormats();
+  if (!exts) return LOSSY_EXTENSIONS_FALLBACK;
+  return new Set(exts.map((e) => `.${e}`));
+};
 
 export function extFromUrl(url: string): string {
   try {
@@ -12,7 +26,7 @@ export function extFromUrl(url: string): string {
     const dot = pathname.lastIndexOf('.');
     if (dot === -1) return '';
     const ext = pathname.slice(dot).toLowerCase();
-    return AUDIO_EXT_PATTERN.test(ext) ? ext : '';
+    return audioExtPattern().test(ext) ? ext : '';
   } catch {
     return '';
   }
@@ -22,7 +36,7 @@ export function isDegradedLossless(quality: QualityKey, url: string): boolean {
   if (!QUALITY_META[quality]?.isLossless) return false;
   const ext = extFromUrl(url);
   if (!ext) return false;
-  return LOSSY_EXTENSIONS.has(ext);
+  return lossyExtensions().has(ext);
 }
 
 // 酷狗「蝰蛇」音效流（quviper_atmos 全景声 / quviper_clear 超清母带）是

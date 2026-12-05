@@ -80,6 +80,55 @@ const setHeaderIfMissing = (
     }
 };
 
+// ==================== Core 优先层（平台判定 + Referer/Origin 表） ====================
+//
+// 平台判定与 Referer/Origin 静态表已单点下沉 Core（music/media_platform，
+// 命令 media_platform_headers，含 haitangw.cc 动态 Referer 特例）。本函数
+// 保持同步编排（播放热路径签名不变）：先按下方 TS 本地表同步返回结果，
+// 同时后台经 Core 判定并填充按 cleanedUrl 缓存的 Core 结果；后续同 URL
+// 调用命中缓存时改用 Core 表。Core 不可用（低版本宿主/调用失败）时
+// 永久保持 TS 表 fallback，行为不变。
+//
+// 编排规则（setHeaderIfMissing / Accept 注入 / 已有 header 不覆盖）留桌面。
+
+import { mediaPlatformHeadersViaCore } from '../services/tauri/coreMusicApi';
+
+interface CoreMediaHeaders {
+    referer: string;
+    origin: string;
+}
+
+const coreHeadersCache = new Map<string, CoreMediaHeaders | null>();
+let coreHeadersUnavailable = false;
+const coreHeadersInFlight = new Set<string>();
+
+/** 仅供测试：清空 Core 请求头缓存层状态。 */
+export function resetCoreMediaHeadersForTests(): void {
+    coreHeadersCache.clear();
+    coreHeadersUnavailable = false;
+    coreHeadersInFlight.clear();
+}
+
+function primeCoreMediaHeaders(cleanedUrl: string): void {
+    if (coreHeadersUnavailable) return;
+    if (coreHeadersCache.has(cleanedUrl) || coreHeadersInFlight.has(cleanedUrl)) return;
+    coreHeadersInFlight.add(cleanedUrl);
+    Promise.resolve()
+        .then(() => mediaPlatformHeadersViaCore(cleanedUrl))
+        .then((r) => {
+            // r = null 表示 Core 判无平台（该 URL 保持 TS 表，不算降级）
+            coreHeadersCache.set(cleanedUrl, r ? { referer: r.referer, origin: r.origin } : null);
+        })
+        .catch(() => {
+            // 宿主不可用 / 调用失败：标记 Core 不可用，永久回退 TS 表
+            coreHeadersUnavailable = true;
+            coreHeadersCache.set(cleanedUrl, null);
+        })
+        .finally(() => {
+            coreHeadersInFlight.delete(cleanedUrl);
+        });
+}
+
 export const normalizeMediaRequestHeaders = (
     url: unknown,
     rawHeaders?: Record<string, string> | null,
@@ -96,6 +145,16 @@ export const normalizeMediaRequestHeaders = (
     }
 
     setHeaderIfMissing(headers, "Accept", "audio/*,*/*;q=0.8");
+
+    // Core 判定优先：缓存命中（含 null = Core 判无平台）时用 Core 表。
+    const core = coreHeadersCache.get(cleanedUrl);
+    if (core) {
+        setHeaderIfMissing(headers, "Referer", core.referer);
+        setHeaderIfMissing(headers, "Origin", core.origin);
+        return Object.keys(headers).length > 0 ? headers : null;
+    }
+    // 未命中：TS 表同步兜底返回，并后台请求 Core 填缓存（下次同 URL 生效）。
+    primeCoreMediaHeaders(cleanedUrl);
 
     try {
         const parsed = new URL(cleanedUrl);

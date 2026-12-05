@@ -4,8 +4,8 @@ import { fetchWithTimeout } from './pluginFetch';
 import { signedRequest } from '../auth/authService';
 import {
   compareVersionsCoreFirst,
-  extractMusicFreeVersion,
-  extractMusicFreeSrcUrl,
+  extractMusicFreeVersionCoreFirst,
+  extractMusicFreeSrcUrlCoreFirst,
 } from './pluginUpdateVersion';
 import type { PluginUpdateCheckResult, PluginUpdateServiceDeps } from './pluginUpdateTypes';
 
@@ -180,7 +180,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           }
         } catch { /* ignore */ }
         if (script) {
-          updateUrl = extractMusicFreeSrcUrl(script) || undefined;
+          updateUrl = await extractMusicFreeSrcUrlCoreFirst(script) || undefined;
         }
       }
     } else if (source.format === 'anime') {
@@ -234,7 +234,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     let newVersion = '';
     if (source.format === 'musicfree' || source.format === 'baka' || source.format === 'anime') {
       // anime 的 meta.version 同样命中 `version: "x.y.z"` 提取规则
-      newVersion = extractMusicFreeVersion(newScript) || '';
+      newVersion = await extractMusicFreeVersionCoreFirst(newScript) || '';
     } else if (source.format === 'lx') {
       const info = parseLxScriptInfo(newScript);
       newVersion = info.version;

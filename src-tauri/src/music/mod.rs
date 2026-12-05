@@ -31,7 +31,12 @@ pub use auth::{
   get_auth_credentials, save_auth_credentials, set_auth_api_secret, set_auth_base_url,
 };
 pub use core_bridge::{
-  baka_to_mf_quality, normalize_quality_key, normalize_sheet_link_keyword, quality_candidates,
+  audio_format_lists, baka_source_text_flags, baka_to_mf_quality, build_lrc_lines,
+  convert_kugou_krc, convert_lx_lyric, detect_media_platform, extract_musicfree_src_url,
+  extract_musicfree_version, is_kugou_krc_like, is_netease_outer_url, lx_search_core,
+  lx_toplist_boards_core, lx_toplist_board_songs_core, media_platform_headers,
+  normalize_quality_key, normalize_sheet_link_keyword, quality_candidates,
+  quality_key_to_mf_quality,
 };
 pub use cloud_bridge::{compare_versions_core, parse_share_link};
 pub use sync_bridge::apply_sync_ops;

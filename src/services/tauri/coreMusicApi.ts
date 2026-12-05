@@ -185,6 +185,267 @@ export function resetCoreQualityCachesForTests(): void {
   warmInFlight = null;
   candidatesCache.clear();
   candidatesInFlight.clear();
+  mfQualityCache = null;
+  mfQualityStatus = 'pending';
+}
+
+// ==================== 二期 Core 优先层（ed3a3c7 之后模块） ====================
+//
+// lyric_line / media_platform / utils 格式桶 / mf_script / lx_search /
+// lx_toplist 的前端调用层。所有函数失败（宿主不可用/调用失败）时返回
+// null，由调用方回退 TS 本地实现，行为不变。
+
+// ---- MF 四级入参键映射（有限键空间，可预热） ----
+
+let mfQualityCache: Map<string, string> | null = null;
+let mfQualityStatus: CoreQualityCacheStatus = 'pending';
+
+export function getCoreMfQualityCacheStatus(): CoreQualityCacheStatus {
+  return mfQualityStatus;
+}
+
+/** quality_key_to_mf_quality 单点调用（预热探针用）。 */
+export function qualityKeyToMfQualityViaCore(q: string): Promise<string> {
+  return tauriInvoke('quality_key_to_mf_quality', { q });
+}
+
+/** 预热 MF 映射表（探针键 = 已知档位键 + unknown，键空间有限）。 */
+export async function warmCoreMfQualityCache(probeKeys: readonly string[]): Promise<void> {
+  if (mfQualityStatus !== 'pending') return;
+  try {
+    const settled = await Promise.allSettled(
+      probeKeys.map(k => Promise.resolve().then(() => qualityKeyToMfQualityViaCore(k))),
+    );
+    if (settled.every(s => s.status === 'fulfilled')) {
+      mfQualityCache = new Map(
+        probeKeys.map((k, i) => [k, (settled[i] as PromiseFulfilledResult<string>).value]),
+      );
+      mfQualityStatus = 'ready';
+    } else {
+      mfQualityStatus = 'unavailable';
+    }
+  } catch {
+    mfQualityStatus = 'unavailable';
+  }
+}
+
+/** 同步读取 Core MF 映射。undefined = 未就绪/键不在探针集（调用方回退 TS）。 */
+export function readCoreMfQuality(q: string): string | undefined {
+  if (mfQualityStatus !== 'ready' || !mfQualityCache) return undefined;
+  return mfQualityCache.get(q);
+}
+
+// ---- 三张静态格式表（一次性拉取 + 缓存） ----
+
+export interface CoreAudioFormatLists {
+  lossless: string[];
+  lossy: string[];
+  audioExtensions: string[];
+}
+
+let audioFormatLists: CoreAudioFormatLists | null = null;
+let audioFormatListsInFlight: Promise<CoreAudioFormatLists | null> | null = null;
+
+export function getCoreAudioFormatLists(): CoreAudioFormatLists | null {
+  return audioFormatLists;
+}
+
+/**
+ * 一次性拉取 Core 三张格式表（fire-and-forget 亦可；失败静默返回 null，
+ * 调用方保持 TS 本地清单 fallback）。
+ */
+export async function fetchCoreAudioFormatLists(): Promise<CoreAudioFormatLists | null> {
+  if (audioFormatLists) return audioFormatLists;
+  if (!audioFormatListsInFlight) {
+    audioFormatListsInFlight = Promise.resolve()
+      .then(() => tauriInvoke('audio_format_lists', {}))
+      .then((r) => {
+        if (r && Array.isArray(r.lossless) && Array.isArray(r.lossy) && Array.isArray(r.audioExtensions)) {
+          audioFormatLists = r;
+          return r;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => { audioFormatListsInFlight = null; });
+  }
+  return audioFormatListsInFlight;
+}
+
+// ---- 歌词构建内核（动态入参，按调用逐次发 IPC） ----
+
+/** lxlyric → 增强型 LRC。addsLineStart: true=LX 主链路语义，false=插件字段语义。 */
+export async function convertLxLyricViaCore(lxlyric: string, addsLineStart: boolean): Promise<string | null> {
+  try {
+    return await tauriInvoke('convert_lx_lyric', { lxlyric, addsLineStart });
+  } catch {
+    return null;
+  }
+}
+
+/** 酷狗 krc → 增强型 LRC。 */
+export async function convertKugouKrcViaCore(krc: string): Promise<string | null> {
+  try {
+    return await tauriInvoke('convert_kugou_krc', { krc });
+  } catch {
+    return null;
+  }
+}
+
+/** krc 内容嗅探。失败（宿主不可用）返回 null，调用方回退 TS 正则。 */
+export async function isKugouKrcLikeViaCore(content: string): Promise<boolean | null> {
+  try {
+    return await tauriInvoke('is_kugou_krc_like', { content });
+  } catch {
+    return null;
+  }
+}
+
+export interface CoreLyricLine {
+  timeMs: number;
+  text: string;
+}
+
+/** 逐字时间标签 → 增强型 LRC 行归一（按 sourceHint 分派）。 */
+export async function buildLrcLinesViaCore(raw: string, sourceHint: string): Promise<CoreLyricLine[] | null> {
+  try {
+    return await tauriInvoke('build_lrc_lines', { raw, sourceHint });
+  } catch {
+    return null;
+  }
+}
+
+// ---- 媒体 URL 平台判定 / Referer/Origin 表 ----
+
+export interface CoreMediaPlatformHeaders {
+  platform: string;
+  referer: string;
+  origin: string;
+}
+
+/** URL 平台判定。失败/无平台返回 null（无平台与失败在本层不区分，调用方回退 TS）。 */
+export async function detectMediaPlatformViaCore(url: string): Promise<string | null> {
+  try {
+    return await tauriInvoke('detect_media_platform', { url });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * URL → Referer/Origin 请求头表。无平台返回 null；宿主不可用/调用失败抛错
+ * （调用方据 catch 区分降级与「判无平台」）。
+ */
+export function mediaPlatformHeadersViaCore(url: string): Promise<CoreMediaPlatformHeaders | null> {
+  return tauriInvoke('media_platform_headers', { url }) as Promise<CoreMediaPlatformHeaders | null>;
+}
+
+/** baka 源文本平台判定。失败返回 null，调用方回退 TS 判定。 */
+export async function bakaSourceTextFlagsViaCore(
+  text: string,
+): Promise<{ kugou: boolean; netease: boolean } | null> {
+  try {
+    return await tauriInvoke('baka_source_text_flags', { text });
+  } catch {
+    return null;
+  }
+}
+
+/** 网易云外链 URL 判定。失败返回 null，调用方回退 TS 判定。 */
+export async function isNeteaseOuterUrlViaCore(url: string): Promise<boolean | null> {
+  try {
+    return await tauriInvoke('is_netease_outer_url', { url });
+  } catch {
+    return null;
+  }
+}
+
+// ---- MusicFree 插件脚本版本提取 ----
+
+export async function extractMusicFreeVersionViaCore(script: string): Promise<string | null> {
+  try {
+    return await tauriInvoke('extract_musicfree_version', { script });
+  } catch {
+    return null;
+  }
+}
+
+export async function extractMusicFreeSrcUrlViaCore(script: string): Promise<string | null> {
+  try {
+    return await tauriInvoke('extract_musicfree_src_url', { script });
+  } catch {
+    return null;
+  }
+}
+
+// ---- LX 搜索 / 榜单 ----
+
+/** Core LxSearchItem（snake_case 序列化，与桌面 lxToplist 条目同构）。 */
+export interface CoreLxSearchItem {
+  name: string;
+  singer: string;
+  album_name: string;
+  album_id: unknown;
+  songmid: string;
+  source: string;
+  interval: string;
+  img: string | null;
+  hash: string | null;
+  str_media_mid: string | null;
+  song_id: unknown;
+  album_mid: string | null;
+  copyright_id: string | null;
+  types: { type: string; size: string | null; hash?: string | null }[];
+  lx_types: Record<string, { size?: string | null; hash?: string }> | null;
+}
+
+/** Core LX 搜索全链路（网络 + 解析 + 进程内缓存）。失败返回 null，调用方回退 TS。 */
+export async function lxSearchViaCore(
+  source: string,
+  keyword: string,
+  limit: number,
+): Promise<CoreLxSearchItem[] | null> {
+  try {
+    const r = await tauriInvoke('lx_search_core', { source, keyword, limit });
+    return Array.isArray(r) ? (r as CoreLxSearchItem[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface CoreLxToplistBoard {
+  id: string;
+  title: string;
+  coverImg: string | null;
+  description: string;
+  source: string;
+}
+
+/** LX 榜单列表（多平台并发）。失败返回 null，调用方回退 TS。 */
+export async function lxToplistBoardsViaCore(sources: string[]): Promise<CoreLxToplistBoard[] | null> {
+  try {
+    const r = await tauriInvoke('lx_toplist_boards_core', { sources });
+    return Array.isArray(r) ? (r as CoreLxToplistBoard[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 单个榜单歌曲页。失败返回 null，调用方回退 TS。 */
+export async function lxToplistBoardSongsViaCore(
+  source: string,
+  boardId: string,
+  page: number,
+  limit: number,
+): Promise<CoreLxSearchItem[] | null> {
+  try {
+    const r = await tauriInvoke('lx_toplist_board_songs_core', {
+      source, boardId, page, limit,
+    });
+    return Array.isArray(r) ? (r as CoreLxSearchItem[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 // ==================== 分享链接识别 / 版本比较 Core 优先层 ====================

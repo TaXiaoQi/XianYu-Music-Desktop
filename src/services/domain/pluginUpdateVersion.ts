@@ -3,7 +3,7 @@
 // 分隔、数字/字母边界拆分、数值>字符串），经 Tauri command
 // compare_versions_core 调用；宿主不可用/调用失败回退下方本地实现。
 // 本地实现保留，不得删除（fallback 路径）。
-import { compareVersionsViaCore } from '../tauri/coreMusicApi';
+import { compareVersionsViaCore, extractMusicFreeVersionViaCore, extractMusicFreeSrcUrlViaCore } from '../tauri/coreMusicApi';
 
 function parseVersionParts(v: string): Array<number | string> {
   const s = String(v)
@@ -65,4 +65,27 @@ export function extractMusicFreeSrcUrl(script: string): string | null {
 
   const match = script.match(/srcUrl\s*[=:]\s*['"]([^'"]+)['"]/);
   return match ? match[1] : null;
+}
+
+// ==================== Core 优先版本（mf_script 单点） ====================
+//
+// 本地版本/源地址提取的 fallback 改调 Core mf_script
+// （extract_musicfree_version / extract_musicfree_src_url 命令）。Core 实现是
+// Server 正则的超集（兼容反引号模板串、值 trim、值内换行不误取），TS 窄版
+// 正则保留为 Core 不可用/调用失败时的 fallback。调用方为异步链路。
+
+export async function extractMusicFreeVersionCoreFirst(script: string): Promise<string | null> {
+  try {
+    const core = await extractMusicFreeVersionViaCore(script);
+    if (core != null) return core;
+  } catch { /* Core 不可用 → 回退 TS */ }
+  return extractMusicFreeVersion(script);
+}
+
+export async function extractMusicFreeSrcUrlCoreFirst(script: string): Promise<string | null> {
+  try {
+    const core = await extractMusicFreeSrcUrlViaCore(script);
+    if (core != null) return core;
+  } catch { /* Core 不可用 → 回退 TS */ }
+  return extractMusicFreeSrcUrl(script);
 }

@@ -280,6 +280,46 @@ export interface TauriCommandMap {
     payload: { a: string; b: string };
     response: number;
   };
+  // ============ Core 下沉接入二期（lyric_line / media_platform / utils / mf_script / lx_search / lx_toplist）============
+  quality_key_to_mf_quality: { payload: { q: string }; response: string };
+  audio_format_lists: {
+    payload: Record<string, never>;
+    response: { lossless: string[]; lossy: string[]; audioExtensions: string[] };
+  };
+  convert_lx_lyric: {
+    payload: { lxlyric: string; addsLineStart: boolean };
+    response: string;
+  };
+  convert_kugou_krc: { payload: { krc: string }; response: string };
+  is_kugou_krc_like: { payload: { content: string }; response: boolean };
+  build_lrc_lines: {
+    payload: { raw: string; sourceHint: string };
+    response: { timeMs: number; text: string }[];
+  };
+  detect_media_platform: { payload: { url: string }; response: string | null };
+  media_platform_headers: {
+    payload: { url: string };
+    response: { platform: string; referer: string; origin: string } | null;
+  };
+  baka_source_text_flags: {
+    payload: { text: string };
+    response: { kugou: boolean; netease: boolean };
+  };
+  is_netease_outer_url: { payload: { url: string }; response: boolean };
+  extract_musicfree_version: { payload: { script: string }; response: string | null };
+  extract_musicfree_src_url: { payload: { script: string }; response: string | null };
+  lx_search_core: {
+    payload: { source: string; keyword: string; limit: number };
+    response: unknown[];
+  };
+  lx_toplist_boards_core: {
+    payload: { sources: string[] };
+    response: { id: string; title: string; coverImg: string | null; description: string; source: string }[];
+  };
+  lx_toplist_board_songs_core: {
+    payload: { source: string; boardId: string; page: number; limit: number };
+    response: unknown[];
+  };
   // ============ Core 下沉接入（XianYu-Music-Core music/playlist_sync_ops）============
   apply_sync_ops: {
     payload: { stateJson: string; opsJson: string };

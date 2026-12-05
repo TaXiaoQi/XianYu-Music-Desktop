@@ -19,7 +19,7 @@ import {
     type LxSearchResultItem,
     type LxSourceId,
 } from "./lxMusicSdk";
-import { buildLxLyricsRaw } from "./lxLyricsBuilder";
+import { buildLxLyricsRawCoreFirst } from "./lxLyricsBuilder";
 
 const VALID_LX_SOURCES: ReadonlySet<string> = new Set([
     "kw",
@@ -365,7 +365,7 @@ export async function getLyricsForCandidate(
         candidate.sourceId,
         candidate.result,
     );
-    const lyrics = result ? buildLxLyricsRaw(result) : "";
+    const lyrics = result ? await buildLxLyricsRawCoreFirst(result) : "";
     if (!lyrics.trim()) throw new Error("该搜索结果没有返回歌词");
     return lyrics;
 }

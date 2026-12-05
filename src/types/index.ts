@@ -529,8 +529,10 @@ export const BAKA_PLUGIN_QUALITY_KEYS: string[] = ALL_QUALITY_KEYS.map(q => q ==
 // contracts 仅 type-import 回本文件（编译期擦除），无运行时循环依赖。
 import {
   warmCoreQualityCaches,
+  warmCoreMfQualityCache,
   readCoreNormalizedQuality,
   readCoreBakaLegacyQuality,
+  readCoreMfQuality,
 } from '../services/tauri/coreMusicApi';
 
 export const BAKA_TO_LEGACY_QUALITY_MAP: Record<QualityKey, 'low' | 'standard' | 'high' | 'super'> = {
@@ -610,6 +612,9 @@ export function startCoreQualityWarm(): void {
   if (coreQualityWarmStarted) return;
   coreQualityWarmStarted = true;
   warmCoreQualityCaches(CORE_NORMALIZE_PROBE_KEYS, CORE_BAKA_LEGACY_PROBE_KEYS).catch(() => {});
+  // MF 四级入参键映射（quality_key_to_mf_quality）：已知档位键 + 未知键探针，
+  // 消除 TS 未知键 rank 0 → low 与 Core standard 的语义分叉（Core 为准）。
+  warmCoreMfQualityCache([...new Set([...ALL_QUALITY_KEYS, 'unknown'])]).catch(() => {});
 }
 
 export function normalizeQualityKey(raw: unknown): QualityKey | null {
@@ -692,13 +697,15 @@ export function resolveOnlinePlayQuality(
 }
 
 /**
- * MF 四级入参键映射（rank 阈值）。Core music/quality 有同构实现
- * quality_key_to_mf_quality，但桌面 src-tauri 尚未暴露对应 command
- * （现有命令仅 normalize_quality_key / quality_candidates /
- * baka_to_mf_quality），故暂保持 TS 实现；对全部 15 个已知档位与
- * Core 结果一致（差异仅在未知键：Core 返回 standard，本函数按 rank 0 返 low）。
+ * MF 四级入参键映射（rank 阈值）。Core music/quality 同构实现
+ * quality_key_to_mf_quality 已暴露 command：Core 预热缓存命中优先；
+ * 未就绪（低版本宿主/调用失败）回退下方 TS rank 映射。
+ * 未知键语义分叉已消除：Core 对未知键返回 standard（预热探针含 'unknown'），
+ * Core 就绪时未知键与本函数无 TS rank 0 → low 的旧分叉。
  */
 export function qualityKeyToMfQuality(q: QualityKey): 'low' | 'standard' | 'high' | 'super' {
+  const core = readCoreMfQuality(q);
+  if (core === 'low' || core === 'standard' || core === 'high' || core === 'super') return core;
   const rank = QUALITY_META[q]?.rank ?? 0;
   if (rank >= 6) return 'super';
   if (rank >= 5) return 'high';

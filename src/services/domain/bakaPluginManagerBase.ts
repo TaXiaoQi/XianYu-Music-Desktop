@@ -270,35 +270,82 @@ export function isFatalMediaSourceError(errMsg: string): boolean {
   return /解密\s*playauth\s*失败|decrypt\s*playauth\s*failed|playauth|API密钥|API\s*key|api[_\s-]?secret|卡密|\b40[13]\b|鉴权失效已临时熔断/i.test(errMsg);
 }
 
-export function isKugouLikeSource(source: PluginSource, mediaItem: any): boolean {
-  const text = [
-    source.name,
-    source.id,
-    mediaItem?.platform,
-    mediaItem?.source,
-  ]
+// ==================== 平台判定 Core 优先层 ====================
+//
+// 源文本/外链判定已单点下沉 Core（music/media_platform 的
+// is_kugou_like_text / is_netease_like_text / is_netease_outer_url，命令
+// baka_source_text_flags / is_netease_outer_url）。三个判定函数保持同步
+// 签名（调用方为同步链路）：先按 TS 本地判定同步返回，同时后台经 Core
+// 判定并填充按 text/url 缓存的结果；后续同键调用命中缓存时改用 Core。
+// Core 不可用（低版本宿主/调用失败）时永久保持 TS fallback，行为不变。
+// 差异：Core 以空白分词判独立词 kg/wy（TS 为 \b 词边界），Core 为准。
+
+import { bakaSourceTextFlagsViaCore, isNeteaseOuterUrlViaCore } from '../tauri/coreMusicApi';
+
+const bakaTextFlagsCache = new Map<string, { kugou: boolean; netease: boolean } | null>();
+let bakaTextFlagsUnavailable = false;
+const bakaTextFlagsInFlight = new Set<string>();
+
+const bakaSourceText = (source: PluginSource, mediaItem: any): string =>
+  [source.name, source.id, mediaItem?.platform, mediaItem?.source]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+
+function primeBakaTextFlags(text: string): void {
+  if (bakaTextFlagsUnavailable) return;
+  if (bakaTextFlagsCache.has(text) || bakaTextFlagsInFlight.has(text)) return;
+  bakaTextFlagsInFlight.add(text);
+  Promise.resolve()
+    .then(() => bakaSourceTextFlagsViaCore(text))
+    .then((r) => { bakaTextFlagsCache.set(text, r); })
+    .catch(() => {
+      bakaTextFlagsUnavailable = true;
+      bakaTextFlagsCache.set(text, null);
+    })
+    .finally(() => { bakaTextFlagsInFlight.delete(text); });
+}
+
+export function isKugouLikeSource(source: PluginSource, mediaItem: any): boolean {
+  const text = bakaSourceText(source, mediaItem);
+  const core = bakaTextFlagsCache.get(text);
+  if (core) return core.kugou;
+  primeBakaTextFlags(text);
 
   return text.includes('酷狗') || text.includes('kugou') || /\bkg\b/.test(text);
 }
 
 export function isNeteaseLikeSource(source: PluginSource, mediaItem: any): boolean {
-  const text = [
-    source.name,
-    source.id,
-    mediaItem?.platform,
-    mediaItem?.source,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
+  const text = bakaSourceText(source, mediaItem);
+  const core = bakaTextFlagsCache.get(text);
+  if (core) return core.netease;
+  primeBakaTextFlags(text);
 
   return text.includes('网易') || text.includes('netease') || /\bwy\b/.test(text);
 }
 
+const neteaseOuterUrlCache = new Map<string, boolean | null>();
+let neteaseOuterUrlUnavailable = false;
+const neteaseOuterUrlInFlight = new Set<string>();
+
+function primeNeteaseOuterUrl(urlLike: string): void {
+  if (neteaseOuterUrlUnavailable) return;
+  if (neteaseOuterUrlCache.has(urlLike) || neteaseOuterUrlInFlight.has(urlLike)) return;
+  neteaseOuterUrlInFlight.add(urlLike);
+  Promise.resolve()
+    .then(() => isNeteaseOuterUrlViaCore(urlLike))
+    .then((r) => { neteaseOuterUrlCache.set(urlLike, r); })
+    .catch(() => {
+      neteaseOuterUrlUnavailable = true;
+      neteaseOuterUrlCache.set(urlLike, null);
+    })
+    .finally(() => { neteaseOuterUrlInFlight.delete(urlLike); });
+}
+
 export function isNeteaseOuterUrl(urlLike: string): boolean {
+  const core = neteaseOuterUrlCache.get(urlLike);
+  if (core !== undefined && core !== null) return core;
+  primeNeteaseOuterUrl(urlLike);
   try {
     const url = new URL(urlLike);
     return url.hostname.toLowerCase().endsWith('music.163.com')
