@@ -67,11 +67,10 @@ const pollForegroundGuard = async () => {
 };
 
 const dispatch = async (action: TrayMenuAction, opts: { keepOpen?: boolean } = {}) => {
-  await emitTo(
-    'main',
-    APP_TRAY_MENU_EVENT,
-    action,
-  );
+  // 契约与 Rust emit_tray_action 对齐：{action, payload} 对象。
+  // 主窗监听端按 event.payload.action 分发且不做字符串回退——发纯字符串
+  // 会静默失配（3070b50f 改契约时漏改本发送端，托盘菜单全组动作失效）。
+  await emitTo('main', APP_TRAY_MENU_EVENT, { action });
   if (opts.keepOpen !== true) {
     hideWindow();
   }
