@@ -23,8 +23,11 @@ if (process.platform !== 'win32') {
   process.exit(0);
 }
 
+// tauri CLI 会注入 TAURI_ENV_TARGET_TRIPLE（如 aarch64-pc-windows-msvc），
+// 必须以构建目标为准；process.arch 只是宿主 Node 的架构，交叉构建时会选错。
 const triple =
-  process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
+  process.env.TAURI_ENV_TARGET_TRIPLE ||
+  (process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc');
 
 // 常规构建产物在 target/release；--target 交叉构建在 target/<triple>/release
 const candidates = [

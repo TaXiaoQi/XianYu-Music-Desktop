@@ -137,6 +137,58 @@ export async function uploadSettings(
     return result;
 }
 // ==================== 下载 ====================
+interface SnapshotDownload {
+    settings: AppSettings;
+    uploadedAt: string | null;
+    sectionTs: Record<string, number> | null;
+}
+
+/** 单平台快照拉取（settings_sync_download 按 platform 分文件存储） */
+async function downloadSnapshot(
+    ciyuanxiId: string,
+    platform: "desktop" | "mobile",
+    result: SettingsSyncResult,
+    /** true = 失败计入 result.errors（中止同步流程）；false = 仅记日志（辅助快照失败不阻断主端） */
+    critical: boolean,
+): Promise<SnapshotDownload | null> {
+    try {
+        const downloadData = await signedRequest<SettingsSyncDownloadData>(
+            "settings_sync_download",
+            {
+                user_id: ciyuanxiId,
+                platform,
+            },
+        );
+
+        if (!downloadData || !downloadData.settings) {
+            logSync(`downloadSettings: ${platform} 云端无设置数据`);
+            return null;
+        }
+
+        result.downloaded = true;
+        const sectionTs = sanitizeSectionTs(downloadData.settings.__sectionTs__);
+        logSync(
+            `downloadSettings: ${platform} 下载成功, uploaded_at=${downloadData.uploaded_at}, sectionTs=${sectionTs ? Object.keys(sectionTs).length : 0} 项`,
+        );
+        // 账本剥离后再交给合并/比较逻辑
+        const { __sectionTs__: _ignored, ...settings } = downloadData.settings;
+        return {
+            settings: settings as AppSettings,
+            uploadedAt: downloadData.uploaded_at ?? null,
+            sectionTs,
+        };
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logSyncError(`downloadSettings: ${platform} 下载失败: ${msg}`);
+        if (critical) result.errors.push(`${platform} 下载失败: ${msg}`);
+        return null;
+    }
+}
+
+/**
+ * 下载桌面端快照（同端闭环：桌面只读写 settings_desktop.json，
+ * 跨端设置不互通；移动端/腕上端各自维护自己的快照文件）。
+ */
 export async function downloadSettings(): Promise<{
     settings: AppSettings | null;
     uploadedAt: string | null;
@@ -158,30 +210,16 @@ export async function downloadSettings(): Promise<{
     logSync("downloadSettings: 开始从云端下载设置");
 
     try {
-        const downloadData = await signedRequest<SettingsSyncDownloadData>(
-            "settings_sync_download",
-            {
-                user_id: ciyuanxiId,
-                platform: "desktop",
-            },
-        );
-
-        if (!downloadData || !downloadData.settings) {
+        const snapshot = await downloadSnapshot(ciyuanxiId, "desktop", result, true);
+        if (!snapshot) {
             logSync("downloadSettings: 云端无设置数据");
             return { settings: null, uploadedAt: null, sectionTs: null, result };
         }
 
-        result.downloaded = true;
-        const sectionTs = sanitizeSectionTs(downloadData.settings.__sectionTs__);
-        logSync(
-            `downloadSettings: 下载成功, uploaded_at=${downloadData.uploaded_at}, sectionTs=${sectionTs ? Object.keys(sectionTs).length : 0} 项`,
-        );
-        // 账本剥离后再交给合并/比较逻辑
-        const { __sectionTs__: _ignored, ...settings } = downloadData.settings;
         return {
-            settings: settings as AppSettings,
-            uploadedAt: downloadData.uploaded_at ?? null,
-            sectionTs,
+            settings: snapshot.settings,
+            uploadedAt: snapshot.uploadedAt,
+            sectionTs: snapshot.sectionTs,
             result,
         };
     } catch (e) {
