@@ -136,3 +136,20 @@ pub fn removal_trash_usage(
   let (entries, bytes) = xianyu_core::music::removal::trash_usage(&root);
   encode(&serde_json::json!({ "entries": entries, "bytes": bytes }))
 }
+
+/// 宿主平台 → 本地音乐文件管理能力矩阵（JSON）。
+/// 桌面端由 Rust 自己判定宿主机 OS；平台标识仍走同一张表。
+#[tauri::command]
+pub fn library_capabilities() -> Result<String, String> {
+  let platform = if cfg!(target_os = "windows") {
+    "windows"
+  } else if cfg!(target_os = "macos") {
+    "macos"
+  } else if cfg!(target_os = "linux") {
+    "linux"
+  } else {
+    "unknown"
+  };
+  let caps = xianyu_core::music::library_platform::caps_for_name(platform);
+  encode(&caps)
+}

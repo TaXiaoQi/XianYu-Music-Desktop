@@ -235,6 +235,8 @@ export interface TauriCommandMap {
     response: string;
   };
   removal_trash_usage: { payload: { trashRoot?: string }; response: string };
+  // 本地音乐文件管理能力矩阵（目录授权/扫描/删除/排序，单一事实源在共享核心）
+  library_capabilities: { payload: undefined; response: string };
   is_directory: { payload: { path: string }; response: boolean };
   parse_audio_files: {
     payload: {

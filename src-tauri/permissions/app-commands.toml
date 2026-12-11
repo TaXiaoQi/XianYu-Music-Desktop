@@ -74,6 +74,7 @@ commands.allow = [
   "removal_trash_purge",
   "removal_trash_enforce_quota",
   "removal_trash_usage",
+  "library_capabilities",
   "play_audio", 
   "update_playback_metadata", 
   "pause_audio", 

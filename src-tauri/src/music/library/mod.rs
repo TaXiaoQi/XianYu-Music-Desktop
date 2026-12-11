@@ -17,31 +17,10 @@ mod tree;
 
 use serde::Deserialize;
 
-// ---------- 前端依赖的排序模式（serde 命名冻结） ----------
-
-/// 「全部歌曲」视图支持的排序方式。
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LibrarySongSortMode { // LibrarySongSortMode
-  Title,
-  Artist,
-  AddedAt,
-  AddedAtAsc,
-  FileModifiedAt,
-  FileModifiedAtAsc,
-}
-
-/// 「文件夹」视图支持的排序方式。
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FolderSongSortMode { // FolderSongSortMode
-  Title,
-  Name,
-  Artist,
-  AddedAt,
-  AddedAtAsc,
-  TrackNumber,
-}
+// ---------- 前端依赖的排序模式（serde 命名冻结；统一到共享核心） ----------
+// 排序键（含 wire 名）是「本地音乐文件管理系统」三端共用的契约，
+// 定义只保留在 xianyu_core，桌面端直接复用，避免两端字段/命名漂移。
+pub use xianyu_core::music::library::{FolderSongSortMode, LibrarySongSortMode};
 
 // ---------- 命令 ----------
 pub use catalog::{
@@ -50,9 +29,9 @@ pub use catalog::{
 };
 pub use folders::{add_library_folder, get_library_folders, remove_library_folder};
 pub use removal::{
-  removal_build_plan, removal_delete_files, removal_move_to_trash, removal_set_hidden,
-  removal_trash_enforce_quota, removal_trash_list, removal_trash_purge, removal_trash_restore,
-  removal_trash_usage,
+  library_capabilities, removal_build_plan, removal_delete_files, removal_move_to_trash,
+  removal_set_hidden, removal_trash_enforce_quota, removal_trash_list, removal_trash_purge,
+  removal_trash_restore, removal_trash_usage,
 };
 pub use scan::scan_library;
 pub use search::search_library_songs;
