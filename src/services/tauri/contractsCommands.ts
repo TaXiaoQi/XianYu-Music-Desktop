@@ -206,7 +206,8 @@ export interface TauriCommandMap {
   move_music_file: { payload: { oldPath: string; newPath: string }; response: void };
   show_in_folder: { payload: { path: string }; response: void };
   delete_music_file: { payload: { path: string }; response: void };
-  // 曲库移除（三档语义 / 回收站由共享核心 xianyu_core::music::removal 实现）
+  // 曲库移除（三档语义 / 回收站由共享核心的 music/removal 模块实现，
+  // 解析器会把注释里的双冒号误认成命令键，这里不要写路径分隔符）
   removal_build_plan: {
     payload: { paths: string[]; mode: string };
     response: string;

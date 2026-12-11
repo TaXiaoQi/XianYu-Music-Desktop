@@ -7,12 +7,15 @@ import type { Song } from "../types";
 import { usePlaybackStore } from "../features/playback/store";
 import { useHomeBatchActions } from "./useHomeBatchActions";
 
-const deleteFileMock = vi.fn();
+const moveToTrashMock = vi.fn();
+const setHiddenMock = vi.fn();
 
-vi.mock("../services/tauri/fileApi", () => ({
-    fileApi: {
-        deleteMusicFile: (...callArgs: unknown[]) =>
-            deleteFileMock(...callArgs),
+// 落盘移除现在走共享核心（三档 + 回收站），fileApi.deleteMusicFile 不再参与
+vi.mock("../services/tauri/removalApi", () => ({
+    removalApi: {
+        moveToTrash: (...callArgs: unknown[]) => moveToTrashMock(...callArgs),
+        setHidden: (...callArgs: unknown[]) => setHiddenMock(...callArgs),
+        deleteFiles: vi.fn(),
     },
 }));
 
@@ -70,20 +73,27 @@ const buildActions = (
 describe("useHomeBatchActions 批量操作", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
-        deleteFileMock.mockReset();
+        moveToTrashMock.mockReset();
+        setHiddenMock.mockReset();
+        setHiddenMock.mockResolvedValue(1);
     });
 
-    it("物理删除后，播放队列、收藏、歌单与历史记录同步清理", async () => {
+    it("移入回收站后，播放队列、收藏、歌单与历史记录同步清理", async () => {
         const deletedSong = buildSong("C:\\Music\\deleted.flac");
         const keptSong = buildSong("C:\\Music\\kept.flac");
 
-        // 预置播放状态：两条队列与当前曲目都包含将被删除的歌曲
+        // 预置播放状态：两条队列与当前曲目都包含将被移除的歌曲
         const playbackStore = usePlaybackStore();
         const initialQueue = [deletedSong, keptSong];
         playbackStore.playQueue = initialQueue;
         playbackStore.tempQueue = [deletedSong];
         playbackStore.currentSong = deletedSong;
-        deleteFileMock.mockResolvedValue(undefined);
+        moveToTrashMock.mockResolvedValue({
+            outcomes: [
+                { path: deletedSong.path, ok: true, slot: "slot-1", failure: null },
+            ],
+            note: null,
+        });
 
         const selectedPaths = ref(new Set<string>([deletedSong.path]));
         const playlists = ref<Playlist[]>([
