@@ -1,7 +1,7 @@
 import { ref, type Ref } from "vue";
 import { storeToRefs } from "pinia";
 
-import { fileApi } from "../services/tauri/fileApi";
+import { removalApi } from "../services/tauri/removalApi";
 import { usePlaybackStore } from "../features/playback/store";
 import type { Playlist, Song } from "../types";
 import { removeSongPathsFromPlaybackState } from "../features/playback/playbackCleanup";
@@ -114,8 +114,18 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
         songs.filter((song) => !banned.has(song.path));
 
     /** 执行"仅移出列表"式删除：曲库根目录清两份列表，收藏页只清收藏路径 */
-    function applyLibraryRemoval() {
+    async function applyLibraryRemoval() {
         const banned = new Set(pickedPaths.value);
+
+        // 记录级出库要写进共享核心（excluded_by_user）：只改内存列表的话，
+        // 下次刷新曲库 / 重扫时这些歌会原样回来（三端统一口径）。
+        if (banned.size > 0) {
+            try {
+                await removalApi.setHidden([...banned], true);
+            } catch (error) {
+                console.error("Failed to hide songs from library:", error);
+            }
+        }
 
         if (activeViewMode.value === "all" && readRoutePath() === "/") {
             masterSongList.value = withoutPicked(masterSongList.value, banned);
@@ -130,18 +140,7 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
         dismissConfirm();
     }
 
-    /** 从磁盘删除单个文件；失败时记录日志并返回 false */
-    async function removeFromDisk(path: string): Promise<boolean> {
-        try {
-            await fileApi.deleteMusicFile(path);
-            return true;
-        } catch (error) {
-            console.error("Failed to delete song from disk:", path, error);
-            return false;
-        }
-    }
-
-    /** 执行磁盘删除，并同步清理曲库 / 收藏 / 播放态 / 歌单 / 历史中的引用 */
+    /** 执行磁盘移除（默认档：移入回收站，可恢复），并同步清理各处引用 */
     async function applyDiskRemoval() {
         const pendingPaths = Array.from(pickedPaths.value);
         if (pendingPaths.length === 0) {
@@ -149,10 +148,22 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
         }
 
         const removedPaths = new Set<string>();
-        for (const path of pendingPaths) {
-            if (await removeFromDisk(path)) {
-                removedPaths.add(path);
+        try {
+            // 三档语义与回收站都在共享核心实现，桌面端只调一次命令
+            const report = await removalApi.moveToTrash(pendingPaths);
+            for (const outcome of report.outcomes) {
+                if (outcome.ok) {
+                    removedPaths.add(outcome.path);
+                }
             }
+            if (removedPaths.size > 0) {
+                await removalApi.setHidden([...removedPaths], true);
+            }
+            if (report.note) {
+                notify(report.note, "info");
+            }
+        } catch (error) {
+            console.error("Failed to move songs to trash:", error);
         }
 
         if (removedPaths.size > 0) {
@@ -175,7 +186,64 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
                 );
             });
 
-            notify(`已删除 ${removedPaths.size} 首本地歌曲`, "success");
+            notify(`已移入回收站 ${removedPaths.size} 首本地歌曲`, "success");
+        }
+
+        const failedTally = pendingPaths.length - removedPaths.size;
+        if (failedTally > 0) {
+            notify(`${failedTally} 首歌曲移入回收站失败`, "error");
+        }
+
+        clearPickedState();
+        dismissConfirm();
+    }
+
+    /** 执行永久删除（第三档：不可恢复；UI 侧需强确认） */
+    async function applyPermanentRemoval() {
+        const pendingPaths = Array.from(pickedPaths.value);
+        if (pendingPaths.length === 0) {
+            return;
+        }
+
+        const removedPaths = new Set<string>();
+        try {
+            const report = await removalApi.deleteFiles(pendingPaths);
+            for (const outcome of report.outcomes) {
+                if (outcome.ok) {
+                    removedPaths.add(outcome.path);
+                }
+            }
+            if (removedPaths.size > 0) {
+                await removalApi.setHidden([...removedPaths], true);
+            }
+            if (report.note) {
+                notify(report.note, "info");
+            }
+        } catch (error) {
+            console.error("Failed to delete songs permanently:", error);
+        }
+
+        if (removedPaths.size > 0) {
+            masterSongList.value = withoutPicked(
+                masterSongList.value,
+                removedPaths,
+            );
+            rawSongList.value = withoutPicked(rawSongList.value, removedPaths);
+            lovedPaths.value = lovedPaths.value.filter(
+                (path) => !removedPaths.has(path),
+            );
+            removeSongPathsFromPlaybackState(
+                { playQueue, tempQueue, currentSong },
+                removedPaths,
+            );
+            await dropFromHistory([...removedPaths]);
+            userPlaylists.value.forEach((collection) => {
+                collection.songPaths = collection.songPaths.filter(
+                    (path) => !removedPaths.has(path),
+                );
+            });
+
+            notify(`已永久删除 ${removedPaths.size} 首本地歌曲`, "success");
         }
 
         const failedTally = pendingPaths.length - removedPaths.size;
@@ -202,7 +270,7 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
         });
     }
 
-    /** 请求删除所选本地歌曲的磁盘文件（先经强确认弹窗） */
+    /** 请求把所选本地歌曲移入回收站（先经确认弹窗） */
     function openDiskRemovalDialog() {
         if (pickedPaths.value.size === 0) {
             return;
@@ -210,10 +278,25 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
 
         const pickedTally = pickedPaths.value.size;
         openConfirm({
-            title: "删除本地歌曲",
-            confirmText: "删除",
-            message: `确定要删除选中的 ${pickedTally} 首本地歌曲吗？此操作会删除磁盘上的真实文件，且不可恢复。`,
+            title: "移入回收站",
+            confirmText: "移入回收站",
+            message: `确定要把选中的 ${pickedTally} 首本地歌曲移入回收站吗？文件会在回收站保留 30 天，期间可以恢复。`,
             action: applyDiskRemoval,
+        });
+    }
+
+    /** 请求永久删除所选本地歌曲的文件（第三档，强确认且不可恢复） */
+    function openPermanentRemovalDialog() {
+        if (pickedPaths.value.size === 0) {
+            return;
+        }
+
+        const pickedTally = pickedPaths.value.size;
+        openConfirm({
+            title: "永久删除文件",
+            confirmText: "永久删除",
+            message: `确定要永久删除选中的 ${pickedTally} 首本地歌曲吗？此操作会直接删除磁盘上的真实文件，无法恢复。`,
+            action: applyPermanentRemoval,
         });
     }
 
@@ -328,6 +411,7 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
         confirmMessage: confirmBodyText,
         requestBatchDelete: openRemovalDialog,
         handleFolderBatchDelete: dispatchFolderRemoval,
+        requestPermanentDelete: openPermanentRemovalDialog,
         executeConfirmAction: runConfirmedAction,
         handleBatchMove: openMoveDialog,
         handleBatchDownload: startBatchDownload,

@@ -106,8 +106,17 @@ pub(super) fn song_from_row(row: &rusqlite::Row) -> rusqlite::Result<LibrarySong
 }
 
 // 读取全部缓存曲目，按展示文件名升序（稳定排序）。
+//
+// 可见性与共享核心 `xianyu_core::music::library` 对齐：
+// - scan_excluded：时长/体积门槛未通过的条目不进列表（此前桌面端缺失该过滤，
+//   与移动端行为不一致）；
+// - excluded_by_user：用户手动「从曲库移除」的条目，文件仍在但列表隐去，
+//   扫描不会把它算回来。
 pub(super) fn read_song_cache(conn: &rusqlite::Connection) -> Result<Vec<LibrarySong>, String> {
-  let sql = format!("SELECT {} FROM songs", SONG_CACHE_COLUMNS);
+  let sql = format!(
+    "SELECT {} FROM songs WHERE COALESCE(scan_excluded, 0) = 0 AND COALESCE(excluded_by_user, 0) = 0",
+    SONG_CACHE_COLUMNS
+  );
   let mut stmt = conn.prepare(&sql).map_err(db_err)?;
   let mut rows = stmt.query([]).map_err(db_err)?;
 

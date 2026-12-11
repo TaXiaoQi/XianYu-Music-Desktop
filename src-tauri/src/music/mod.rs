@@ -62,8 +62,10 @@ pub use library::{
   add_library_folder, get_folder_children, get_library_album_catalog, get_library_artist_catalog,
   get_library_folders, get_library_hierarchy, get_library_song_paths_by_album,
   get_library_song_paths_by_artist, get_library_song_paths_for_all_view,
-  get_library_song_paths_for_folder_view, get_library_songs_cached, remove_library_folder,
-  scan_library, search_library_songs,
+  get_library_song_paths_for_folder_view, get_library_songs_cached, removal_build_plan,
+  removal_delete_files, removal_move_to_trash, removal_set_hidden,
+  removal_trash_enforce_quota, removal_trash_list, removal_trash_purge, removal_trash_restore,
+  removal_trash_usage, remove_library_folder, scan_library, search_library_songs,
 };
 
 // ---------- 扫描器命令 ----------

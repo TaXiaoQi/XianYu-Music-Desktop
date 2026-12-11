@@ -9,6 +9,7 @@
 mod catalog;
 mod common;
 mod folders;
+mod removal;
 mod scan;
 mod search;
 mod songs;
@@ -48,6 +49,11 @@ pub use catalog::{
   get_library_song_paths_by_artist,
 };
 pub use folders::{add_library_folder, get_library_folders, remove_library_folder};
+pub use removal::{
+  removal_build_plan, removal_delete_files, removal_move_to_trash, removal_set_hidden,
+  removal_trash_enforce_quota, removal_trash_list, removal_trash_purge, removal_trash_restore,
+  removal_trash_usage,
+};
 pub use scan::scan_library;
 pub use search::search_library_songs;
 pub use songs::{get_library_song_paths_for_all_view, get_library_songs_cached};
@@ -130,7 +136,9 @@ mod library_tests {
                 cue_end_offset INTEGER, 
                 source_type TEXT, 
                 remote_source_id TEXT, 
-                comment TEXT 
+                comment TEXT,
+                scan_excluded INTEGER NOT NULL DEFAULT 0,
+                excluded_by_user INTEGER NOT NULL DEFAULT 0
             )",
         [],
       )

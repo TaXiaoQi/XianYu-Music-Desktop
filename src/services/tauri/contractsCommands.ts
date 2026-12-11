@@ -206,6 +206,34 @@ export interface TauriCommandMap {
   move_music_file: { payload: { oldPath: string; newPath: string }; response: void };
   show_in_folder: { payload: { path: string }; response: void };
   delete_music_file: { payload: { path: string }; response: void };
+  // 曲库移除（三档语义 / 回收站由共享核心 xianyu_core::music::removal 实现）
+  removal_build_plan: {
+    payload: { paths: string[]; mode: string };
+    response: string;
+  };
+  removal_move_to_trash: {
+    payload: { paths: string[]; trashRoot?: string };
+    response: string;
+  };
+  removal_delete_files: { payload: { paths: string[] }; response: string };
+  removal_set_hidden: {
+    payload: { paths: string[]; hidden: boolean };
+    response: number;
+  };
+  removal_trash_list: { payload: { trashRoot?: string }; response: string };
+  removal_trash_restore: {
+    payload: { slot: string; trashRoot?: string; targetOverride?: string };
+    response: string;
+  };
+  removal_trash_purge: {
+    payload: { slots: string[]; trashRoot?: string };
+    response: number;
+  };
+  removal_trash_enforce_quota: {
+    payload: { trashRoot?: string };
+    response: string;
+  };
+  removal_trash_usage: { payload: { trashRoot?: string }; response: string };
   is_directory: { payload: { path: string }; response: boolean };
   parse_audio_files: {
     payload: {
