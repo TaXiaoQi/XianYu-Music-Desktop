@@ -21,6 +21,9 @@ export type ScanStrategy =
 
 export type RemovalSupport = "full_files" | "platform_channel" | "record_only";
 
+/** 导出到系统公共目录的方式（当前仅鸿蒙） */
+export type ExportStrategy = "none" | "system_picker_export";
+
 export interface LibraryPlatformCaps {
     platform: string;
     /** 目录授权模型：决定「添加文件夹」的交互 */
@@ -34,6 +37,8 @@ export interface LibraryPlatformCaps {
     needs_platform_delete_channel: boolean;
     needs_system_delete_confirm: boolean;
     removal_support: RemovalSupport;
+    /** 导出到系统公共目录的方式 */
+    export_strategy: ExportStrategy;
     /** 该平台支持的排序键（与核心排序枚举同一套 wire 名） */
     sort_modes: string[];
     /** 曲库是否只来自同步（腕上端） */
@@ -48,6 +53,27 @@ export function showsAddFolderEntry(caps: LibraryPlatformCaps): boolean {
 /** 「彻底删除文件」这一档是否应出现 */
 export function showsDeleteFileEntry(caps: LibraryPlatformCaps): boolean {
     return caps.can_delete_original && caps.removal_support !== "record_only";
+}
+
+/** 是否支持直接枚举系统目录做扫描（SAF tree / 真实路径，无需沙盒导入） */
+export function supportsDirectScan(caps: LibraryPlatformCaps): boolean {
+    return (
+        caps.folder_access === "saf_tree" ||
+        caps.folder_access === "direct_path"
+    );
+}
+
+/** 曲库文件是否需先进入「应用可见范围」（沙盒复制 / 书签授权） */
+export function usesSandboxLibrary(caps: LibraryPlatformCaps): boolean {
+    return (
+        caps.folder_access === "sandbox_copy" ||
+        caps.folder_access === "security_scope_bookmark"
+    );
+}
+
+/** 是否提供「导出到系统公共目录」入口 */
+export function supportsPublicDirExport(caps: LibraryPlatformCaps): boolean {
+    return caps.export_strategy !== "none";
 }
 
 function capabilities(): Promise<LibraryPlatformCaps> {
