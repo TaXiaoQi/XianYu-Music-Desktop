@@ -15,8 +15,6 @@ mod search;
 mod songs;
 mod tree;
 
-use serde::Deserialize;
-
 // ---------- 前端依赖的排序模式（serde 命名冻结；统一到共享核心） ----------
 // 排序键（含 wire 名）是「本地音乐文件管理系统」三端共用的契约，
 // 定义只保留在 xianyu_core，桌面端直接复用，避免两端字段/命名漂移。

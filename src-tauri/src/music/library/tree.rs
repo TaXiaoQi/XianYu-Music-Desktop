@@ -173,9 +173,11 @@ pub async fn get_library_song_paths_for_folder_view(
             conn,
             "SELECT path, title, artist, artist_names, effective_artist_names, album, album_artist, added_at, track_number, disc_number
                  FROM songs
-                 WHERE path = ?1 
+                 WHERE (path = ?1 
                     OR path LIKE ?2 ESCAPE '^' 
-                    OR path LIKE ?3 ESCAPE '^'", 
+                    OR path LIKE ?3 ESCAPE '^')
+                   AND COALESCE(scan_excluded, 0) = 0
+                   AND COALESCE(excluded_by_user, 0) = 0", 
         )?;
 
         let mapped = stmt

@@ -134,7 +134,12 @@ pub async fn get_library_folders(
       .map(|raw| normalize_path(&raw))
       .collect();
 
-    let mut song_stmt = prepare(conn, "SELECT path FROM songs")?;
+    // 目录歌曲计数只统计「可见」曲目：门槛排除与手动出库的都不计入，
+    // 否则侧栏数字会大于列表里能看到的条数。
+    let mut song_stmt = prepare(
+      conn,
+      "SELECT path FROM songs WHERE COALESCE(scan_excluded, 0) = 0 AND COALESCE(excluded_by_user, 0) = 0",
+    )?;
     let song_paths = string_column(&mut song_stmt, [])?;
 
     let mut folders = Vec::with_capacity(root_paths.len());

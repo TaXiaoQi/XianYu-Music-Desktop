@@ -239,6 +239,69 @@
 
         <SettingsRemoteLibrary />
 
+        <div class="setting-item-group">
+            <h2
+                class="mb-3 flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-200"
+            >
+                <span class="h-4 w-1 rounded-full bg-[#EC4141]"></span>
+                回收站
+            </h2>
+            <div class="short-audio-filter short-audio-filter--panel">
+                <div class="short-audio-row">
+                    <div class="short-audio-copy">
+                        <div class="short-audio-title">已移入回收站的歌曲</div>
+                        <div class="short-audio-desc">
+                            {{ trashSummary }}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            class="rounded-lg border border-black/10 px-3 py-1 text-xs transition disabled:opacity-40 dark:border-white/10"
+                            :disabled="trashBusy || trashEntries.length === 0"
+                            @click="restoreAllTrash"
+                        >
+                            全部恢复
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-[#EC4141]/40 px-3 py-1 text-xs text-[#EC4141] transition disabled:opacity-40"
+                            :disabled="trashBusy || trashEntries.length === 0"
+                            @click="purgeTrash"
+                        >
+                            清空回收站
+                        </button>
+                    </div>
+                </div>
+                <div v-if="trashEntries.length > 0" class="mt-2 space-y-1">
+                    <div
+                        v-for="entry in trashEntries.slice(0, 5)"
+                        :key="entry.slot"
+                        class="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-300"
+                    >
+                        <span class="truncate">{{ entry.name }}</span>
+                        <button
+                            type="button"
+                            class="shrink-0 text-[#EC4141] disabled:opacity-40"
+                            :disabled="trashBusy"
+                            @click="restoreOne(entry)"
+                        >
+                            恢复
+                        </button>
+                    </div>
+                    <div
+                        v-if="trashEntries.length > 5"
+                        class="text-xs text-gray-400 dark:text-white/35"
+                    >
+                        还有 {{ trashEntries.length - 5 }} 个文件，恢复或清空其一后继续显示
+                    </div>
+                </div>
+                <div v-else class="mt-2 text-xs text-gray-400 dark:text-white/35">
+                    回收站为空。删除歌曲时选择「移入回收站」会出现在这里，30 天后自动清理。
+                </div>
+            </div>
+        </div>
+
         <ConfirmModal
             :content="removeConfirmText"
             title="移除文件夹"
@@ -258,7 +321,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 import { open } from "@tauri-apps/plugin-dialog";
 import ConfirmModal from "../overlays/ConfirmModal.vue";
@@ -273,6 +336,7 @@ import {
 } from "../../features/settings/store";
 import { usePlayer } from "../../features/playback";
 import { useToast } from "../../composables/toast";
+import { removalApi, type TrashEntry } from "../../services/tauri/removalApi";
 
 const player = usePlayer();
 const toast = useToast();
@@ -280,6 +344,87 @@ const library = useLibraryStore();
 const preferences = useSettingsStore();
 const { addLibraryFolderLinked, removeLibraryFolderLinked } = player;
 const { showToast } = toast;
+
+// ---- 回收站（目录布局/配额/恢复冲突策略由共享核心实现，设置页只展示与触发） ----
+const trashEntries = ref<TrashEntry[]>([]);
+const trashBusy = ref(false);
+const trashSummary = computed(() => {
+    if (trashEntries.value.length === 0) return "暂无文件";
+    const bytes = trashEntries.value.reduce((sum, entry) => sum + entry.size, 0);
+    const size =
+        bytes >= 1024 * 1024 * 1024
+            ? `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+            : bytes >= 1024 * 1024
+              ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${trashEntries.value.length} 个文件 · ${size}，保留 30 天`;
+});
+
+const loadTrash = async () => {
+    try {
+        trashEntries.value = await removalApi.trashList();
+    } catch (err) {
+        console.error("Failed to load trash:", err);
+    }
+};
+
+const restoreOne = async (entry: TrashEntry) => {
+    if (trashBusy.value) return;
+    trashBusy.value = true;
+    try {
+        const outcome = await removalApi.trashRestore(entry.slot);
+        if (outcome === "restored") {
+            showToast(`已恢复 ${entry.name}，重新扫描曲库后可见`, "success");
+        } else if (outcome === "target_exists") {
+            showToast("原位置已有同名文件，未覆盖", "error");
+        } else {
+            showToast("回收站里的文件已不存在", "error");
+        }
+        await loadTrash();
+    } catch (err) {
+        showToast(`恢复失败: ${err}`, "error");
+    } finally {
+        trashBusy.value = false;
+    }
+};
+
+const restoreAllTrash = async () => {
+    if (trashBusy.value) return;
+    trashBusy.value = true;
+    let restored = 0;
+    try {
+        for (const entry of [...trashEntries.value]) {
+            const outcome = await removalApi.trashRestore(entry.slot);
+            if (outcome === "restored") restored += 1;
+        }
+        if (restored > 0) {
+            showToast(`已恢复 ${restored} 个文件，重新扫描曲库后可见`, "success");
+        }
+        await loadTrash();
+    } catch (err) {
+        showToast(`恢复失败: ${err}`, "error");
+    } finally {
+        trashBusy.value = false;
+    }
+};
+
+const purgeTrash = async () => {
+    if (trashBusy.value || trashEntries.value.length === 0) return;
+    trashBusy.value = true;
+    try {
+        const purged = await removalApi.trashPurge(
+            trashEntries.value.map((entry) => entry.slot),
+        );
+        showToast(`已永久删除 ${purged} 个文件`, "success");
+        await loadTrash();
+    } catch (err) {
+        showToast(`清空失败: ${err}`, "error");
+    } finally {
+        trashBusy.value = false;
+    }
+};
+
+onMounted(loadTrash);
 const {
     libraryFolders: folders,
     libraryScanProgress: scanProgress,

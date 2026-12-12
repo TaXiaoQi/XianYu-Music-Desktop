@@ -7,7 +7,7 @@ use crate::database::{DbState};
 use crate::error::CommandError;
 use crate::music::types::LibrarySong;
 
-use super::common::{db_err, run_with_db, song_from_row, SONG_CACHE_COLUMNS};
+use super::common::{read_song_cache, run_with_db};
 
 // ---------- 搜索归一化与双桶检索 ----------
 
@@ -74,18 +74,14 @@ fn two_tier_search(
   }
   let glued = folded_query.replace(' ', "");
 
-  let sql = format!("SELECT {} FROM songs", SONG_CACHE_COLUMNS);
-  let mut stmt = conn.prepare(&sql).map_err(db_err)?;
-  let mut rows = stmt.query([]).map_err(db_err)?;
+  // 直接复用曲库缓存读取：可见性口径（scan_excluded / excluded_by_user）
+  // 与「全部歌曲」列表保持同一处定义，避免搜索能搜到列表里看不到的歌。
+  let catalog = read_song_cache(conn)?;
 
   let mut strong: Vec<LibrarySong> = Vec::new();
   let mut weak: Vec<LibrarySong> = Vec::new();
 
-  while let Some(row) = rows.next().map_err(db_err)? {
-    let song = match song_from_row(row) {
-      Ok(song) => song,
-      Err(_) => continue,
-    };
+  for song in catalog {
     let corpus = build_search_corpus(&song);
     if !tokens.iter().all(|token| text_hit(&corpus, token)) {
       continue;

@@ -124,6 +124,7 @@ pub async fn get_library_album_catalog(
                         ROW_NUMBER() OVER album_order AS album_row_number,
                         CASE WHEN ROW_NUMBER() OVER album_order = 1 THEN COALESCE(path, '') END AS first_song_path
                     FROM songs
+                    WHERE COALESCE(scan_excluded, 0) = 0 AND COALESCE(excluded_by_user, 0) = 0
                     WINDOW album_order AS (
                         PARTITION BY 
                             COALESCE(NULLIF(TRIM(album_key), ''), ''), 
@@ -175,6 +176,8 @@ pub async fn get_library_song_paths_by_artist(
              JOIN song_artists ON song_artists.song_id = songs.id
              JOIN artists ON artists.id = song_artists.artist_id
              WHERE artists.name = ?1 COLLATE NOCASE
+               AND COALESCE(songs.scan_excluded, 0) = 0
+               AND COALESCE(songs.excluded_by_user, 0) = 0
              GROUP BY songs.id, songs.path
              ORDER BY COALESCE(NULLIF(TRIM(songs.title), ''), songs.path) COLLATE NOCASE ASC",
     )?;
@@ -202,6 +205,8 @@ pub async fn get_library_song_paths_by_album(
                   COALESCE(NULLIF(TRIM(album_artist), ''), NULLIF(TRIM(artist), ''), 'Unknown')
                 )
              ) = LOWER(?1)
+               AND COALESCE(scan_excluded, 0) = 0
+               AND COALESCE(excluded_by_user, 0) = 0
              ORDER BY COALESCE(NULLIF(TRIM(title), ''), path) COLLATE NOCASE ASC",
     )?;
     string_column(&mut stmt, [album_key])
@@ -221,7 +226,9 @@ const OLD_ALBUM_CATALOG_SQL: &str = "SELECT
                         SELECT nested.path 
                         FROM songs AS nested 
                         WHERE (
-                            COALESCE(NULLIF(TRIM(nested.album_key), ''), '') = COALESCE(NULLIF(TRIM(songs.album_key), ''), '') 
+                            COALESCE(nested.scan_excluded, 0) = 0
+                            AND COALESCE(nested.excluded_by_user, 0) = 0
+                            AND COALESCE(NULLIF(TRIM(nested.album_key), ''), '') = COALESCE(NULLIF(TRIM(songs.album_key), ''), '') 
                             AND COALESCE(NULLIF(TRIM(nested.album), ''), 'Unknown') = COALESCE(NULLIF(TRIM(songs.album), ''), 'Unknown') 
                             AND COALESCE(NULLIF(TRIM(nested.album_artist), ''), NULLIF(TRIM(nested.artist), ''), 'Unknown') 
                                 = COALESCE(NULLIF(TRIM(songs.album_artist), ''), NULLIF(TRIM(songs.artist), ''), 'Unknown') 
@@ -230,6 +237,7 @@ const OLD_ALBUM_CATALOG_SQL: &str = "SELECT
                         LIMIT 1
                     ), '') AS first_song_path 
                  FROM songs
+                 WHERE COALESCE(scan_excluded, 0) = 0 AND COALESCE(excluded_by_user, 0) = 0
                  GROUP BY
                     COALESCE(NULLIF(TRIM(album_key), ''), ''), 
                     COALESCE(NULLIF(TRIM(album), ''), 'Unknown'), 
@@ -254,6 +262,7 @@ const NEW_ALBUM_CATALOG_SQL: &str = "SELECT
                         ROW_NUMBER() OVER album_order AS album_row_number,
                         CASE WHEN ROW_NUMBER() OVER album_order = 1 THEN COALESCE(path, '') END AS first_song_path
                     FROM songs
+                    WHERE COALESCE(scan_excluded, 0) = 0 AND COALESCE(excluded_by_user, 0) = 0
                     WINDOW album_order AS (
                         PARTITION BY 
                             COALESCE(NULLIF(TRIM(album_key), ''), ''), 
@@ -285,7 +294,9 @@ mod tests {
             album_artist TEXT,
             artist TEXT,
             path TEXT,
-            added_at INTEGER
+            added_at INTEGER,
+            scan_excluded INTEGER NOT NULL DEFAULT 0,
+            excluded_by_user INTEGER NOT NULL DEFAULT 0
         )",
         [],
       )
