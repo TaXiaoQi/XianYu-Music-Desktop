@@ -2129,7 +2129,7 @@
 
   // ---- sdk 构建 ----
 
-  function baka2MakeSdk() {
+  function baka2MakeSdk(manifest) {
     var http = {
       request: function (options) {
         options = options || {};
@@ -2177,22 +2177,86 @@
       },
     };
 
+    // 编码标签 / hex 数据识别：规范签名 bytes.encode(encoding, data) 与真实生态
+    // 签名（data, encoding）并存——Toskysun 付费插件系一律 data 在前，encode 支持
+    // base64，crypto.hash/hmac 输入为 hex。按首参是否为编码标签路由两种形态。
+    function baka2IsEncLabel(s) {
+      var l = String(s == null ? '' : s).toLowerCase();
+      return l === 'utf-8' || l === 'utf8' || l === 'utf-16' || l === 'utf-16le' || l === 'utf-16be'
+        || l === 'base64' || l === 'hex' || l === 'binary' || l === 'ascii' || l === 'latin1'
+        || /^(gb18030|gbk|gb2312|big5|shift_jis|euc-|iso-8859|windows-125|koi8)/.test(l);
+    }
+    function baka2IsHexData(s) {
+      var h = String(s == null ? '' : s);
+      return h.length > 0 && h.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(h);
+    }
+    // AES 参数归一：对象形态 {mode,keyHex,ivHex,dataHex,padding}（生态签名）
+    // 与位置形态 (algo, keyHex, ivHex, dataHex)（规范签名）双兼容
+    function baka2AesArgs(algoOrOpts, keyHex, ivHex, dataHex) {
+      var modeName, keyHexIn, ivHexIn, dataHexIn, padding;
+      if (algoOrOpts && typeof algoOrOpts === 'object') {
+        modeName = String(algoOrOpts.mode || 'ecb').toLowerCase();
+        keyHexIn = algoOrOpts.keyHex;
+        ivHexIn = algoOrOpts.ivHex;
+        dataHexIn = algoOrOpts.dataHex;
+        padding = algoOrOpts.padding == null ? 'pkcs7' : String(algoOrOpts.padding).toLowerCase();
+      } else {
+        var a = String(algoOrOpts || '').toLowerCase();
+        modeName = a.indexOf('cbc') >= 0 ? 'cbc' : (a.indexOf('cfb') >= 0 ? 'cfb' : (a.indexOf('ctr') >= 0 ? 'ctr' : 'ecb'));
+        keyHexIn = keyHex;
+        ivHexIn = ivHex;
+        dataHexIn = dataHex;
+        padding = 'pkcs7';
+      }
+      var mode = modeName === 'cbc' ? CJS.mode.CBC : (modeName === 'cfb' ? CJS.mode.CFB : (modeName === 'ctr' ? CJS.mode.CTR : CJS.mode.ECB));
+      var opts = { mode: mode, padding: (padding === 'nopadding' || padding === 'none') ? CJS.pad.NoPadding : CJS.pad.Pkcs7 };
+      if (mode !== CJS.mode.ECB) opts.iv = CJS.enc.Hex.parse(String(ivHexIn || ''));
+      return {
+        key: CJS.enc.Hex.parse(String(keyHexIn || '')),
+        data: CJS.enc.Hex.parse(String(dataHexIn || '')),
+        opts: opts,
+      };
+    }
+
     var bytes = {
-      decode: function (encoding, hex) {
-        var label = String(encoding || 'utf-8').toLowerCase();
-        if (label !== 'utf-8' && label !== 'utf8') {
-          // 非 UTF-8 文本解码走原生 TextDecoder 桥（gb18030 等）
-          var b64 = baka2HexToBase64(String(hex || ''));
-          return __xyNativeDecodeText(b64, String(encoding));
+      decode: function (a, b) {
+        // 规范签名 (encoding, hex)：非 UTF-8 走原生 TextDecoder 桥（gb18030 等）
+        if (baka2IsEncLabel(a)) {
+          var enc = String(a).toLowerCase();
+          var hex = b == null ? '' : String(b);
+          if (enc === 'utf-8' || enc === 'utf8') return baka2HexToUtf8(hex);
+          if (enc === 'base64') return baka2HexToBase64(hex);
+          if (enc === 'hex') return hex;
+          return __xyNativeDecodeText(baka2HexToBase64(hex), String(a));
         }
-        return baka2HexToUtf8(hex);
+        // 生态签名 (data, encoding)：data 为 hex，返回该编码形态
+        var label = baka2IsEncLabel(b) ? String(b).toLowerCase() : 'utf8';
+        var data = a == null ? '' : String(a);
+        if (label === 'base64') return baka2HexToBase64(data);
+        if (label === 'hex') return data;
+        if (label !== 'utf8' && label !== 'utf-8') {
+          return __xyNativeDecodeText(baka2HexToBase64(data), String(b));
+        }
+        return baka2HexToUtf8(data);
       },
-      encode: function (encoding, text) {
-        var label = String(encoding || 'utf-8').toLowerCase();
-        if (label !== 'utf-8' && label !== 'utf8') {
-          throw new Error('sdk.bytes.encode: 仅支持 utf-8 编码');
+      encode: function (a, b) {
+        // 规范签名 (encoding, text)：仅支持 UTF-8 → hex
+        if (baka2IsEncLabel(a)) {
+          var l1 = String(a).toLowerCase();
+          if (l1 !== 'utf-8' && l1 !== 'utf8') {
+            throw new Error('sdk.bytes.encode: 仅支持 utf-8 编码');
+          }
+          return baka2Utf8ToHex(b == null ? '' : String(b));
         }
-        return baka2Utf8ToHex(text);
+        // 生态签名 (data, encoding)：utf8/base64 文本 → hex
+        var label = baka2IsEncLabel(b) ? String(b).toLowerCase() : 'utf8';
+        var data = a == null ? '' : String(a);
+        if (label === 'base64') return baka2Base64ToHex(data);
+        if (label === 'hex') return data;
+        if (label !== 'utf8' && label !== 'utf-8') {
+          throw new Error('sdk.bytes.encode: 不支持 ' + b + ' 编码');
+        }
+        return baka2Utf8ToHex(data);
       },
       decompress: function (algo, hex) {
         var method = String(algo || '').toLowerCase();
@@ -2209,37 +2273,53 @@
     var pkgs = typeof getPackages === 'function' ? getPackages() : null;
     var CJS = pkgs && pkgs['crypto-js'];
     if (CJS) {
-      var hashAlgos = { md5: 'MD5', sha1: 'SHA1', sha256: 'SHA256', sha512: 'SHA512', sha3: 'SHA3' };
+      var hashAlgos = { md5: 'MD5', sha1: 'SHA1', sha256: 'SHA256', sha384: 'SHA384', sha512: 'SHA512', sha3: 'SHA3' };
       var hmacAlgos = { md5: 'HmacMD5', sha1: 'HmacSHA1', sha256: 'HmacSHA256', sha512: 'HmacSHA512' };
       crypto = {
+        // 生态签名 hash(algo, hexData)：输入为 hex 时按解码后字节做哈希
+        // （zzc/mp3 轨道签名要求 utf8 字节摘要）；非 hex 输入回退按文本哈希
         hash: function (algo, data) {
           var fn = hashAlgos[String(algo || '').toLowerCase()];
           if (!fn) throw new Error('sdk.crypto.hash: 不支持 ' + algo);
-          return CJS[fn](String(data == null ? '' : data)).toString(CJS.enc.Hex);
+          var input = baka2IsHexData(data)
+            ? CJS.enc.Hex.parse(String(data))
+            : String(data == null ? '' : data);
+          return CJS[fn](input).toString(CJS.enc.Hex);
         },
         hmacSha256: function (secret, data) {
-          return CJS.HmacSHA256(String(data == null ? '' : data), String(secret == null ? '' : secret)).toString(CJS.enc.Hex);
+          var s = baka2IsHexData(secret)
+            ? CJS.enc.Hex.parse(String(secret))
+            : String(secret == null ? '' : secret);
+          var d = baka2IsHexData(data)
+            ? CJS.enc.Hex.parse(String(data))
+            : String(data == null ? '' : data);
+          return CJS.HmacSHA256(d, s).toString(CJS.enc.Hex);
+        },
+        hmac: function (algo, secret, data) {
+          var fn = hmacAlgos[String(algo || '').toLowerCase()];
+          if (!fn) throw new Error('sdk.crypto.hmac: 不支持 ' + algo);
+          var s = baka2IsHexData(secret)
+            ? CJS.enc.Hex.parse(String(secret))
+            : String(secret == null ? '' : secret);
+          var d = baka2IsHexData(data)
+            ? CJS.enc.Hex.parse(String(data))
+            : String(data == null ? '' : data);
+          return CJS[fn](d, s).toString(CJS.enc.Hex);
         },
         randomBytes: function (n) {
           var count = Math.max(0, Math.min(65536, Math.floor(Number(n) || 0)));
           var b64 = __xyNativeRandomBytes(count);
           return baka2Base64ToHex(b64);
         },
-        aesEncrypt: function (algo, keyHex, ivHex, dataHex) {
-          var a = String(algo || '').toLowerCase();
-          var mode = a.indexOf('cbc') >= 0 ? CJS.mode.CBC : (a.indexOf('cfb') >= 0 ? CJS.mode.CFB : (a.indexOf('ctr') >= 0 ? CJS.mode.CTR : CJS.mode.ECB));
-          var size = /-128/.test(a) ? 128 : /-192/.test(a) ? 192 : 256;
-          var key = CJS.enc.Hex.parse(String(keyHex || ''));
-          if (key.sigBytes * 8 !== size && key.sigBytes > 0) { /* 按传入长度使用 */ }
-          var cfg = { mode: mode, padding: CJS.pad.Pkcs7 };
-          if (mode !== CJS.mode.ECB) cfg.iv = CJS.enc.Hex.parse(String(ivHex || ''));
-          var data = CJS.enc.Hex.parse(String(dataHex || ''));
-          return CJS.AES.encrypt(data, key, cfg).ciphertext.toString(CJS.enc.Hex);
+        aesEncrypt: function (algoOrOpts, keyHex, ivHex, dataHex) {
+          var cfg = baka2AesArgs(algoOrOpts, keyHex, ivHex, dataHex);
+          return CJS.AES.encrypt(cfg.data, cfg.key, cfg.opts).ciphertext.toString(CJS.enc.Hex);
         },
-        hmac: function (algo, secret, data) {
-          var fn = hmacAlgos[String(algo || '').toLowerCase()];
-          if (!fn) throw new Error('sdk.crypto.hmac: 不支持 ' + algo);
-          return CJS[fn](String(data == null ? '' : data), String(secret == null ? '' : secret)).toString(CJS.enc.Hex);
+        aesDecrypt: function (algoOrOpts, keyHex, ivHex, dataHex) {
+          var cfg = baka2AesArgs(algoOrOpts, keyHex, ivHex, dataHex);
+          // 该 crypto-js 构建的 decrypt 只认 CipherParams（裸 WordArray 返回空）
+          var params = CJS.lib.CipherParams.create({ ciphertext: cfg.data });
+          return CJS.AES.decrypt(params, cfg.key, cfg.opts).toString(CJS.enc.Hex);
         },
       };
     } else {
@@ -2248,6 +2328,7 @@
         hmacSha256: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
         randomBytes: function (n) { return baka2Base64ToHex(__xyNativeRandomBytes(Math.max(0, Math.min(65536, Math.floor(Number(n) || 0))))); },
         aesEncrypt: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
+        aesDecrypt: function () { throw new Error('sdk.crypto: crypto-js 未就绪'); },
       };
     }
 
@@ -2280,20 +2361,54 @@
       debug: function () { __xyNativeLog('log', joinArgs(arguments)); },
     };
 
+    // settings：用户变量实时读取（Proxy），未配置的键回退 manifest.userVariables 的 defaultValue
+    var settingsDefaults = {};
+    if (manifest && Array.isArray(manifest.userVariables)) {
+      for (var si = 0; si < manifest.userVariables.length; si++) {
+        var uv = manifest.userVariables[si];
+        if (uv && uv.key != null && uv.defaultValue !== undefined) {
+          settingsDefaults[String(uv.key)] = uv.defaultValue;
+        }
+      }
+    }
+    var settingsHas = function (prop) {
+      return typeof prop === 'string' &&
+        (Object.prototype.hasOwnProperty.call(mfUserVars, prop) ||
+          Object.prototype.hasOwnProperty.call(settingsDefaults, prop));
+    };
+    // userVariables 合并视图：生态插件读 sdk.settings?.userVariables 拿用户变量
+    // 映射（真实宿主行为）；defaultValue 优先级低于已配置值
+    var settingsUserVars = function () {
+      var out = {};
+      for (var dk in settingsDefaults) out[dk] = settingsDefaults[dk];
+      for (var k in mfUserVars) out[k] = mfUserVars[k];
+      return out;
+    };
     var settings = new Proxy({}, {
       get: function (target, prop) {
+        if (prop === 'userVariables') return settingsUserVars();
         if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop)) {
           return mfUserVars[prop];
         }
+        if (settingsHas(prop)) return settingsDefaults[prop];
         return undefined;
       },
       has: function (target, prop) {
-        return typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop);
+        return settingsHas(prop);
       },
-      ownKeys: function () { return Object.keys(mfUserVars); },
+      ownKeys: function () {
+        var keys = Object.keys(mfUserVars);
+        for (var dk in settingsDefaults) {
+          if (keys.indexOf(dk) < 0) keys.push(dk);
+        }
+        return keys;
+      },
       getOwnPropertyDescriptor: function (target, prop) {
-        if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(mfUserVars, prop)) {
-          return { configurable: true, enumerable: true, value: mfUserVars[prop], writable: false };
+        if (settingsHas(prop)) {
+          var v = Object.prototype.hasOwnProperty.call(mfUserVars, prop)
+            ? mfUserVars[prop]
+            : settingsDefaults[prop];
+          return { configurable: true, enumerable: true, value: v, writable: false };
         }
         return undefined;
       },
@@ -2305,7 +2420,9 @@
       text: Object.freeze({ decodeHtml: baka2DecodeHtml }),
       crypto: Object.freeze(crypto),
       storage: Object.freeze(storage),
-      settings: Object.freeze(settings),
+      // settings 不冻结：Proxy 带 ownKeys 陷阱（ownKeys 会导致 freeze 时
+      // 「trap returned extra keys but proxy target is non-extensible」TypeError）
+      settings: settings,
       log: Object.freeze(log),
     });
   }
@@ -2396,7 +2513,7 @@
     var callCap = function (cap, request) {
       var h = baka2ResolveHandler(handlers, cap);
       if (typeof h !== 'function') return Promise.reject(new Error('插件未实现能力: ' + cap));
-      var sdk = baka2MakeSdk();
+      var sdk = baka2MakeSdk(manifest);
       var v;
       try {
         v = h.call(handlers, request, sdk);
