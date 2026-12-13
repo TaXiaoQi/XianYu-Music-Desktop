@@ -487,24 +487,3 @@ const handleDownload = async () => {
     </Transition> 
   </Teleport>
 </template>
-
-<style scoped>
-/* 音质列表滚动条：贴右缘 4px 拇指，等同原红色轨道位置（right:0 / 4px），
-   由全局 scrollbarController 控制 hover/滚动淡入淡出 → 自动隐藏 */
-.quality-menu-scroll::-webkit-scrollbar {
-  width: 8px !important;
-}
-
-.quality-menu-scroll::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-.quality-menu-scroll::-webkit-scrollbar-thumb {
-  /* 上 右 下 左：右侧 0 让 content box 贴 track 右缘，拇指 4px 落在最外侧 */
-  border-width: 0 0 0 4px !important;
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-radius: 9999px !important;
-  background-clip: content-box !important;
-}
-</style>
