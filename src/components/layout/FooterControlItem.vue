@@ -164,42 +164,10 @@ const handleDailyDislike = () => {
 
 const downloadQualityListRef = ref<HTMLElement | null>(null);
 const qualityListRef = ref<HTMLElement | null>(null);
-const downloadQualityScrollProgress = ref({ show: false, top: 0, height: 100 });
-const qualityScrollProgress = ref({ show: false, top: 0, height: 100 });
-
-const updateScrollProgress = (
-  containerRef: Ref<HTMLElement | null>,
-  progressRef: Ref<{ show: boolean; top: number; height: number }>,
-) => {
-  const container = containerRef.value;
-  if (!container) {
-    progressRef.value = { show: false, top: 0, height: 100 };
-    return;
-  }
-
-  const maxScroll = container.scrollHeight - container.clientHeight;
-  if (maxScroll <= 1) {
-    progressRef.value = { show: false, top: 0, height: 100 };
-    return;
-  }
-
-  const height = Math.max(18, (container.clientHeight / container.scrollHeight) * 100);
-  const top = (container.scrollTop / maxScroll) * (100 - height);
-  progressRef.value = { show: true, top, height };
-};
-
-const updateDownloadQualityScrollProgress = () => {
-  updateScrollProgress(downloadQualityListRef, downloadQualityScrollProgress);
-};
-
-const updateQualityScrollProgress = () => {
-  updateScrollProgress(qualityListRef, qualityScrollProgress);
-};
 
 const scrollQualityIntoView = async (
   containerRef: Ref<HTMLElement | null>,
   qualityKey: QualityKey,
-  onScrolled?: () => void,
 ) => {
   await nextTick();
   requestAnimationFrame(() => {
@@ -211,7 +179,6 @@ const scrollQualityIntoView = async (
 
     const targetTop = target.offsetTop - (container.clientHeight - target.clientHeight) / 2;
     container.scrollTop = Math.max(0, targetTop);
-    onScrolled?.();
   });
 };
 
@@ -223,12 +190,7 @@ watch(
   ] as const,
   ([visible]) => {
     if (visible) {
-      void scrollQualityIntoView(
-        downloadQualityListRef,
-        activeDownloadQualityKey.value,
-        updateDownloadQualityScrollProgress,
-      );
-      void nextTick(updateDownloadQualityScrollProgress);
+      void scrollQualityIntoView(downloadQualityListRef, activeDownloadQualityKey.value);
     }
   },
 );
@@ -241,8 +203,7 @@ watch(
   ] as const,
   ([visible]) => {
     if (visible) {
-      void scrollQualityIntoView(qualityListRef, activeQualityKey.value, updateQualityScrollProgress);
-      void nextTick(updateQualityScrollProgress);
+      void scrollQualityIntoView(qualityListRef, activeQualityKey.value);
     }
   },
 );
@@ -328,9 +289,7 @@ watch(
           <div class="relative">
             <div
               ref="downloadQualityListRef"
-              class="max-h-[230px] overflow-y-auto custom-scrollbar"
-              :class="downloadQualityScrollProgress.show ? 'pr-2' : ''"
-              @scroll="updateDownloadQualityScrollProgress"
+              class="max-h-[230px] overflow-y-auto custom-scrollbar quality-menu-scroll"
             >
               <button
                 v-for="opt in DOWNLOAD_QUALITY_OPTIONS"
@@ -348,20 +307,6 @@ watch(
                 </span>
                 <span v-if="activeDownloadQualityKey === opt.value" class="ml-auto w-1.5 h-1.5 rounded-full bg-[#EC4141] shrink-0"></span>
               </button>
-            </div>
-            <div
-              v-if="downloadQualityScrollProgress.show"
-              class="pointer-events-none absolute right-0 top-0 h-full w-1 rounded-full overflow-hidden"
-              :class="showPlayerDetail ? 'bg-white/10' : 'bg-gray-200/75 dark:bg-white/10'"
-              aria-hidden="true"
-            >
-              <div
-                class="absolute left-0 w-full rounded-full bg-[#EC4141]/75"
-                :style="{
-                  top: `${downloadQualityScrollProgress.top}%`,
-                  height: `${downloadQualityScrollProgress.height}%`,
-                }"
-              ></div>
             </div>
           </div>
           <div
@@ -441,9 +386,7 @@ watch(
           <div class="relative">
             <div
               ref="qualityListRef"
-              class="max-h-[230px] overflow-y-auto custom-scrollbar"
-              :class="qualityScrollProgress.show ? 'pr-2' : ''"
-              @scroll="updateQualityScrollProgress"
+              class="max-h-[230px] overflow-y-auto custom-scrollbar quality-menu-scroll"
             >
               <button
                 v-for="opt in QUALITY_OPTIONS"
@@ -461,20 +404,6 @@ watch(
                 </span>
                 <span v-if="activeQualityKey === opt.value" class="ml-auto w-1.5 h-1.5 rounded-full bg-[#EC4141] shrink-0"></span>
               </button>
-            </div>
-            <div
-              v-if="qualityScrollProgress.show"
-              class="pointer-events-none absolute right-0 top-0 h-full w-1 rounded-full overflow-hidden"
-              :class="showPlayerDetail ? 'bg-white/10' : 'bg-gray-200/75 dark:bg-white/10'"
-              aria-hidden="true"
-            >
-              <div
-                class="absolute left-0 w-full rounded-full bg-[#EC4141]/75"
-                :style="{
-                  top: `${qualityScrollProgress.top}%`,
-                  height: `${qualityScrollProgress.height}%`,
-                }"
-              ></div>
             </div>
           </div>
           <div
@@ -664,5 +593,24 @@ watch(
 .fade-scale-leave-to {
   opacity: 0;
   transform: translateY(6px) scale(0.85);
+}
+
+/* 音质列表滚动条：贴右缘 4px 拇指，等同原红色轨道位置（right:0 / 4px），
+   由全局 scrollbarController 控制 hover/滚动淡入淡出 → 自动隐藏 */
+.quality-menu-scroll::-webkit-scrollbar {
+  width: 8px !important;
+}
+
+.quality-menu-scroll::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.quality-menu-scroll::-webkit-scrollbar-thumb {
+  /* 上 右 下 左：右侧 0 让 content box 贴 track 右缘，拇指 4px 落在最外侧 */
+  border-width: 0 0 0 4px !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  background-clip: content-box !important;
 }
 </style>

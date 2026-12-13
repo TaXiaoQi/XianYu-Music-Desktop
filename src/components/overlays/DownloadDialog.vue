@@ -37,7 +37,6 @@ const probedUrls = ref<Partial<Record<QualityKey, string>>>({});
 const qualitySizes = ref<Partial<Record<QualityKey, number>>>({});
 const isProbing = ref(false);
 const qualityListRef = ref<HTMLElement | null>(null);
-const qualityScrollProgress = ref({ show: false, top: 0, height: 100 });
 
 const FILE_NAME_STYLE_OPTIONS: { value: DownloadFileNameStyle; label: string; description: string }[] = [
   { value: 'artist-title', label: '歌手 - 歌名', description: '歌手在前' },
@@ -176,26 +175,7 @@ const scrollSelectedQualityIntoView = async () => {
 
     const targetTop = target.offsetTop - (container.clientHeight - target.clientHeight) / 2;
     container.scrollTop = Math.max(0, targetTop);
-    updateQualityScrollProgress();
   });
-};
-
-const updateQualityScrollProgress = () => {
-  const container = qualityListRef.value;
-  if (!container) {
-    qualityScrollProgress.value = { show: false, top: 0, height: 100 };
-    return;
-  }
-
-  const maxScroll = container.scrollHeight - container.clientHeight;
-  if (maxScroll <= 1) {
-    qualityScrollProgress.value = { show: false, top: 0, height: 100 };
-    return;
-  }
-
-  const height = Math.max(18, (container.clientHeight / container.scrollHeight) * 100);
-  const top = (container.scrollTop / maxScroll) * (100 - height);
-  qualityScrollProgress.value = { show: true, top, height };
 };
 
 const hasNoAvailableQuality = computed(() =>
@@ -313,7 +293,6 @@ watch(
   ([visible]) => {
     if (visible) {
       void scrollSelectedQualityIntoView();
-      void nextTick(updateQualityScrollProgress);
     }
   },
 );
@@ -376,9 +355,8 @@ const handleDownload = async () => {
                 <div
                   v-if="!hasNoQualityOptions"
                   ref="qualityListRef"
-                  class="space-y-1.5 transition-opacity max-h-[242px] overflow-y-auto pr-3 custom-scrollbar"
+                  class="space-y-1.5 transition-opacity max-h-[242px] overflow-y-auto custom-scrollbar quality-menu-scroll"
                   :class="isProbing ? 'opacity-60 pointer-events-none' : ''"
-                  @scroll="updateQualityScrollProgress"
                 >
                   <button
                     v-for="key in supportedQualityKeys"
@@ -410,19 +388,6 @@ const handleDownload = async () => {
                   class="px-3 py-2.5 text-xs rounded-md bg-gray-50 text-gray-500 dark:bg-white/5 dark:text-gray-400"
                 >
                   {{ isProbing ? '正在探测可下载音质…' : '未获取到可下载音质列表，将使用当前音质尝试下载。' }}
-                </div>
-                <div
-                  v-if="qualityScrollProgress.show"
-                  class="pointer-events-none absolute right-0 top-0 h-full w-1 rounded-full bg-gray-200/70 dark:bg-white/10 overflow-hidden"
-                  aria-hidden="true"
-                >
-                  <div
-                    class="absolute left-0 w-full rounded-full bg-[#EC4141]/75"
-                    :style="{
-                      top: `${qualityScrollProgress.top}%`,
-                      height: `${qualityScrollProgress.height}%`,
-                    }"
-                  ></div>
                 </div>
               </div>
 
@@ -522,3 +487,24 @@ const handleDownload = async () => {
     </Transition> 
   </Teleport>
 </template>
+
+<style scoped>
+/* 音质列表滚动条：贴右缘 4px 拇指，等同原红色轨道位置（right:0 / 4px），
+   由全局 scrollbarController 控制 hover/滚动淡入淡出 → 自动隐藏 */
+.quality-menu-scroll::-webkit-scrollbar {
+  width: 8px !important;
+}
+
+.quality-menu-scroll::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.quality-menu-scroll::-webkit-scrollbar-thumb {
+  /* 上 右 下 左：右侧 0 让 content box 贴 track 右缘，拇指 4px 落在最外侧 */
+  border-width: 0 0 0 4px !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  background-clip: content-box !important;
+}
+</style>

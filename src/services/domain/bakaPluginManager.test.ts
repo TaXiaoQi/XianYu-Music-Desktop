@@ -54,7 +54,7 @@ describe('BakaPluginManager.isBakaPlugin', () => {
     expect(result).toBe(true);
   });
 
-  it('V2 下不再按 author 识别：toskysun 署名的 musicfree 插件不做 baka 特判', async () => {
+  it('仅 baka 档位声明不再判 Baka（与仅评论 API 同理，需双信号）', async () => {
     sandboxState.ready = true;
     sandboxState.instance = {
       supportedQualities: ['128k', '320k', 'flac'],
@@ -62,11 +62,10 @@ describe('BakaPluginManager.isBakaPlugin', () => {
 
     const result = await BakaPluginManager.isBakaPlugin(plugin({ author: 'Toskysun' }));
 
-    // 仅凭 author 不再判定；但声明了 Baka 风格音质的沙箱实例仍按能力启发式识别
-    expect(result).toBe(true);
+    expect(result).toBe(false);
   });
 
-  it('V2 下不再按 author 排除：时迁酱插件声明评论能力时识别为 baka', async () => {
+  it('仅评论 API 不再判 Baka：弦予 MF 插件支持评论但保持 MusicFree', async () => {
     sandboxState.ready = true;
     sandboxState.instance = {
       _availableMethods: ['search', 'getMusicComments'],
@@ -74,13 +73,15 @@ describe('BakaPluginManager.isBakaPlugin', () => {
 
     const result = await BakaPluginManager.isBakaPlugin(plugin({ author: '时迁酱' }));
 
-    expect(result).toBe(true);
+    // 2026-12-13：评论 API 已非 Baka 独占（弦予 MF/AM 也支持），单独评论能力不再判 Baka
+    expect(result).toBe(false);
   });
 
-  it('通过沙箱元数据中的评论区 API 识别 BakaMusic', async () => {
+  it('评论 API + baka 档位同时具备才识别 BakaMusic', async () => {
     sandboxState.ready = true;
     sandboxState.instance = {
       _availableMethods: ['search', 'getMediaSource', 'getMusicComments'],
+      supportedQualities: ['128k', '320k', 'flac'],
     };
 
     const result = await BakaPluginManager.isBakaPlugin(plugin({ author: '第三方作者' }));
@@ -88,9 +89,9 @@ describe('BakaPluginManager.isBakaPlugin', () => {
     expect(result).toBe(true);
   });
 
-  it('通过全局插件实例中的评论区 API 识别 BakaMusic', async () => {
+  it('全局实例中评论 API + baka 档位同时具备才识别 BakaMusic', async () => {
     (globalThis as any).__pluginInstances = new Map([
-      ['plugin-id', { instance: { getMusicComments: vi.fn() } }],
+      ['plugin-id', { instance: { getMusicComments: vi.fn(), supportedQualities: ['128k', 'flac'] } }],
     ]);
 
     const result = await BakaPluginManager.isBakaPlugin(plugin({ author: '第三方作者' }));

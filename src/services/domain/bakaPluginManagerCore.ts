@@ -58,11 +58,12 @@ export class BakaPluginCore {
   }
 
   private async _detectBakaPlugin(source: PluginSource): Promise<boolean> {
-
+    // 2026-12-13 修正：评论 API 已不再是 Baka 独占能力（弦予 MF/AM 插件也支持），
+    // 启发式从「或」改为「且」——需同时具备评论 API 与 baka 档位声明才判 Baka，
+    // 避免把支持评论的 MF 插件误判（否则徽章错误 + 调用分发走错路径）。
     if (isSandboxReady(source.id)) {
       const meta = getSandboxInstance(source.id);
-      if (hasCommentApi(meta)) return true;
-      if (isBakaSupportedQualities(meta?.supportedQualities)) {
+      if (hasCommentApi(meta) && isBakaSupportedQualities(meta?.supportedQualities)) {
         return true;
       }
     }
@@ -71,8 +72,7 @@ export class BakaPluginCore {
     const instances = _globalThis.__pluginInstances as Map<string, any> | undefined;
     if (instances) {
       const inst = instances.get(source.id);
-      if (hasCommentApi(inst?.instance)) return true;
-      if (isBakaSupportedQualities(inst?.instance?.supportedQualities)) {
+      if (hasCommentApi(inst?.instance) && isBakaSupportedQualities(inst?.instance?.supportedQualities)) {
         return true;
       }
     }
