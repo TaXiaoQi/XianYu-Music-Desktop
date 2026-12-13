@@ -133,14 +133,15 @@ body::-webkit-scrollbar-thumb {
   background-color: rgba(var(--scrollbar-thumb-rgb), var(--scrollbar-thumb-alpha, 0)) !important;
 }
 
-/* ---- 音质/下载音质菜单的滚动条：8px 整条实心拇指，贴列表右缘 ----
+/* ---- 音质/下载音质菜单的滚动条：6px 整条实心拇指，贴列表右缘 ----
    全局规则把 track 定成 16px、thumb 四边内缩 5/6px（可见仅 5px 且距右缘 ~6px），
    弹窗里那截空白就是它。这里按类覆盖（特异性 0,1,1 > html * 的 0,0,2）：
-   track 收到 8px，thumb 不留任何透明边 → 8px 全画满，不出现「左半条被吃掉」。
+   track 收到 6px，thumb 不留任何透明边 → 6px 全画满，不出现「左半条被吃掉」。
+   6px 与设置页那条参照滚动条实测同宽（可见 7 设备像素 @1.25 缩放）。
    显隐仍由 scrollbarController 写 --scrollbar-thumb-alpha 驱动，静止自动淡出。 */
 .quality-menu-scroll::-webkit-scrollbar {
-  width: 8px !important;
-  height: 8px !important;
+  width: 6px !important;
+  height: 6px !important;
 }
 
 .quality-menu-scroll::-webkit-scrollbar-track {
