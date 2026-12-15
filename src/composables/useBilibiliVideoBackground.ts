@@ -95,8 +95,9 @@ function isMusicVideoSong(song: Song | null | undefined): boolean {
     return !!song.plugin_id || !!nestedValue(song.rawData, "pluginId");
 }
 
-/// 歌曲信息里可用的 MV 标识字段（与移动端 _kMvIdKeys 一致）。
-const MV_ID_KEYS = [
+/// 歌曲信息里可用的 MV 标识字段（与移动端 _kMvIdKeys 一致；Core 单点
+/// src/music/mv_id.rs，fixture 锁见 src/services/domain/coreMvIdSyncTrigger.test.ts）。
+export const MV_ID_KEYS = [
     "mv",
     "mvHash",
     "mvdata",
@@ -118,6 +119,25 @@ const MV_ID_KEYS = [
 function hasMvIdentityHint(song: Song): boolean {
     for (const key of MV_ID_KEYS) {
         const v = nestedValue(song.rawData, key);
+        if (v === null || v === undefined) continue;
+        const s = typeof v === "string" ? v.trim() : String(v);
+        if (
+            s &&
+            s !== "0" &&
+            s.toLowerCase() !== "false" &&
+            s.toLowerCase() !== "null"
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// 供 fixture 锁测试复用：对裸 map（song.rawData 或合并后 map）按桌面语义判定。
+export function hasMvIdentityHintRaw(raw: Record<string, unknown> | null | undefined): boolean {
+    if (!raw) return false;
+    for (const key of MV_ID_KEYS) {
+        const v = nestedValue(raw, key);
         if (v === null || v === undefined) continue;
         const s = typeof v === "string" ? v.trim() : String(v);
         if (
