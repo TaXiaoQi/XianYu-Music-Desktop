@@ -2,6 +2,7 @@ import type { AppSettings, HistoryItem, Playlist, Song, EqualizerPreset } from '
 import type { FavoriteCollectionEntry } from '../../features/collections/store';
 import { localStore } from './localStore';
 import { fileStore } from './fileStore'; // 文件存储
+import { tauriInvoke } from '../tauri/invoke';
 
 // —— 排序模式相关类型（仅是各视图可选排序项的联合） ——
 export type ArtistSortMode =
@@ -193,6 +194,12 @@ export const playerStorage = {
 
   writeSettings(settings: AppSettings, key = playerStorageKeys.settings) {
     localStore.setJson(key, settings);
+    // 统一后端镜像（fire-and-forget）：整份设置文档即一份 kv entries
+    // （键 = 字段名，与移动端/腕上端 settings_kv 同键空间）。失败静默——
+    // localStorage 仍是桌面端事实源，镜像仅用于后端汇聚/跨端 phase 2
+    void tauriInvoke('settings_kv_set', {
+      entriesJson: JSON.stringify(settings as unknown as Record<string, unknown>),
+    }).catch(() => {});
   },
 
   readNumber(key: string): number | null {

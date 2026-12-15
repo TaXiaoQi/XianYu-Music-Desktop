@@ -7,7 +7,8 @@ import { useAuthStore } from '../../features/auth/store';
 import { useSettings } from '../../features/settings/useSettings';
 import { useI18n } from '../../features/i18n';
 import { openOnlineDetail } from '../../features/onlineDetail/store';
-import { fetchAllLeaderboards, type LeaderboardData, type LeaderboardEntry, type LeaderboardPeriod } from '../../services/domain/leaderboardService';
+import { fetchAllLeaderboards } from '../../services/domain/leaderboardService';
+import { formatLeaderboardDuration, type LeaderboardData, type LeaderboardEntry, type LeaderboardPeriod } from '../../services/domain/leaderboardFormat';
 import SongContextMenu from '../overlays/SongContextMenu.vue';
 
 const authStore = useAuthStore();
@@ -193,16 +194,6 @@ const leaderboardDisplay = computed(() => {
   return { top: top15, me };
 });
 
-function formatLeaderboardDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (isEnglish.value) {
-    if (h > 0) return `${h}h${m > 0 ? ` ${m}m` : ''}`;
-    return `${m} min`;
-  }
-  if (h > 0) return `${h}小时${m > 0 ? `${m}分` : ''}`;
-  return `${m}分钟`;
-}
 
 const statisticsStore = useStatisticsStore();
 const {
@@ -404,7 +395,7 @@ async function handleRefresh() {
                 </div>
                 <div class="leaderboard-username text-black/45 dark:text-white/45">@{{ item.nickname || item.username }}</div>
               </div>
-              <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(item.duration) }}</div>
+              <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(item.duration, isEnglish) }}</div>
             </div>
           </div>
 
@@ -437,7 +428,7 @@ async function handleRefresh() {
                 </div>
                 <div class="leaderboard-username text-black/45 dark:text-white/45">@{{ leaderboardDisplay.me.nickname || leaderboardDisplay.me.username }}</div>
               </div>
-              <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(leaderboardDisplay.me.duration) }}</div>
+              <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(leaderboardDisplay.me.duration, isEnglish) }}</div>
             </div>
           </template>
 

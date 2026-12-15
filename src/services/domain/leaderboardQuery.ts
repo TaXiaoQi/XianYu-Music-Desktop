@@ -2,6 +2,7 @@
 import { signedRequest } from '../auth/authService';
 import { getCiyuanxiId } from './playlistSync';
 import { reportAndHandleReset } from './leaderboardReport';
+import { tauriInvoke } from '../tauri/invoke';
 import type { LeaderboardData, LeaderboardEntry, LeaderboardPeriod } from './leaderboardTypes';
 
 const LOG = '[Leaderboard]';
@@ -29,34 +30,46 @@ interface LeaderboardPeriodPayload {
   period?: string;
 }
 
-function mapLeaderboardPayload(data: LeaderboardPeriodPayload, ciyuanxiId: string | null): LeaderboardData {
-  const leaderboard: LeaderboardEntry[] = (data.leaderboard ?? []).map(item => ({
-    rank: item.rank,
-    username: item.username,
-    nickname: item.nickname || item.username,
-    ciyuanxi_id: item.ciyuanxi_id,
-    avatar: item.avatar || undefined,
-    duration: item.duration,
-    isMe: Boolean(ciyuanxiId && item.is_me),
-  }));
-
-  let me: LeaderboardEntry | null = null;
-  if (ciyuanxiId && data.me) {
-    me = {
-      rank: data.me.rank,
-      username: data.me.username,
-      nickname: data.me.nickname || data.me.username,
-      ciyuanxi_id: data.me.ciyuanxi_id,
-      avatar: data.me.avatar || undefined,
-      duration: data.me.duration,
-      isMe: true,
-    };
-  }
-
+/** 统一后端（xianyu_core::leaderboard）输出的 snake_case 条目 → 端内 camel 模型 */
+function mapNormalizedEntry(e: {
+  rank: number;
+  username: string;
+  nickname: string;
+  ciyuanxi_id: string;
+  avatar: string;
+  duration: number;
+  is_me: boolean;
+}): LeaderboardEntry {
   return {
-    leaderboard,
-    me,
-    totalUsers: data.total_users ?? leaderboard.length,
+    rank: e.rank,
+    username: e.username,
+    nickname: e.nickname,
+    ciyuanxi_id: e.ciyuanxi_id,
+    avatar: e.avatar || undefined,
+    duration: e.duration,
+    isMe: e.is_me,
+  };
+}
+
+async function mapLeaderboardPayload(
+  data: LeaderboardPeriodPayload,
+  ciyuanxiId: string | null,
+): Promise<LeaderboardData> {
+  // 归一化单点在统一后端（与移动端 frb 共用）：nickname 回落 username、
+  // is_me 双保险（登录 id 匹配条目 id）、total_users 缺失回落榜长
+  const normalized = await tauriInvoke('normalize_leaderboard', {
+    payloadJson: JSON.stringify(data),
+    viewerCiyuanxiId: ciyuanxiId || null,
+  });
+  const v = JSON.parse(normalized) as {
+    leaderboard: Array<Parameters<typeof mapNormalizedEntry>[0]>;
+    me: Parameters<typeof mapNormalizedEntry>[0] | null;
+    total_users: number;
+  };
+  return {
+    leaderboard: (v.leaderboard ?? []).map(mapNormalizedEntry),
+    me: v.me ? mapNormalizedEntry(v.me) : null,
+    totalUsers: v.total_users ?? 0,
   };
 }
 
@@ -97,9 +110,9 @@ export async function fetchAllLeaderboards(
 
     const { resetApplied } = await reportPromise;
     return {
-      daily: mapLeaderboardPayload(data.leaderboards.daily, ciyuanxiId),
-      weekly: mapLeaderboardPayload(data.leaderboards.weekly, ciyuanxiId),
-      total: mapLeaderboardPayload(data.leaderboards.total, ciyuanxiId),
+      daily: await mapLeaderboardPayload(data.leaderboards.daily, ciyuanxiId),
+      weekly: await mapLeaderboardPayload(data.leaderboards.weekly, ciyuanxiId),
+      total: await mapLeaderboardPayload(data.leaderboards.total, ciyuanxiId),
       resetApplied,
     };
   } catch (e) {
@@ -131,7 +144,7 @@ export async function fetchLeaderboard(
 
     const { resetApplied } = await reportPromise;
     return {
-      ...mapLeaderboardPayload(data, ciyuanxiId),
+      ...(await mapLeaderboardPayload(data, ciyuanxiId)),
       resetApplied,
     };
   } catch (e) {

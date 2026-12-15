@@ -784,6 +784,19 @@ export interface TauriCommandMap {
     payload: { path: string };
     response: string;
   };
+  // ===== 直链解析策略单点（core plugins::resolve_plan）=====
+  plugin_plan_music_url_resolve: {
+    payload: { pluginsJson: string; source: string };
+    response: string;
+  };
+  plugin_lx_cache_song_id: {
+    payload: { songInfoJson: string; quality: string };
+    response: string;
+  };
+  plugin_kg_quality_hash_song_info: {
+    payload: { songInfoJson: string; quality: string };
+    response: string;
+  };
   // ===== 网盘业务代理命令（十盘业务下沉 Rust）=====
   cloud_proxy: {
     payload: { reqJson: string };
@@ -1046,6 +1059,15 @@ export interface TauriCommandMap {
   // ============ 统计 ============
   get_library_stats: { payload: undefined; response: LibraryStats };
   get_behavior_stats: { payload: { timeRange: TimeRange }; response: BehaviorStats };
+  // ============ 设置统一后端 kv（settings_store，键=Dart/TS 字段名） ============
+  settings_kv_get_all: { payload: undefined; response: string };
+  settings_kv_set: { payload: { entriesJson: string }; response: void };
+  settings_kv_delete: { payload: { keysJson: string }; response: number };
+  // ============ 排行榜统一后端归一化（leaderboard 模块） ============
+  normalize_leaderboard: {
+    payload: { payloadJson: string; viewerCiyuanxiId: string | null };
+    response: string;
+  };
   get_listen_durations: { payload: undefined; response: ListenDurations };
   get_quality_distribution: { payload: undefined; response: QualityDistribution };
   get_format_distribution: { payload: undefined; response: FormatDistribution };

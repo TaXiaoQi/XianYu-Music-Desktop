@@ -64,10 +64,12 @@ export function useSettings() {
         restorePersistedAppSettings(settings.value, store.replaceSettings);
     }
 
-    // 主题变更做 250ms 防抖后整份持久化，避免拖拽色板时高频写盘。
+    // 全量设置变更做 300ms 防抖后整份持久化。历史上只 deep watch theme，
+    // 音频输出/歌词偏移/侧栏顺序/快捷键等直改 settings 的入口（未手写
+    // writeSettings）重启即回默认；监听面扩到整份 settings 一处覆盖。
     let themePersistHandle: ReturnType<typeof setTimeout> | undefined;
     watch(
-        theme,
+        settings,
         () => {
             if (themePersistHandle !== undefined) {
                 clearTimeout(themePersistHandle);
@@ -75,7 +77,7 @@ export function useSettings() {
             themePersistHandle = setTimeout(() => {
                 themePersistHandle = undefined;
                 playerStorage.writeSettings(settings.value);
-            }, 250);
+            }, 300);
         },
         { deep: true },
     );

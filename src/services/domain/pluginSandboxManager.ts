@@ -1,5 +1,10 @@
 
 import { tauriInvoke } from '../tauri/invoke';
+import {
+  failureBanTtl,
+  matchesFailurePatterns,
+  pluginFailurePolicy,
+} from './pluginFailurePolicy';
 import type { LxScriptInfo } from './pluginSandboxTypes';
 import type { PluginEngineLogContract } from '../tauri/contracts';
 import { randomizePinnedDeviceIdentity } from './pluginSandbox.deviceIdentity';
@@ -188,19 +193,18 @@ function toCloneableArgs(args: any[]): any[] {
   });
 }
 
-// ==================== 插件鉴权失效熔断 ====================
+// ==================== 插件鉴权失效熔断（口径单点：Core failure_ledger） ====================
+// TTL 表取自 Core fixture（pluginFailurePolicy.ts）：30s 基数、第 5 次连续
+// 失败起逐级翻倍、上限 600s（统一口径行为变化：原 300s → 600s，Mobile
+// 源级持久失败档 10min 映射为 Auth 递增上限；低 streak 行为不变）。
 const _authBannedUntil = new Map<string, number>();
 const _authFailStreak = new Map<string, number>();
-const AUTH_BAN_TTL_BASE_MS = 30 * 1000;
-const AUTH_BAN_TTL_MAX_MS = 5 * 60 * 1000;
-const AUTH_BAN_THRESHOLD = 5;
+const AUTH_BAN_THRESHOLD = pluginFailurePolicy.ttl.auth.threshold;
 
-// 指数退避：30s → 1m → 2m → … → 5m 封顶。偶发鉴权抖动快速恢复，
-// 持续失效时逐级拉长挡连环刷（与移动端 _banTtlFor 一致）。
+// 指数退避：30s → 1m → 2m → … → 600s 封顶（Core failure_ledger ban_ttl 表）。
+// 偶发鉴权抖动快速恢复，持续失效时逐级拉长挡连环刷（与移动端 _banTtlFor 一致）。
 function authBanTtlMs(streak: number): number {
-  const doublings = Math.min(Math.max(streak - AUTH_BAN_THRESHOLD, 0), 8);
-  const ms = AUTH_BAN_TTL_BASE_MS * (1 << doublings);
-  return ms >= AUTH_BAN_TTL_MAX_MS ? AUTH_BAN_TTL_MAX_MS : ms;
+  return failureBanTtl('auth', streak) * 1000;
 }
 
 function authBanWaitLabel(until: number): string {
@@ -209,8 +213,11 @@ function authBanWaitLabel(until: number): string {
   return `${Math.ceil(secs / 60)} 分钟`;
 }
 
-// 三端统一鉴权失效关键词（同移动端 isAuthFailureMessage）
-export const SANDBOX_AUTH_FAIL_RE = /API密钥|API\s*key|api[_\s-]?secret|\b40[13]\b|卡密|鉴权失效已临时熔断/i;
+// 三端统一鉴权失效关键词（Core failure_ledger 策略表；含 playauth 并集）
+export const SANDBOX_AUTH_FAIL_RE = new RegExp(
+  pluginFailurePolicy.classification.patterns.auth.join('|'),
+  'i',
+);
 
 function isAuthError(msg: string): boolean {
   return SANDBOX_AUTH_FAIL_RE.test(msg);
@@ -228,9 +235,10 @@ function isPluginAuthBanned(pluginId: string): boolean {
 }
 
 // 能力型报错（账号/卡密不支持某平台或音质）：与鉴权无关，不计入鉴权熔断，
-// 否则「卡密不支持该平台或音质」会把卡密实际可用的平台也一并熔断（与移动端/手表端一致）
+// 否则「卡密不支持该平台或音质」会把卡密实际可用的平台也一并熔断
+// （口径单点：Core failure_ledger，classify 顺序 capability 先于 auth）
 function isCapabilityError(msg: string): boolean {
-  return /不支持该平台|不支持.{0,8}音质|音质.{0,8}不支持|无此音质|未开放平台/i.test(msg);
+  return matchesFailurePatterns(msg, 'capability');
 }
 
 function markAuthFailure(pluginId: string, msg: string): void {

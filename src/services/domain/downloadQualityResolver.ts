@@ -29,6 +29,7 @@ import {
   parseLxPath,
   resolveLxCachedInfo,
   findLxPluginForSource,
+  planLxPluginsForSource,
   buildLxSongInfo,
   resolveLxUrlForSingleQuality,
 } from './lxUrlResolver';
@@ -54,6 +55,8 @@ export interface ResolvedOnlineQualityUrl {
 
 export interface ResolveDownloadContext {
   matchedPlugin: any;
+  /** 候选计划（core plugins::resolve_plan 单点）：声明支持该音源的插件优先 */
+  plugins: PluginSource[];
   lxSource: string;
   baseSongInfo: any;
   candidates: LxQuality[];
@@ -69,21 +72,21 @@ export async function prepareResolveContext(
   if (!pathInfo) return null;
   const { source: lxSource, songmid } = pathInfo;
 
-  // 汽水原生取流不依赖 lx 源脚本（Rust 直取，可能无任何启用的 lx 插件）
-  const matchedPlugin = lxSource === 'qs'
-    ? findLxPluginForSource(lxSource)
-    : ((): PluginSource | null => {
-        const matched = findLxPluginForSource(lxSource);
-        if (matched) return matched;
-        throw new Error('未启用任何落雪音源插件，请先在设置中启用');
-      })();
-
-  if (matchedPlugin) await ensureLxPluginInstance(matchedPlugin);
+  // 候选计划 core 单点（planLxPluginsForSource，与 Mobile/Watch 同口径）：
+  // 声明支持该音源的插件优先，无声明放弃。汽水原生取流不依赖 lx 源脚本
+  // （Rust 直取，可能无任何启用的 lx 插件），保持旧行为容忍空列表。
+  const plan = await planLxPluginsForSource(lxSource);
+  if (lxSource !== 'qs' && plan.length === 0) {
+    throw new Error('未启用任何落雪音源插件，请先在设置中启用');
+  }
+  for (const plugin of plan) await ensureLxPluginInstance(plugin);
+  const matchedPlugin = plan[0] ?? findLxPluginForSource(lxSource);
   const cachedInfo = resolveLxCachedInfo(song, lxSource, songmid);
   const baseSongInfo = buildLxSongInfo(song, songmid, lxSource, cachedInfo);
 
   return {
     matchedPlugin,
+    plugins: plan,
     lxSource,
     baseSongInfo,
     candidates: qualityToDownloadCandidates(quality, fallbackBehavior),
@@ -94,29 +97,34 @@ export async function resolveLxAudioForQuality(
   ctx: ResolveDownloadContext,
   q: LxQuality,
 ): Promise<ResolvedOnlineQualityUrl | null> {
-  const resolved = await resolveLxUrlForSingleQuality(
-    ctx.matchedPlugin,
-    ctx.lxSource,
-    ctx.baseSongInfo,
-    q,
-  );
-  if (!resolved) return null;
-  const { url, quality: reportedQuality } = resolved;
+  // 逐候选插件轮转（三端同口径）：单个插件的第三方接口故障不再拖垮整档
+  const pluginList = ctx.plugins?.length ? ctx.plugins : [ctx.matchedPlugin].filter(Boolean);
+  for (const plugin of pluginList) {
+    const resolved = await resolveLxUrlForSingleQuality(
+      plugin,
+      ctx.lxSource,
+      ctx.baseSongInfo,
+      q,
+    );
+    if (!resolved) continue;
+    const { url, quality: reportedQuality } = resolved;
 
-  if (isDegradedLossless(q, url)) {
-    console.warn(`[Download] ${q} 请求被音源降级为 ${extFromUrl(url)}，跳过该档位`);
-    return null;
+    if (isDegradedLossless(q, url)) {
+      console.warn(`[Download] ${q} 请求被音源降级为 ${extFromUrl(url)}，跳过该档位`);
+      return null;
+    }
+    if (isViperEncodedStream(url)) {
+      console.warn(`[Download] ${q} 命中酷狗蝰蛇音效流（VIPER 编码不可解），跳过该档位`);
+      return null;
+    }
+    return {
+      quality: resolveActualQuality(reportedQuality, url),
+      url,
+      headers: resolved.headers ?? null,
+      cek: resolved.cek,
+    };
   }
-  if (isViperEncodedStream(url)) {
-    console.warn(`[Download] ${q} 命中酷狗蝰蛇音效流（VIPER 编码不可解），跳过该档位`);
-    return null;
-  }
-  return {
-    quality: resolveActualQuality(reportedQuality, url),
-    url,
-    headers: resolved.headers ?? null,
-    cek: resolved.cek,
-  };
+  return null;
 }
 
 export interface PluginResolveContext {

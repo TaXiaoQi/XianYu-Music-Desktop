@@ -1,5 +1,9 @@
 import { localStore } from '../../services/storage/localStore';
 import { playerStorageKeys } from '../../services/storage/playerStorage';
+import {
+  CORE_DEVICE_LOCAL_KEYS,
+  coreSectionAffected,
+} from './sectionAffected.generated';
 
 /**
  * 设置分节（AppSettings 顶层字段）最近一次本地变更时间戳账本。
@@ -14,8 +18,13 @@ import { playerStorageKeys } from '../../services/storage/playerStorage';
 
 const SECTION_TS_KEY = playerStorageKeys.settingsSectionTs;
 
-/** 设备本地字段：值随端不同，不参与跨端同步，恒以本端为准 */
-export const SETTINGS_DEVICE_LOCAL_KEYS: readonly string[] = ['upload', 'organizeRoot'];
+/**
+ * 设备本地字段：值随端不同，不参与跨端同步，恒以本端为准。
+ * 单点改为 Core section_affected 的设备本地键表（桌面 + Mobile 并集，
+ * 桌面键为 upload/organizeRoot 子集）；原表 ['upload','organizeRoot']
+ * 已收敛进 Core（settings_sync.rs DEVICE_LOCAL_KEYS，fixture 锁）。
+ */
+export const SETTINGS_DEVICE_LOCAL_KEYS: readonly string[] = CORE_DEVICE_LOCAL_KEYS;
 
 export function isSyncableSettingSection(key: string): boolean {
   return !SETTINGS_DEVICE_LOCAL_KEYS.includes(key);
@@ -31,13 +40,17 @@ export function readSectionTimestamps(): Record<string, number> {
   return table;
 }
 
-/** 记录分节本地变更（同一批 keys 共用同一时间戳）；keys 为空时不动账本 */
+/** 记录分节本地变更（同一批 keys 共用同一时间戳）；keys 为空时不动账本。
+ *  打点分节经 Core section_affected 展开（桌面键 identity，语义不变） */
 export function markSectionsChanged(keys: readonly string[], at = Date.now()): void {
   if (keys.length === 0) return;
   const table = readSectionTimestamps();
+  const sections = new Set<string>();
   for (const key of keys) {
-    if (typeof key === 'string' && key !== '') table[key] = at;
+    if (typeof key !== 'string' || key === '') continue;
+    for (const section of coreSectionAffected(key)) sections.add(section);
   }
+  for (const key of sections) table[key] = at;
   localStore.setJson(SECTION_TS_KEY, table);
 }
 

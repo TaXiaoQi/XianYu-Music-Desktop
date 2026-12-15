@@ -23,18 +23,25 @@ let _requestLock: Promise<unknown> = _g.__lxRequestLock;
 
 const _picUnsupportedPluginIds = new Set<string>();
 
-// ==================== 确定性失败负缓存（与移动端/手表端一致） ====================
-// 封 IP / 插件实例缺失等重试注定同样失败的错误：按插件记 60s 冷却，任一成功
-// 响应即解除；平台/档位级能力缺失（卡密不支持该平台或音质）按组合记 60s 冷却。
+// ==================== 确定性失败负缓存（三端单点：Core failure_ledger） ====================
+// 分类正则与 TTL 由 Core fixture（failure_ledger_policy.json →
+// pluginFailurePolicy.ts）提供：封 IP / 插件实例缺失等重试注定同样失败的
+// 错误按插件记 60s 冷却，任一成功响应即解除；平台/档位级能力缺失（卡密
+// 不支持该平台或音质）按组合记 60s 冷却。
 // 仅作用于 musicUrl：歌词/封面与音质阶梯无关，能力缺失不代表歌词也被拒。
 // 此前每首歌会按音质阶梯 × 兜底插件逐级重打数百次（2.0.6-beta7 反馈根因）。
+import {
+  matchesFailurePatterns,
+  pluginFailurePolicy,
+} from './pluginFailurePolicy';
+
 const _deterministicBannedUntil = new Map<string, number>();
 const _capabilityBannedUntil = new Map<string, number>();
-const DETERMINISTIC_BAN_TTL_MS = 60 * 1000;
-const CAPABILITY_BAN_TTL_MS = 60 * 1000;
+const DETERMINISTIC_BAN_TTL_MS = pluginFailurePolicy.ttl.deterministic.base * 1000;
+const CAPABILITY_BAN_TTL_MS = pluginFailurePolicy.ttl.capability.base * 1000;
 
 function isDeterministicFailureMessage(msg: string): boolean {
-  return /block\s*ip|插件实例不存在/i.test(msg);
+  return matchesFailurePatterns(msg, 'deterministic');
 }
 
 // 平台级能力缺失（该平台所有档位都不可用）

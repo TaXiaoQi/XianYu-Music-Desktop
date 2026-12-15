@@ -24,6 +24,7 @@ import {
   type LeaderboardEntry,
   type LeaderboardPeriod,
 } from '../../services/domain/leaderboardService';
+import { formatLeaderboardDuration } from '../../services/domain/leaderboardFormat';
 import { normalizePath } from '../../utils/path';
 import { formatFileSize } from '../../utils/format';
 import SongContextMenu from '../overlays/SongContextMenu.vue';
@@ -487,16 +488,6 @@ const leaderboardDisplay = computed(() => {
   return { top: top15, me };
 });
 
-function formatLeaderboardDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (isEnglish.value) {
-    if (h > 0) return `${h}h${m > 0 ? ` ${m}m` : ''}`;
-    return `${m} min`;
-  }
-  if (h > 0) return `${h}小时${m > 0 ? `${m}分` : ''}`;
-  return `${m}分钟`;
-}
 
 const isLeaderboardReady = ref(false);
 const openLoginPage = () => {
@@ -841,7 +832,7 @@ watch(isGlass, (glass) => {
                   </div>
                   <div class="leaderboard-username text-black/45 dark:text-white/45">@{{ item.nickname || item.username }}</div>
                 </div>
-                <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(item.duration) }}</div>
+                <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(item.duration, isEnglish) }}</div>
               </div>
             </div>
 
@@ -874,7 +865,7 @@ watch(isGlass, (glass) => {
                   </div>
                   <div class="leaderboard-username text-black/45 dark:text-white/45">@{{ leaderboardDisplay.me.nickname || leaderboardDisplay.me.username }}</div>
                 </div>
-                <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(leaderboardDisplay.me.duration) }}</div>
+                <div class="leaderboard-duration text-gray-800 dark:text-white/90">{{ formatLeaderboardDuration(leaderboardDisplay.me.duration, isEnglish) }}</div>
               </div>
             </template>
 

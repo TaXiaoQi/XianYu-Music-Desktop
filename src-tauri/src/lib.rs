@@ -12,7 +12,7 @@ pub(crate) mod control_channel; pub(crate) mod crash_log; mod custom_fonts; mod 
 pub use xianyu_core::error; pub use xianyu_core::filename_meta; mod fallback_verify; mod ffmpeg_bin; mod file_assoc; mod foreground_window;
 mod host_crypto; mod install_language; mod music; mod netproxy;
 mod player; mod plugin_host; mod plugins; mod power; mod process_priority;
-mod recognize; mod remote; mod security; mod skin_image;
+mod leaderboard; mod recognize; mod remote; mod security; mod settings_kv; mod skin_image;
 mod path_queries;
 mod sleep_timer; mod statistics; mod system_audio; mod system_fonts;
 mod system_info; mod taskbar; mod toolbox; mod tray_capture; mod tray_daemon; mod webview_settings;
@@ -54,6 +54,12 @@ use audio_convert::{
     convert_audio,
     detect_ffmpeg,
 };
+use settings_kv::{
+    settings_kv_delete,
+    settings_kv_get_all,
+    settings_kv_set,
+};
+use leaderboard::normalize_leaderboard;
 use audio_trim::{
     probe_audio_duration,
     trim_audio,
@@ -318,6 +324,11 @@ use plugin_host::commands::{
     plugin_engine_load_lx,
     plugin_engine_load_musicfree,
     plugin_engine_store_import,
+    plugin_kg_quality_hash_song_info,
+    plugin_lx_cache_song_id,
+    plugin_parse_supported_qualities,
+    plugin_pick_supported_quality,
+    plugin_plan_music_url_resolve,
 };
 use plugins::{
     cloud_proxy,
@@ -569,6 +580,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             convert_audio,
             detect_ffmpeg,
+            settings_kv_get_all,
+            settings_kv_set,
+            settings_kv_delete,
+            normalize_leaderboard,
             probe_audio_duration,
             trim_audio,
             scan_music_folder,
@@ -821,6 +836,11 @@ pub fn run() {
             plugin_engine_destroy,
             plugin_engine_store_import,
             plugin_engine_cookie_header_for_domain,
+            plugin_kg_quality_hash_song_info,
+            plugin_lx_cache_song_id,
+            plugin_parse_supported_qualities,
+            plugin_pick_supported_quality,
+            plugin_plan_music_url_resolve,
             host_zzc_sign,
             host_kugou_sign,
             host_kugou_request_key,

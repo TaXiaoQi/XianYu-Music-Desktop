@@ -45,6 +45,40 @@ export function findLxPluginForSource(lxSource: string): PluginSource | null {
 }
 
 /**
+ * 解析候选计划（core 单点 plugins::resolve_plan，tauri
+ * plugin_plan_music_url_resolve，与 Mobile/Watch frb 接口同语义）：
+ * 启用 lx 插件中声明支持该音源者优先，无声明返回空数组（不做注定失败的
+ * 盲试）。core 不可用时回退本地 listLxPluginsForSource（旧行为）。
+ */
+export async function planLxPluginsForSource(lxSource: string): Promise<PluginSource[]> {
+  try {
+    const pluginsJson = JSON.stringify(
+      getStoredPlugins().map(p => ({
+        id: p.id,
+        name: p.name,
+        format: p.format,
+        enabled: p.enabled,
+        sources: p.sources ?? [],
+      })),
+    );
+    const planJson = await tauriInvoke('plugin_plan_music_url_resolve', {
+      pluginsJson,
+      source: lxSource,
+    });
+    const plan = typeof planJson === 'string' ? JSON.parse(planJson) : planJson;
+    if (!Array.isArray(plan)) return listLxPluginsForSource(lxSource);
+    const ids: string[] = plan
+      .map((entry: any) => String(entry?.pluginId ?? ''))
+      .filter((id: string) => id.length > 0);
+    const byId = new Map(getStoredPlugins().filter(p => p.enabled && p.format === 'lx').map(p => [p.id, p]));
+    const ordered = ids.map(id => byId.get(id)).filter((p): p is PluginSource => Boolean(p));
+    return ordered;
+  } catch {
+    return listLxPluginsForSource(lxSource);
+  }
+}
+
+/**
  * 读取 LX 插件在 sources 声明中为该音源声明的音质档位。
  * LX 协议标准仅 4 档，插件可用 qualitys 声明扩展档（hires/atmos/master 等），
  * 搜索结果 _types 只含标准档，声明需从运行时插件实例单独读取并归一为 QualityKey。
@@ -204,9 +238,31 @@ function selectKgQualityHash(songInfo: Record<string, unknown>, quality: Quality
   }
 }
 
+/**
+ * 单点：core plugins::resolve_plan::kg_quality_hash_song_info（tauri
+ * plugin_kg_quality_hash_song_info，与 Mobile/Watch frb 同语义）。core
+ * 不可用时回退本地 TS 实现（口径对齐）。
+ */
+async function withKgQualityHash(
+  songInfo: Record<string, unknown>,
+  quality: QualityKey,
+): Promise<Record<string, unknown>> {
+  try {
+    const adaptedJson = await tauriInvoke('plugin_kg_quality_hash_song_info', {
+      songInfoJson: JSON.stringify(songInfo),
+      quality,
+    });
+    const adapted = typeof adaptedJson === 'string' ? JSON.parse(adaptedJson) : adaptedJson;
+    if (adapted && typeof adapted === 'object') return adapted as Record<string, unknown>;
+  } catch {
+    // 回退本地实现
+  }
+  return withKgQualityHashLocal(songInfo, quality);
+}
+
 // 写法对齐 bakaPluginManagerBase.adaptKugouMediaItemForQuality：
 // 选中档 hash 同时写入 hash 与对应档位字段，并清掉更高档字段防止插件误选
-function withKgQualityHash(
+function withKgQualityHashLocal(
   songInfo: Record<string, unknown>,
   quality: QualityKey,
 ): Record<string, unknown> {
@@ -249,12 +305,26 @@ const _lxUrlCache = new Map<
   }
 >();
 
-function buildLxUrlCacheKey(
+/**
+ * 单点：core plugins::resolve_plan::lx_cache_song_id（tauri
+ * plugin_lx_cache_song_id，与 Mobile/Watch frb 同语义）。core 不可用时
+ * 回退本地 songmid??hash 实现。
+ */
+async function buildLxUrlCacheKey(
   lxSource: string,
   songInfo: Record<string, unknown>,
   quality: QualityKey,
-): string {
-  const songId = String(songInfo?.songmid ?? songInfo?.hash ?? '');
+): Promise<string> {
+  let songId = String(songInfo?.songmid ?? songInfo?.hash ?? '');
+  try {
+    const id = await tauriInvoke('plugin_lx_cache_song_id', {
+      songInfoJson: JSON.stringify(songInfo),
+      quality,
+    });
+    if (typeof id === 'string' && id.length > 0) songId = id;
+  } catch {
+    // 回退本地实现
+  }
   return `${lxSource}\u0001${songId}\u0001${quality}`;
 }
 
@@ -329,8 +399,8 @@ export async function resolveLxUrlForSingleQuality(
   quality: QualityKey,
 ): Promise<LxSingleQualityResolveResult | null> {
   // kg 源按请求档位改写 hash（songmid 恒存在，缓存/去重 key 不受影响）
-  const effectiveSongInfo = lxSource === 'kg' ? withKgQualityHash(songInfo, quality) : songInfo;
-  const cacheKey = buildLxUrlCacheKey(lxSource, effectiveSongInfo, quality);
+  const effectiveSongInfo = lxSource === 'kg' ? await withKgQualityHash(songInfo, quality) : songInfo;
+  const cacheKey = await buildLxUrlCacheKey(lxSource, effectiveSongInfo, quality);
   const cached = getLxUrlCacheHit(cacheKey);
   if (cached) {
     return { url: cached.url, quality: cached.quality, headers: cached.headers, cek: cached.cek };

@@ -68,6 +68,11 @@ async function mapWithLimit<T, R>(
   return results;
 }
 
+/**
+ * [服务端单点] 算法 DSL 唯一来源：get_daily_recommend（服务端 Core
+ * build_algorithm 组装，含 daily_seed/权重/排除表）。调用层
+ * dailyRecommend.ts 在本调用失败时降级走本地缓存兜底。
+ */
 export async function fetchDailyRecommendAlgorithm(): Promise<DailyRecommendAlgorithm> {
   const auth = getStoredAuth();
   const ciyuanxiId = auth?.user?.ciyuanxi_id?.trim();
@@ -332,6 +337,17 @@ export async function anyBoundSearchableDrive(): Promise<boolean> {
   return false;
 }
 
+/**
+ * [降级路径] 仅当服务端 get_daily_recommend 不可达（无网/服务端故障）时的
+ * 本地候选执行兜底。打分的"单点"在服务端：权重(select_weights)、种子
+ * (daily_seed)、排除表、策略 queries 均由服务端 Core music::recommend
+ * build_algorithm/merge_artist_scores 下发，本函数只按 DSL 执行搜索并做
+ * 候选池内竞争打分/合并/seed 洗牌。
+ * 漂移风险：竞争打分公式(strategy.weight*0.6 + rank*0.4)、网盘/本地候选
+ * 偏置(+0.05)、MIN_DURATION_MS、洗牌 batch 步长 7919 均为本文件私有常量，
+ * 与服务端/移动端口径可能漂移；服务端可达时应始终走 get_daily_recommend，
+ * 本路径仅供无网兜底，勿在此新增打分逻辑。
+ */
 export async function executeDailyRecommend(
   algorithm: DailyRecommendAlgorithm,
   batch = 0,

@@ -41,6 +41,8 @@ function pluginHasHttpSource(plugin: PluginSource): boolean {
         /^https?:\/\//i.test(plugin.filePath || "")
     );
 }
+/** 测试钩子：桌面实现被 Core fixture（fixtures/core/sync_fingerprint.json）锁死 */
+export { pluginHasHttpSource };
 /** 从源链接拉取脚本：先走浏览器 fetch，失败回退带 UA 的 Tauri 通道（蓝奏云等） */
 async function fetchScriptFromUrl(url: string): Promise<string> {
     try {
@@ -82,6 +84,8 @@ async function contentHash(
         return `f${h1.toString(16)}${h2.toString(16)}`;
     }
 }
+/** 测试钩子：桌面实现被 Core fixture（fixtures/core/sync_fingerprint.json）锁死 */
+export { contentHash };
 function encodeBase64(str: string): string {
     try {
         const bytes = new TextEncoder().encode(str);

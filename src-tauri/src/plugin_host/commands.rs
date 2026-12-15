@@ -108,3 +108,60 @@ pub async fn plugin_engine_cookie_header_for_domain(
 ) -> Result<String, CommandError> {
     Ok(state.engine.store().cookie_header_for_domain(&domain))
 }
+
+// =========================================================================
+// 音乐直链解析策略（三端单点，core plugins::resolve_plan）：纯策略无 IO，
+// 与 Mobile/Watch 的 frb 接口同名同语义（plugin_* 前缀 + JSON 进出）。
+// =========================================================================
+
+/// 解析缓存键的歌曲 id：kg 取对应档位 hash、mg 取 copyrightId、其余 songmid。
+#[tauri::command]
+pub fn plugin_lx_cache_song_id(
+    song_info_json: String,
+    quality: String,
+) -> Result<String, String> {
+    xianyu_core::plugins::resolve_plan::lx_cache_song_id(&song_info_json, &quality)
+}
+
+/// kg 源按请求档位改写 hash（选中档写入 hash + 档位字段并清更高档）。
+#[tauri::command]
+pub fn plugin_kg_quality_hash_song_info(
+    song_info_json: String,
+    quality: String,
+) -> Result<String, String> {
+    xianyu_core::plugins::resolve_plan::kg_quality_hash_song_info(&song_info_json, &quality)
+}
+
+/// 解析候选计划：启用 lx 插件中声明支持该音源者优先，无声明返回空数组。
+#[tauri::command]
+pub fn plugin_plan_music_url_resolve(
+    plugins_json: String,
+    source: String,
+) -> Result<String, String> {
+    xianyu_core::plugins::resolve_plan::plan_music_url_resolve(&plugins_json, &source)
+}
+
+/// 从报错文案解析插件自报支持的档位（仅收录梯子内档位）。
+#[tauri::command]
+pub fn plugin_parse_supported_qualities(
+    message: String,
+    ladder_json: String,
+) -> Result<String, String> {
+    xianyu_core::plugins::resolve_plan::parse_supported_qualities(&message, &ladder_json)
+}
+
+/// 按用户偏好从可用档位里挑一个（空串 = 无可挑）。
+#[tauri::command]
+pub fn plugin_pick_supported_quality(
+    preferred: String,
+    fallback: String,
+    supported_json: String,
+    ladder_json: String,
+) -> Result<String, String> {
+    xianyu_core::plugins::resolve_plan::pick_supported_quality(
+        &preferred,
+        &fallback,
+        &supported_json,
+        &ladder_json,
+    )
+}

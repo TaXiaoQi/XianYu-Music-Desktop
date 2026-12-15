@@ -14,6 +14,7 @@ import { loadCache, saveCache, localDateKey, pickBatchItems } from './dailyRecom
 import { getStoredPlugins } from './pluginEngineBase';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendResult } from './dailyRecommendTypes';
+import type { DailyRecommendAlgorithm, DailyRecommendItem } from './dailyRecommendTypes';
 import type { LibrarySong } from '../../types';
 
 // 候选池插件指纹：enabled 且 format 为 musicfree/baka/lx 的插件 id 集合（排序后拼接）。
@@ -50,11 +51,36 @@ export async function getDailyRecommendation(
     return { algorithm: cached.algorithm, items, batch };
   }
 
-  const algorithm = cacheValid ? cached.algorithm : await fetchDailyRecommendAlgorithm();
-  const nextBatch = cacheValid ? cached.batch + 1 : 0;
-  const candidates = cacheValid
-    ? cached.candidates
-    : await executeDailyRecommend(algorithm, nextBatch, localSongs);
+  // 服务端优先（同 pluginSubscriptions 范式）：算法 DSL 单点来自
+  // get_daily_recommend；仅当服务端不可达（无网/故障）且当日缓存缺失时，
+  // 降级用过期缓存兜底（离线仍可换批），连缓存都没有才上抛错误。
+  // executeDailyRecommend 属降级路径，见 dailyRecommendCore.ts 顶部注释。
+  let algorithm: DailyRecommendAlgorithm;
+  let nextBatch: number;
+  let candidates: DailyRecommendItem[];
+  if (cacheValid) {
+    algorithm = cached.algorithm;
+    nextBatch = cached.batch + 1;
+    candidates = cached.candidates;
+  } else {
+    let algorithmFromServer: DailyRecommendAlgorithm;
+    try {
+      algorithmFromServer = await fetchDailyRecommendAlgorithm();
+    } catch (e) {
+      if (e instanceof DailyRecommendError && e.kind === 'network') {
+        const stale = loadCache();
+        if (stale && stale.ciyuanxiId === ciyuanxiId && stale.candidates.length > 0) {
+          const batch = stale.batch + 1;
+          const items = pickBatchItems(stale.candidates, stale.algorithm, batch);
+          return { algorithm: stale.algorithm, items, batch };
+        }
+      }
+      throw e;
+    }
+    algorithm = algorithmFromServer;
+    nextBatch = 0;
+    candidates = await executeDailyRecommend(algorithm, nextBatch, localSongs);
+  }
 
   saveCache({
     ciyuanxiId,
