@@ -58,6 +58,16 @@ export function normalizeCommandError(raw: unknown): CommandError {
 }
 
 /**
+ * 提取任意抛出值的可读文本。注意：tauriInvoke reject 的是 CommandError
+ * 对象而非 Error 实例，`String(e)` 会得到 "[object Object]"——日志/UI
+ * 展示错误信息一律走本函数，不要用 `String(e)`。
+ */
+export function errorText(e: unknown): string {
+  const ce = normalizeCommandError(e);
+  return ce.code === 'internal' ? ce.message : `${ce.message}（code=${ce.code}）`;
+}
+
+/**
  * 发起一次类型安全的后端命令调用。
  *
  * 失败时 reject 的始终是归一化后的 {@link CommandError} 对象——

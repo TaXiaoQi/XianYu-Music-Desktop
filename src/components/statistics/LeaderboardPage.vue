@@ -8,6 +8,7 @@ import { useSettings } from '../../features/settings/useSettings';
 import { useI18n } from '../../features/i18n';
 import { openOnlineDetail } from '../../features/onlineDetail/store';
 import { fetchAllLeaderboards } from '../../services/domain/leaderboardService';
+import { errorText } from '../../services/tauri/invoke';
 import { formatLeaderboardDuration, type LeaderboardData, type LeaderboardEntry, type LeaderboardPeriod } from '../../services/domain/leaderboardFormat';
 import SongContextMenu from '../overlays/SongContextMenu.vue';
 
@@ -148,7 +149,7 @@ async function loadLeaderboard(silent = false, period: LeaderboardPeriod = curre
   } catch (e) {
     if (requestId !== leaderboardRequestId) return;
     if (!silent || leaderboard.value.length === 0) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorText(e);
       lbDebug(`error req=${requestId} silent=${silent} msg=${msg.slice(0, 60)}`);
       leaderboardError.value = msg;
       leaderboard.value = [];

@@ -2,7 +2,7 @@
 import { signedRequest } from '../auth/authService';
 import { getCiyuanxiId } from './playlistSync';
 import { reportAndHandleReset } from './leaderboardReport';
-import { tauriInvoke } from '../tauri/invoke';
+import { errorText, tauriInvoke } from '../tauri/invoke';
 import type { LeaderboardData, LeaderboardEntry, LeaderboardPeriod } from './leaderboardTypes';
 
 const LOG = '[Leaderboard]';
@@ -116,8 +116,7 @@ export async function fetchAllLeaderboards(
       resetApplied,
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error(`${LOG} 获取排行榜失败:`, msg);
+    console.error(`${LOG} 获取排行榜失败:`, errorText(e));
     throw e;
   }
 }
@@ -148,8 +147,7 @@ export async function fetchLeaderboard(
       resetApplied,
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error(`${LOG} 获取排行榜失败:`, msg);
+    console.error(`${LOG} 获取排行榜失败:`, errorText(e));
     throw e;
   }
 }

@@ -25,6 +25,7 @@ import {
   type LeaderboardPeriod,
 } from '../../services/domain/leaderboardService';
 import { formatLeaderboardDuration } from '../../services/domain/leaderboardFormat';
+import { errorText } from '../../services/tauri/invoke';
 import { normalizePath } from '../../utils/path';
 import { formatFileSize } from '../../utils/format';
 import SongContextMenu from '../overlays/SongContextMenu.vue';
@@ -442,7 +443,7 @@ async function loadLeaderboard(silent = false, period: LeaderboardPeriod = curre
   } catch (e) {
     if (requestId !== leaderboardRequestId) return;
     if (!silent || leaderboard.value.length === 0) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorText(e);
       lbDebug(`error req=${requestId} silent=${silent} msg=${msg.slice(0, 60)}`);
       leaderboardError.value = msg;
       leaderboard.value = [];
