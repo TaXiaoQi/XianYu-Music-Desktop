@@ -197,6 +197,7 @@ commands.allow = [
   "preview_statistics_import", 
   "import_statistics_file", 
   "get_listen_durations",
+  "normalize_leaderboard", # 排行榜 payload 归一化（12-15 统一后端新增，漏加 ACL 导致榜单加载失败）
   "reset_local_statistics",
   "remove_from_recent_history", 
   "remove_songs_from_history_and_statistics", 
@@ -285,6 +286,11 @@ commands.allow = [
   "plugin_engine_destroy",
   "plugin_engine_store_import",
   "plugin_engine_cookie_header_for_domain",
+  "plugin_kg_quality_hash_song_info", # LX/酷狗直链解析辅助（漏加 ACL）
+  "plugin_lx_cache_song_id", # LX 歌单歌曲 id 缓存（漏加 ACL）
+  "plugin_parse_supported_qualities", # 插件音质声明解析（漏加 ACL）
+  "plugin_pick_supported_quality", # 插件音质挑选（漏加 ACL）
+  "plugin_plan_music_url_resolve", # LX 直链解析计划（漏加 ACL）
   "host_zzc_sign",
   "host_kugou_sign",
   "host_migu_sign",
@@ -312,6 +318,9 @@ commands.allow = [
   "cancel_recognize_system_audio",
   "write_state_json", # 写状态
   "read_state_json", # 读状态
+  "settings_kv_get_all", # 设置 KV 全量读（漏加 ACL）
+  "settings_kv_set", # 设置 KV 写（漏加 ACL）
+  "settings_kv_delete", # 设置 KV 删（漏加 ACL）
   "open_devtools",
   "fetch_lyric_from_source",
   "fetch_playlist_from_source",
