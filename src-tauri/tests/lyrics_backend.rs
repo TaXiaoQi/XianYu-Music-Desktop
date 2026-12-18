@@ -4,82 +4,12 @@
 //! 再对产出的显示行做断言。原文样本集中在 `fixtures/lyrics.rs`，
 //! 期望值写在用例里，两者共同构成这块解析逻辑的行为规格。
 
-#[path = "../src/music/lyrics/mod.rs"]
-mod lyrics;
-
 #[path = "fixtures/lyrics.rs"]
 mod samples;
 
-/// 测试桩：`lyrics` 模块清洗文本时会调用 `crate::lyric_fetcher` 下的同名函数，
-/// 这里给出一份等价实现，使被 include 进来的模块能够独立编译。
-pub mod lyric_fetcher {
-  /// 常见命名实体与其对应字符。
-  const NAMED_ENTITIES: [(&str, char); 6] = [
-    ("amp", '&'),
-    ("lt", '<'),
-    ("gt", '>'),
-    ("quot", '"'),
-    ("apos", '\''),
-    ("nbsp", ' '),
-  ];
-
-  /// 把 `&#123;` / `&#x1F600;` 这样的码点写法转成字符。
-  fn codepoint_entity(body: &str) -> Option<char> {
-    let digits = body.strip_prefix('#')?;
-    match digits
-      .strip_prefix('x')
-      .or_else(|| digits.strip_prefix('X'))
-    {
-      Some(hex) => u32::from_str_radix(hex, 16).ok()?.try_into().ok(),
-      None => digits.parse::<u32>().ok()?.try_into().ok(),
-    }
-  }
-
-  /// 解析单个实体（不含 `&` 与 `;`），无法识别时返回 `None`。
-  fn resolve_entity(body: &str) -> Option<char> {
-    if body.starts_with('#') {
-      return codepoint_entity(body);
-    }
-    NAMED_ENTITIES
-      .iter()
-      .find(|(name, _)| *name == body)
-      .map(|(_, ch)| *ch)
-  }
-
-  /// 还原文本中的 HTML 实体，无法识别的 `&` 原样保留。
-  pub(crate) fn decode_html_entities(raw: &str) -> String {
-    let mut decoded = String::with_capacity(raw.len());
-    let mut chars = raw.chars();
-    while let Some(ch) = chars.next() {
-      if ch != '&' {
-        decoded.push(ch);
-        continue;
-      }
-      let mut body = String::new();
-      let mut closed = false;
-      for next in chars.by_ref() {
-        if next == ';' {
-          closed = true;
-          break;
-        }
-        body.push(next);
-      }
-      match resolve_entity(&body) {
-        Some(ch) => decoded.push(ch),
-        None => {
-          decoded.push('&');
-          decoded.push_str(&body);
-          if closed {
-            decoded.push(';');
-          }
-        }
-      }
-    }
-    decoded
-  }
-}
-
-use lyrics::{build_structured_lyrics_payload, LyricLinePayload, StructuredLyricsPayload};
+use xianyu_core::music::lyrics::{
+  build_structured_lyrics_payload, LyricLinePayload, StructuredLyricsPayload,
+};
 
 /// 把样本行拼成一份完整的歌词原文。
 fn joined(rows: &[&str]) -> String {
