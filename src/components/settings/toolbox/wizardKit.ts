@@ -1,6 +1,7 @@
 import { ref, watch, type Ref, type WatchSource } from 'vue';
 import type { RenameConfig, RenameOperation, RenamePreview } from '../../../services/tauri/contracts';
 import { toolboxApi } from '../../../services/tauri/toolboxApi';
+import { errorText } from '../../../services/tauri/invoke';
 
 // ===== 各向导步骤推送给 SettingsToolbox 的状态快照（对外事件契约，字段名不可改动）=====
 
@@ -111,7 +112,7 @@ export function useRenameSweep(voice: SweepVoice) {
         rows.value = [];
         probed.value = false;
       }
-      voice.say(`扫描失败: ${err}`, 'error');
+      voice.say(`扫描失败: ${errorText(err)}`, 'error');
     } finally {
       if (isLatest(mine)) {
         probing.value = false;
@@ -133,7 +134,7 @@ export function useRenameSweep(voice: SweepVoice) {
       proceed();
     } catch (err) {
       console.error(err);
-      voice.say(`应用修改失败: ${err}`, 'error');
+      voice.say(`应用修改失败: ${errorText(err)}`, 'error');
     } finally {
       committing.value = false;
     }

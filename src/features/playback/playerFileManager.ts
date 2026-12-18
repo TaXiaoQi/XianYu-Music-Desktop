@@ -14,6 +14,7 @@ import { useLibraryCollectionSongPathCache } from '../../composables/useLibraryC
 import { useLibraryDetailSongPathCache } from '../../composables/useLibraryDetailSongPathCache';
 import { useLibraryFolderSongPathCache } from '../../composables/useLibraryFolderSongPathCache';
 import { removeSongPathsFromPlaybackState } from './playbackCleanup';
+import { errorText } from '../../services/tauri/invoke';
 
 interface CreatePlayerFileManagerDeps {
   removeLibraryFolderLinked: (
@@ -431,7 +432,7 @@ export const createPlayerFileManager = ({
 
       return true;
     } catch (error) {
-      showToast(`整理失败: ${error}`, 'error');
+      showToast(`整理失败: ${errorText(error)}`, 'error');
       return false;
     }
   };
@@ -452,7 +453,7 @@ export const createPlayerFileManager = ({
         playlist.songPaths = playlist.songPaths.filter(path => path !== song.path);
       });
     } catch (error) {
-      showToast(`删除失败: ${error}`, 'error');
+      showToast(`删除失败: ${errorText(error)}`, 'error');
     }
   };
 
@@ -492,7 +493,7 @@ export const createPlayerFileManager = ({
       showToast('已刷新所有文件夹', 'success');
     } catch (error) {
       console.error('刷新文件夹失败:', error);
-      showToast(`刷新失败: ${error}`, 'error');
+      showToast(`刷新失败: ${errorText(error)}`, 'error');
     }
   };
 

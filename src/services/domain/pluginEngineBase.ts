@@ -10,6 +10,7 @@ import type { OnlineQualityFallbackBehavior } from '../../types';
 import { callSandboxMethod } from './pluginSandboxManager';
 import { qualityKeyToPluginString } from './pluginResultMappers';
 import { pluginApi } from '../tauri/pluginApi';
+import { errorText } from '../tauri/invoke';
 
 // ==================== 常量 ====================
 
@@ -595,7 +596,7 @@ export function getPluginUserVariableValues(pluginId: string): Record<string, st
     userVarValuesCache.set(storageKey, { raw, values: parsed });
     return { ...parsed };
   } catch (e) {
-    log(`[getPluginUserVariableValues] pluginId=${pluginId.substring(0, 12)}... 读取异常: ${e}`);
+    log(`[getPluginUserVariableValues] pluginId=${pluginId.substring(0, 12)}... 读取异常: ${errorText(e)}`);
   }
   return {};
 }

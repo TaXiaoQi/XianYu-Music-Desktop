@@ -242,7 +242,7 @@ export function useKeyboardShortcuts() {
                     occupiedGlobalShortcutActionIds.value = [];
                     await unregisterAll().catch(() => undefined);
                     const message =
-                        error instanceof Error ? error.message : `${error}`;
+                        errorText(error);
                     const toastText = `全局快捷键注册失败：${message}`;
                     showToast(toastText, "error");
                     return;

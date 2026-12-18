@@ -26,6 +26,7 @@ import { readCachedHttpScript, writeCachedHttpScript, removeCachedHttpScript } f
 import { compareVersionsCoreFirst, createPluginUpdateService } from './pluginUpdates';
 import { createPluginSubscriptionService } from './pluginSubscriptions';
 import { clearPluginSyncTombstones } from './pluginSyncState';
+import { errorText } from '../tauri/invoke';
 
 // ==================== 插件存储 CRUD ====================
 
@@ -184,7 +185,7 @@ async function loadBuiltinPlugins(): Promise<void> {
       }
       return source;
     } catch (e) {
-      log(`内置插件加载失败: ${builtinPath} - ${e}`);
+      log(`内置插件加载失败: ${builtinPath} - ${errorText(e)}`);
       return null;
     }
   }));

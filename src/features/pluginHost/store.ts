@@ -20,6 +20,7 @@ import type {
   PluginHostRackSlotConfig,
   PluginHostScanEntry,
 } from '../../services/tauri/contracts';
+import { errorText } from '../../services/tauri/invoke';
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
@@ -294,7 +295,7 @@ export const usePluginHostStore = defineStore('pluginHost', () => {
       mergeScannedIntoRack();
     } catch (err) {
       console.warn('[pluginHostStore] 插件扫描失败:', err);
-      showToast(`插件扫描失败: ${err}`, 'error');
+      showToast(`插件扫描失败: ${errorText(err)}`, 'error');
     } finally {
       resetScanTimer();
       isScanning.value = false;
@@ -401,7 +402,7 @@ export const usePluginHostStore = defineStore('pluginHost', () => {
     try {
       await setParameter(format, uniqueId, index, normalized);
     } catch (err) {
-      showToast(`参数设置失败: ${err}`, 'error');
+      showToast(`参数设置失败: ${errorText(err)}`, 'error');
     }
   };
 
@@ -426,7 +427,7 @@ export const usePluginHostStore = defineStore('pluginHost', () => {
       next.add(slotKey(format, uniqueId));
       openEditorKeys.value = next;
     } catch (err) {
-      showToast(`打开插件编辑器失败: ${err}`, 'error');
+      showToast(`打开插件编辑器失败: ${errorText(err)}`, 'error');
     }
   };
 

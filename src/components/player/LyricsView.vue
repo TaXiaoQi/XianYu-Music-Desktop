@@ -29,6 +29,7 @@ import { useThemeSettings } from '../../composables/useThemeSettings';
 import { AMLL_COVER_CENTER_RATIO, AMLL_FONT_SCALE_BOOST, AMLL_LINE_GAP_BOOST, AMLL_WORD_FADE_WIDTH, usePlayerDetailSkin } from '../../composables/usePlayerDetailSkin';
 import { useI18n } from '../../features/i18n';
 import { getLyricsStylePanelPosition } from './lyricsStylePanelPosition';
+import { errorText } from '../../services/tauri/invoke';
 
 const props = defineProps<{
   coverHidden?: boolean;
@@ -368,7 +369,7 @@ const persistSongBackground = async () => {
     await fileApi.saveSongBackground(songPath, bgPath);
     notify('已将背景图写入当前歌曲', 'success');
   } catch (err) {
-    notify(`写入失败: ${err}`, 'error');
+    notify(`写入失败: ${errorText(err)}`, 'error');
   } finally {
     writingSongBackground.value = false;
   }
@@ -384,7 +385,7 @@ const clearSongBackground = async () => {
     await fileApi.clearSongBackground(songPath);
     notify('已清除当前歌曲的背景图', 'success');
   } catch (err) {
-    notify(`清除失败: ${err}`, 'error');
+    notify(`清除失败: ${errorText(err)}`, 'error');
   }
 };
 

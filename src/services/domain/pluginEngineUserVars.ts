@@ -14,6 +14,7 @@ import {
 import { ensurePluginInstance } from './pluginEngineInstance';
 import { pluginApi } from '../tauri/pluginApi';
 import { fetchWithTimeout } from './pluginFetch';
+import { errorText } from '../tauri/invoke';
 
 // ==================== 源码读取（用于用户变量静态提取） ====================
 
@@ -112,7 +113,7 @@ export function setPluginUserVariableValues(pluginId: string, values: Record<str
       syncBilibiliCookiesFromVars(values);
     }
   } catch (e) {
-    log(`[setPluginUserVariableValues] 保存异常: ${e}`);
+    log(`[setPluginUserVariableValues] 保存异常: ${errorText(e)}`);
   }
 }
 

@@ -7,6 +7,7 @@ import WizardAction from './toolbox/WizardAction.vue';
 import WizardFooter from './toolbox/WizardFooter.vue';
 import WizardPane from './toolbox/WizardPane.vue';
 import { mirrorToParent, withBusyFlag, type RefreshNotice } from './toolbox/wizardKit';
+import { errorText } from '../../services/tauri/invoke';
 
 const notify = makeToast();
 const store = usePrefsStore();
@@ -50,7 +51,7 @@ const refreshNow = async () => {
     } catch (err) {
       console.error(err);
       notify.showToast(
-        `刷新失败: ${err}`,
+        `刷新失败: ${errorText(err)}`,
         'error',
       );
     }

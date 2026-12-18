@@ -14,6 +14,7 @@ import {
   parseLxScriptInfo,
   type LxPluginState,
 } from './lxPluginEngineBase';
+import { errorText } from '../tauri/invoke';
 
 const _g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
 if (!_g.__lxScriptCache) {
@@ -189,7 +190,7 @@ export async function ensureLxPluginInstance(source: PluginSource): Promise<LxPl
 
       return lxPlugins.get(source.id) || null;
     } catch (e) {
-      log(`落雪插件重新加载失败: ${source.name} ${e}`);
+      log(`落雪插件重新加载失败: ${source.name} ${errorText(e)}`);
       return null;
     } finally {
       _ensureLock.delete(source.id);

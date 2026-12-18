@@ -337,6 +337,7 @@ import {
 import { usePlayer } from "../../features/playback";
 import { useToast } from "../../composables/toast";
 import { removalApi, type TrashEntry } from "../../services/tauri/removalApi";
+import { errorText } from '../../services/tauri/invoke';
 
 const player = usePlayer();
 const toast = useToast();
@@ -382,7 +383,7 @@ const restoreOne = async (entry: TrashEntry) => {
         }
         await loadTrash();
     } catch (err) {
-        showToast(`恢复失败: ${err}`, "error");
+        showToast(`恢复失败: ${errorText(err)}`, "error");
     } finally {
         trashBusy.value = false;
     }
@@ -402,7 +403,7 @@ const restoreAllTrash = async () => {
         }
         await loadTrash();
     } catch (err) {
-        showToast(`恢复失败: ${err}`, "error");
+        showToast(`恢复失败: ${errorText(err)}`, "error");
     } finally {
         trashBusy.value = false;
     }
@@ -418,7 +419,7 @@ const purgeTrash = async () => {
         showToast(`已永久删除 ${purged} 个文件`, "success");
         await loadTrash();
     } catch (err) {
-        showToast(`清空失败: ${err}`, "error");
+        showToast(`清空失败: ${errorText(err)}`, "error");
     } finally {
         trashBusy.value = false;
     }
@@ -580,7 +581,7 @@ const submitSharePath = async (rawPath: string) => {
         });
     } catch (err) {
         console.error("Failed to add network share:", err);
-        showToast(`添加局域网共享失败: ${err}`, "error");
+        showToast(`添加局域网共享失败: ${errorText(err)}`, "error");
     }
 };
 

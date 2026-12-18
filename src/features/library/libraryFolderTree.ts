@@ -6,6 +6,7 @@ import { buildCloudTreeNodes, isCloudFolderPath, listCloudFolderChildren } from 
 import { libraryApi } from '../../services/tauri/libraryApi';
 import type { FolderNode } from '../../types';
 import { normalizePath } from '../../utils/path';
+import { errorText } from '../../services/tauri/invoke';
 
 interface CreateLibraryFolderTreeDeps {
   addLibraryFolderPath: (path: string) => Promise<void>;
@@ -264,7 +265,7 @@ export const createLibraryFolderTree = ({
       showToast('已将文件夹添加到音乐库', 'success');
     } catch (error) {
       console.error('Failed to add library folder from folder tree:', error);
-      showToast(`添加失败: ${error}`, 'error');
+      showToast(`添加失败: ${errorText(error)}`, 'error');
     }
   };
 

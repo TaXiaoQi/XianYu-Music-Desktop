@@ -24,6 +24,7 @@ import {
   BACKUP_PLATFORM_WATCH,
   BACKUP_DESKTOP_SETTING_SLOT,
 } from './appBackupTypes';
+import { errorText } from '../tauri/invoke';
 
 function log(_msg: string) {
 }
@@ -154,7 +155,7 @@ export async function exportAppBackup(
         });
       }
     } catch (e) {
-      log(`读取最近播放失败: ${e}`);
+      log(`读取最近播放失败: ${errorText(e)}`);
     }
   }
 

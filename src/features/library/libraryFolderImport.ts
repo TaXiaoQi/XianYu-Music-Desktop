@@ -6,6 +6,7 @@ import { libraryApi } from '../../services/tauri/libraryApi';
 import type { Song } from '../../types';
 import { useLibraryStore } from './store';
 import { libraryMinFileSizeBytes, useSettingsStore } from '../settings/store';
+import { errorText } from '../../services/tauri/invoke';
 
 interface CreateLibraryFolderImportDeps {
   showToast: (message: string, type: 'success' | 'info' | 'error') => void;
@@ -68,7 +69,7 @@ export const createLibraryFolderImport = ({
       showToast(`已添加 ${addedCount} 个文件夹到本地目录视图`, 'success');
     } catch (error) {
       console.error('添加目录结构失败:', error);
-      showToast(`添加目录结构失败: ${error}`, 'error');
+      showToast(`添加目录结构失败: ${errorText(error)}`, 'error');
     }
   };
 

@@ -25,6 +25,7 @@ import {
     loadCloudFolderSongs,
 } from "../../features/library/cloudFolderTree";
 import { normalizePath } from "../../utils/path";
+import { errorText } from '../../services/tauri/invoke';
 
 /**
  * 曲库侧栏：文件夹树 + 目录右键菜单 + 移动/删除/新建确认弹窗 + 可拖拽调宽。
@@ -288,7 +289,7 @@ const onMenuRefresh = async () => {
             notify("刷新成功", "success");
         }
     } catch (error) {
-        notify(`刷新失败: ${error}`, "error");
+        notify(`刷新失败: ${errorText(error)}`, "error");
     } finally {
         menuOpen.value = false;
     }
@@ -486,7 +487,7 @@ const onMenuRemove = async () => {
         await removeLibraryFolder(targetPath);
         menuOpen.value = false;
     } catch (error) {
-        notify(`Remove failed: ${error}`, "error");
+        notify(`Remove failed: ${errorText(error)}`, "error");
     }
 };
 
@@ -521,7 +522,7 @@ const commitCreateFolder = async (folderName: string) => {
         currentFolderFilter.value = newFolderPath;
         notify(`Created folder: ${folderName}`, "success");
     } catch (error) {
-        notify(`Failed to create folder: ${error}`, "error");
+        notify(`Failed to create folder: ${errorText(error)}`, "error");
     } finally {
         createModalOpen.value = false;
         createParentPath.value = "";
@@ -582,7 +583,7 @@ const commitWipeFolder = async () => {
 
         notify("Folder deleted permanently", "success");
     } catch (error) {
-        notify(`Delete failed: ${error}`, "error");
+        notify(`Delete failed: ${errorText(error)}`, "error");
     } finally {
         wipeModalOpen.value = false;
         wipeTargetPath.value = null;
@@ -650,7 +651,7 @@ const commitMove = async () => {
         );
         notify("Files moved successfully", "success");
     } catch (error) {
-        notify(`Move failed: ${error}`, "error");
+        notify(`Move failed: ${errorText(error)}`, "error");
     } finally {
         clearMoveDraft();
     }

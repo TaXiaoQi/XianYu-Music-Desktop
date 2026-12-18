@@ -10,6 +10,7 @@ import {
     withBusyFlag,
     type TaggingNotice,
 } from "./toolbox/wizardKit";
+import { errorText } from '../../services/tauri/invoke';
 
 const notify = makeToast();
 
@@ -58,7 +59,7 @@ const openMusicTag = async () => {
             notify.showToast("MusicTag 已启动", "success");
         } catch (err) {
             console.error(err);
-            notify.showToast(`启动失败: ${err}`, "error");
+            notify.showToast(`启动失败: ${errorText(err)}`, "error");
         }
     });
 };

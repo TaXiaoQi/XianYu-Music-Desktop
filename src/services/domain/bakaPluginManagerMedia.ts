@@ -51,6 +51,7 @@ import { isSongLevelError } from './lxPluginEngine';
 import { normalizeMediaRequestHeaders, sanitizeMediaUrl } from '../../utils/mediaUrl';
 import { pluginApi } from '../tauri/pluginApi';
 import { isQqMusicPluginSource, isQqTrialMediaUrl, qqHostResolveMediaUrl } from './qqHostSearchFallback';
+import { errorText } from '../tauri/invoke';
 
 export class BakaPluginMedia extends BakaPluginCore {
   // ==================== 播放 URL 获取（核心方法）====================
@@ -542,7 +543,7 @@ export class BakaPluginMedia extends BakaPluginCore {
       log(`[getLyric] ${source.name} 成功, rawLrc长度=${rawLrc.length}, ttml长度=${ttml.length}, lxlyric长度=${lxlyric.length}, yrc长度=${yrc.length}, qrc长度=${qrc.length}, format=${format}`);
       return { lyric: rawLrc, tlyric: translation, lxlyric, yrc, qrc, eslrc, ttml, lyricsRaw, format };
     } catch (e) {
-      log(`获取歌词失败: ${source.name} ${e}`);
+      log(`获取歌词失败: ${source.name} ${errorText(e)}`);
       return null;
     }
   }
@@ -580,7 +581,7 @@ export class BakaPluginMedia extends BakaPluginCore {
       log(`[getMusicComments] ${source.name} 成功, 获取 ${comments.length} 条评论, isEnd=${isEnd}`);
       return { isEnd, data: comments };
     } catch (e) {
-      log(`获取评论失败: ${source.name} ${e}`);
+      log(`获取评论失败: ${source.name} ${errorText(e)}`);
       return null;
     }
   }

@@ -23,6 +23,7 @@ import { buildPluginLyricsRawCoreFirst, decryptPluginLyricText, pluginLyricLooks
 import { normalizeMediaRequestHeaders, sanitizeMediaUrl } from '../../utils/mediaUrl';
 import { isQqMusicPluginSource, qqHostResolveMediaUrl } from './qqHostSearchFallback';
 import { pluginApi } from '../tauri/pluginApi';
+import { errorText } from '../tauri/invoke';
 
 // ==================== 获取播放 URL（与 MusicFree PluginMethodsWrapper.getMediaSource 完全一致）====================
 
@@ -444,7 +445,7 @@ export async function pluginGetVideoSource(
     if (!MV_DEFINITIVE_NO_RESULT_RE.test(String(error ?? ''))) {
       lastMvSourceCallFailed = true;
     }
-    log(`[getMvSource] ${source.name} 调用失败: ${error}`);
+    log(`[getMvSource] ${source.name} 调用失败: ${errorText(error)}`);
     return null;
   }
 }
@@ -530,7 +531,7 @@ export async function mfGetLyric(
 
     return { lyric: rawLrc, tlyric: translation, lxlyric, yrc, qrc, eslrc, ttml, lyricsRaw };
   } catch (e) {
-    log(`获取歌词失败: ${source.name} ${e}`);
+    log(`获取歌词失败: ${source.name} ${errorText(e)}`);
     return null;
   }
 }
