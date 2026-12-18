@@ -1,6 +1,6 @@
-pub mod convolution;
-pub mod phase_vocoder;
-pub mod wsola;
+// convolution / phase_vocoder / wsola 不再单列模块：卷积引擎与相位声码器
+// 已并入 Core（xianyu_core::sound_effect::{convolution,phase_vocoder}），
+// 由 reverb/pitch shim 引用；wsola 为无消费者死代码，直接移除。
 // 音效引擎模块组织：参数类型与处理源已拆分为独立文件。
 pub mod params;
 pub mod source;
