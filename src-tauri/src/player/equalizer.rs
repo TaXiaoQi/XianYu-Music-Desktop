@@ -161,6 +161,7 @@ impl<I> Source for ClipGuardSource<I> where I: Source<Item = f32> {
 #[cfg(test)]
 mod equalizer_tests {
     use super::*;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// 测试专用：按顺序吐出固定采样的源。
@@ -282,7 +283,8 @@ mod equalizer_tests {
     #[test]
     fn user_volume_ramps_to_target_without_jump() {
         let volume = Arc::new(AtomicU32::new(1.0f32.to_bits()));
-        let mut src = UserVolumeSource::new(FixedFeed::new(vec![1.0; 4_410], 1, 44100), volume.clone());
+        // 两段各 4_410 样本（100ms），数据需覆盖两段循环
+        let mut src = UserVolumeSource::new(FixedFeed::new(vec![1.0; 8_820], 1, 44100), volume.clone());
 
         // 音量未变化 → 全程原样透传
         for _ in 0..4_410 {
