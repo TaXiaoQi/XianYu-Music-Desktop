@@ -10,6 +10,7 @@ import {
 } from '../../services/applicationLogger';
 import { getStoredAuth } from '../../services/auth/authService';
 import { submitFeedback, getMyFeedback, type MyFeedbackItem } from '../../services/domain/usageStats';
+import { errorText } from '../../services/tauri/invoke';
 
 const { showToast } = useToast();
 const { entries } = useApplicationLogs();
@@ -149,7 +150,7 @@ const submitUserFeedback = async () => {
     feedbackImages.value = [];
     attachAllLogs.value = true;
   } catch (error: any) {
-    const msg = error?.message || String(error);
+    const msg = errorText(error);
     if (msg.includes('正在审核')) {
       openDoneDialog(msg);
     } else {

@@ -14,6 +14,7 @@
 
 import { pluginApi } from '../tauri/pluginApi';
 import { CloudException } from './cloudTypes';
+import { errorText } from '../tauri/invoke';
 
 /** Set-Cookie 值的合法 cookie-name 起始判定（RFC 6265 token + '='）。 */
 const COOKIE_NAME_START_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\s*=/;
@@ -130,7 +131,7 @@ async function cloudRequest(
     return new CloudHttpResponse(resp.status, headerMap, resp.body ?? '', setCookies);
   } catch (e) {
     if (e instanceof CloudException) throw e;
-    throw new CloudException(`网络请求失败: ${e instanceof Error ? e.message : String(e)}`);
+    throw new CloudException(`网络请求失败: ${errorText(e)}`);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

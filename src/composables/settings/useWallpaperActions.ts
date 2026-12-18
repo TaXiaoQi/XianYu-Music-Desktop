@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { toolboxApi } from "../../services/tauri/toolboxApi";
+import { errorText } from '../../services/tauri/invoke';
 import {
     DOWNLOADED_WALLPAPERS_KEY,
     resolveMediaType,
@@ -127,7 +128,7 @@ export function useWallpaperActions({
             );
             onCloseRequest();
         } catch (err) {
-            downloadError.value = err instanceof Error ? err.message : String(err);
+            downloadError.value = errorText(err);
         } finally {
             downloadingId.value = null;
         }
@@ -171,7 +172,7 @@ export function useWallpaperActions({
             selectedDownloadIds.value = [];
             persistDownloadedWallpapers();
         } catch (err) {
-            downloadError.value = err instanceof Error ? err.message : String(err);
+            downloadError.value = errorText(err);
         } finally {
             deletingDownloads.value = false;
         }

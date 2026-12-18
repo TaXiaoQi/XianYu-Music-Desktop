@@ -5,6 +5,7 @@ import {
   triggerAccountExpired,
 } from './authSession';
 import type { ApiEnvelope, SignedRequestOptions } from './authTypes';
+import { errorText } from '../tauri/invoke';
 
 
 const DEFAULT_OUTER_TIMEOUT_MS = 30_000;
@@ -47,7 +48,7 @@ export async function requestAction<T>(
       'error',
       '网络请求',
       'signedRequest',
-      `action=${action} ${error instanceof Error ? error.message : String(error)}`,
+      `action=${action} ${errorText(error)}`,
     );
     throw error;
   }

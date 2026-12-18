@@ -297,6 +297,7 @@ import { useAddToPlaylistDialog } from '../features/collections/addToPlaylistDia
 import { useLibraryStore } from '../features/library/store';
 import type { Song } from '../types';
 import type { CloudProvider } from '../services/cloud/cloudProvider';
+import { errorText } from '../services/tauri/invoke';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
 const SongContextMenu = defineAsyncComponent(() => import('../components/overlays/SongContextMenu.vue'));
@@ -376,7 +377,7 @@ const loadSource = async (providerId: string, force = false): Promise<void> => {
     }
     throw lastError ?? new Error(t('cloud.accountMissing'));
   } catch (e) {
-    s.error = e instanceof Error ? e.message : String(e);
+    s.error = errorText(e);
   } finally {
     s.loading = false;
   }

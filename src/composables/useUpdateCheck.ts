@@ -11,6 +11,7 @@ import { useToast } from "./toast";
 import { updateApi } from "../services/tauri/updateApi";
 import { appApi } from "../services/tauri/appApi";
 import { aboutConfig } from "../utils/aboutConfig";
+import { errorText } from '../services/tauri/invoke';
 const updateVisible = ref(false);
 const latestUpdate = ref<ServerUpdateInfo | null>(null);
 const isCheckingUpdate = ref(false);
@@ -240,7 +241,7 @@ export function useUpdateCheck() {
         } catch (error) {
             showToast(
                 "更新失败：" +
-                    (error instanceof Error ? error.message : String(error)),
+                    (errorText(error)),
                 "error",
             );
             isDownloading.value = false;

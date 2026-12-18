@@ -26,6 +26,7 @@ import { pluginApi } from '../tauri/pluginApi';
 import { fetchWithTimeout } from './pluginFetch';
 import { readCachedHttpScript, writeCachedHttpScript } from './pluginScriptCache';
 import { BakaPluginManager } from './bakaPluginManager';
+import { errorText } from '../tauri/invoke';
 
 // ==================== 插件加载（与 MusicFree Plugin.mountPlugin() 完全一致）====================
 
@@ -125,7 +126,7 @@ export async function loadPluginFromScript(
 
     throw new Error('插件沙箱未启用，已拒绝在主线程直接执行插件源码');
   } catch (e: any) {
-    lastPluginLoadError = e?.message ? String(e.message) : String(e);
+    lastPluginLoadError = errorText(e);
     log(`[loadPluginFromScript] 插件加载失败 (uri=${uri}): ${lastPluginLoadError}`);
     return null;
   }
@@ -269,7 +270,7 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
     }
     return resolved;
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     log(`[ensurePluginInstance] ${source.name} 重新加载异常: ${message}`);
     pluginInstanceErrors.set(source.id, `插件初始化异常：${message}`);
     return null;

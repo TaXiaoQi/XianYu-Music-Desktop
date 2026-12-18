@@ -17,6 +17,7 @@ import { useLibraryFolderSongPathCache } from '../../composables/useLibraryFolde
 import { libraryMinFileSizeBytes, useSettingsStore } from '../settings/store';
 import { useLibraryStore } from './store';
 import { useStatisticsStore } from '../statistics/store';
+import { errorText } from '../../services/tauri/invoke';
 
 const LIBRARY_SCAN_VISIBILITY_PRIORITY: Record<LibraryScanVisibility, number> = {
   silent: 1,
@@ -202,7 +203,7 @@ export const createLibraryRuntime = ({
         }
       } catch (error) {
         console.error('Library scan failed:', error);
-        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorMessage = errorText(error);
         libraryStore.setLastLibraryScanError(errorMessage);
         finalizeLibraryScanProgress([], true, errorMessage || '扫描音乐库时出现问题');
         if (session.visibility === 'silent') {

@@ -1,5 +1,6 @@
 import {pluginApi} from '../../services/tauri/pluginApi';
 import {getPluginBilibiliCookies} from '../../services/domain/pluginCookieStore';
+import { errorText } from '../../services/tauri/invoke';
 
 export interface AudioTransferPreparationDeps {
   downloadAudioToTemp: typeof pluginApi.downloadAudioToTemp;
@@ -11,7 +12,7 @@ const defaultDeps: AudioTransferPreparationDeps = {
   getBilibiliCookies: getPluginBilibiliCookies,
 };
 
-const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const getErrorMessage = (error: unknown) => errorText(error);
 
 export async function prepareAudioTransfer(
   audioPath: string,

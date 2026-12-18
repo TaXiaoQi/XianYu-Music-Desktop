@@ -5,6 +5,7 @@ import {
   type PluginSyncStepCallback,
 } from '../pluginSync';
 import type { ToastKind } from './toastKind';
+import { errorText } from '../../tauri/invoke';
 
 // ==================== 端口（由 UI 层注入状态与反馈） ====================
 
@@ -95,7 +96,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
       deps.log('========== syncPlugins 结束 ==========');
       return combined;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`syncPlugins 异常: ${msg}`, error);
       deps.notify(`插件同步失败：${msg}`, 'error');
       return { uploadedPlugins: 0, downloadedPlugins: 0, syncedSubscriptions: 0, errors: [msg] };
@@ -142,7 +143,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
         notify('插件已同步，无需上传', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`uploadPluginsOnly 异常: ${msg}`, error);
       notify(`插件上传失败：${msg}`, 'error');
     } finally {
@@ -182,7 +183,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
         notify('云端暂无插件', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`downloadPluginsOnly 异常: ${msg}`, error);
       notify(`插件下载失败：${msg}`, 'error');
     } finally {

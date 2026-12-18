@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useNetworkProxy } from '../../composables/useNetworkProxy';
 import { useToast } from '../../composables/toast';
 import { useI18n } from '../../features/i18n';
+import { errorText } from '../../services/tauri/invoke';
 
 const { state, refresh, save, test, restart } = useNetworkProxy();
 const { showToast } = useToast();
@@ -89,7 +90,7 @@ const applyPortInput = () => {
 
 // 后端回传的错误本身就是完整一句话；让它单独成节点，英文才能被 english.ts 的整句映射命中。
 const errorMessage = (error: unknown, fallback: string): string => {
-  const message = error instanceof Error ? error.message : String(error ?? '');
+  const message = errorText(error);
   return message.trim() || fallback;
 };
 const validate = () => {

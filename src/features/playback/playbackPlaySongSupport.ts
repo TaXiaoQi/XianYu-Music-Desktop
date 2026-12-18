@@ -1,5 +1,6 @@
 import type {Song} from '../../types';
 import type {PlaySongOptions} from './playerPlaybackTypes';
+import { errorText } from '../../services/tauri/invoke';
 
 /**
  * 播放请求的纯逻辑与判定。
@@ -12,7 +13,7 @@ export const getSmtcTitle = (song: Song): string =>
   song.title?.trim() || song.name.replace(/\.[^/.]+$/, '');
 
 export const getErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+  errorText(error);
 
 export const isSameCurrentlyPlayingSong = (
   song: Song,

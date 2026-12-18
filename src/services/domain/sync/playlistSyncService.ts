@@ -29,6 +29,7 @@ import type { ToastKind } from './toastKind';
 import { buildLibraryMatchIndex, resolveLocalPath } from './libraryMatch';
 import { applyUploadIdMap, buildPlaylistUploadItem } from './playlistSyncUploadPayload';
 import { applySyncOps, type SyncOpsTarget } from './playlistOpsApply';
+import { errorText } from '../../tauri/invoke';
 
 /**
  * v2 下载协议开关：true 走 file_sync_v2_download_ops（服务端 diff），
@@ -224,7 +225,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         removeDownloadSkipPlaylistIds(reUploaded);
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`uploadPlaylists 异常: ${msg}`, error);
       result.errors.push(`上传失败: ${msg}`);
     }
@@ -265,7 +266,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       }
       deps.log(`downloadPlaylists 完成: downloadedPlaylists=${result.downloadedPlaylists}, downloadedSongs=${result.downloadedSongs}`);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`downloadPlaylists 异常: ${msg}`, error);
       result.errors.push(`下载失败: ${msg}`);
     }
@@ -619,7 +620,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       deps.notify('已从云端删除歌单', 'success');
       return true;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.notify(`删除云端歌单失败：${msg}`, 'error');
       return false;
     }

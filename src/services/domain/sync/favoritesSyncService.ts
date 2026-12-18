@@ -12,6 +12,7 @@ import {
 import type { SyncResult } from '../playlistSync';
 import type { ToastKind } from './toastKind';
 import { buildLibraryMatchIndex, resolveLocalPath } from './libraryMatch';
+import { errorText } from '../../tauri/invoke';
 
 // ==================== 端口（由 UI 层注入 store 实例与状态） ====================
 
@@ -139,7 +140,7 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       deps.log(`uploadFavoritesOnly 完成: uploaded=${result.song_count}`);
       notify(result.song_count > 0 ? `已上传 ${result.song_count} 首收藏歌曲` : '收藏已是最新', 'success');
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`uploadFavoritesOnly 异常: ${msg}`, error);
       notify(`收藏上传失败：${msg}`, 'error');
     } finally {
@@ -277,7 +278,7 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       deps.log(`downloadFavoritesOnly 完成: added=${added}, cloud=${offlineList.length}`);
       notify(added > 0 ? `已下载 ${added} 首收藏歌曲` : '收藏已是最新', 'success');
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       deps.logError(`downloadFavoritesOnly 异常: ${msg}`, error);
       notify(`收藏下载失败：${msg}`, 'error');
     } finally {

@@ -1,5 +1,6 @@
 import type { HistoryItem } from '../../types';
 import { signedRequest } from '../auth/authService';
+import { errorText } from '../tauri/invoke';
 
 const LOG = '[HistorySync]';
 const RECENT_HISTORY_CAP = 200;
@@ -70,7 +71,7 @@ export async function uploadHistory(
         );
         return data?.history_count ?? 0;
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`uploadHistory 失败: ${msg}`);
         throw e;
     }
@@ -93,7 +94,7 @@ export async function downloadHistory(
             }))
             .filter((item) => item.path);
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`downloadHistory 失败: ${msg}`);
         throw e;
     }

@@ -1,6 +1,7 @@
 import type { AppSettings } from "../../types";
 import { signedRequest } from "../auth/authService";
 import { getCiyuanxiId } from "./playlistSync";
+import { errorText } from '../tauri/invoke';
 import {
   isSyncableSettingSection,
   readSectionTimestamps,
@@ -130,7 +131,7 @@ export async function uploadSettings(
         result.uploaded = true;
         logSync("uploadSettings: 上传成功");
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`uploadSettings: 上传失败: ${msg}`);
         result.errors.push(`上传失败: ${msg}`);
     } // 错误归集
@@ -178,7 +179,7 @@ async function downloadSnapshot(
             sectionTs,
         };
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`downloadSettings: ${platform} 下载失败: ${msg}`);
         if (critical) result.errors.push(`${platform} 下载失败: ${msg}`);
         return null;
@@ -223,7 +224,7 @@ export async function downloadSettings(): Promise<{
             result,
         };
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`downloadSettings: 下载失败: ${msg}`);
         result.errors.push(`下载失败: ${msg}`);
         return { settings: null, uploadedAt: null, sectionTs: null, result };

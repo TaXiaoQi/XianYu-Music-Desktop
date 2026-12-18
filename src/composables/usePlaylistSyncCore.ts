@@ -22,6 +22,7 @@ import {
   uploadHistory,
 } from '../services/domain/historySync';
 import { getCiyuanxiId } from '../services/domain/playlistSyncSong';
+import { errorText } from '../services/tauri/invoke';
 import {
   autoSyncStatus,
   autoSyncDelayed,
@@ -359,7 +360,7 @@ export function usePlaylistSync() {
         errors: [],
       };
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       logSyncError(`syncPlaylists 异常: ${msg}`, error);
       showToast(`歌单同步失败：${msg}`, 'error');
       return {
@@ -414,7 +415,7 @@ export function usePlaylistSync() {
         showToast('歌单已同步，无需上传', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       logSyncError(`uploadOnly 异常: ${msg}`, error);
       showToast(`上传失败：${msg}`, 'error');
     } finally {
@@ -456,7 +457,7 @@ export function usePlaylistSync() {
         showToast('云端暂无歌单', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       logSyncError(`downloadOnly 异常: ${msg}`, error);
       showToast(`下载失败：${msg}`, 'error');
     } finally {

@@ -10,6 +10,7 @@ import {
   readPluginIdAliases,
   writePluginIdAliases,
 } from './pluginEngineBase';
+import { errorText } from '../tauri/invoke';
 
 const PLUGIN_SUBSCRIPTIONS_KEY = 'xianyu_plugin_subscriptions';
 
@@ -456,7 +457,7 @@ export const createPluginSubscriptionService = ({
       try {
         result = await installFromSubscriptionUrl(sub.url);
       } catch (e: any) {
-        result = { successCount: 0, failCount: 1, names: [], errors: [e?.message || String(e)] };
+        result = { successCount: 0, failCount: 1, names: [], errors: [errorText(e)] };
       }
 
       const status: PluginSubscription['lastSyncStatus'] =

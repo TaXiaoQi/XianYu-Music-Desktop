@@ -13,6 +13,7 @@ import { scopedSearchAudio } from '../cloud/cloudScopedQuery';
 import { parseCloudFileName } from '../cloud/cloudFilename';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendAlgorithm, DailyRecommendItem, DailyRecommendStrategy } from './dailyRecommendTypes';
+import { errorText } from '../tauri/invoke';
 
 const MAX_CANDIDATES = 90;
 const SEARCH_LIMIT = 20;
@@ -91,7 +92,7 @@ export async function fetchDailyRecommendAlgorithm(): Promise<DailyRecommendAlgo
     return data;
   } catch (e) {
     if (e instanceof DailyRecommendError) throw e;
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     throw new DailyRecommendError('network', `获取推荐算法失败: ${msg}`);
   }
 }

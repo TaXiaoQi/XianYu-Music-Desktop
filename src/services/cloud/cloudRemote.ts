@@ -9,7 +9,6 @@
 // 凭据轮换：rust 刷新的凭据（如阿里 refresh_token）经响应顶层
 // rotated_cred 带回，本文件负责回写本地凭据存储。
 
-import { tauriInvoke } from '../tauri/invoke';
 import { CloudCredentialsStore } from './cloudCredentialsStore';
 import {
   CloudDirectLink,
@@ -18,6 +17,7 @@ import {
   CloudListResult,
   CloudShareParse,
 } from './cloudTypes';
+import { tauriInvoke, errorText } from '../tauri/invoke';
 
 type Cred = Record<string, string>;
 
@@ -82,7 +82,7 @@ async function _callRust(
     // Tauri 对 command Result<_, String> 错误通道直接 reject String
     //（即 rust 中文文案）；其余异常（IPC 内部错误等）取 message。
     throw new CloudException(
-      typeof e === 'string' ? e : e instanceof Error ? e.message : String(e),
+      typeof e === 'string' ? e : errorText(e),
     );
   }
   let data: unknown;

@@ -20,6 +20,7 @@ import { CloudFolderNameCache, CloudFolderSelectionStore } from '../../services/
 import { CloudScanCacheStore } from '../../services/cloud/cloudScanCacheStore';
 import { CloudAccount, CloudFile } from '../../services/cloud/cloudTypes';
 import type { CloudProvider } from '../../services/cloud/cloudProvider';
+import { errorText } from '../../services/tauri/invoke';
 
 const props = defineProps<{ pickMode?: boolean }>();
 
@@ -54,7 +55,7 @@ const boxClass = (checked: boolean) => [
 ];
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** 目录/音频/其他 三档排序（与移动端选择器一致）。 */

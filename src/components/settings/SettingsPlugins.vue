@@ -27,6 +27,7 @@ import CloudSourceCard from './plugins/CloudSourceCard.vue';
 import SortableRow from './plugins/SortableRow.vue';
 import PluginDetailDialog from './plugins/PluginDetailDialog.vue';
 import PluginConfirmDialog from './plugins/PluginConfirmDialog.vue';
+import { errorText } from '../../services/tauri/invoke';
 
 const SyncDeleteScopeModal = defineAsyncComponent(() => import('../overlays/SyncDeleteScopeModal.vue'));
 
@@ -243,7 +244,7 @@ async function confirmRemoveCloudSource() {
     showToast(`已删除「${cloudNameFor(providerId)}」音源并解绑 ${accounts.length} 个账号`);
     await refreshCloudAccountCounts();
   } catch (err) {
-    log(`[SettingsPlugins] 解绑网盘账号失败: ${err instanceof Error ? err.message : String(err)}`);
+    log(`[SettingsPlugins] 解绑网盘账号失败: ${errorText(err)}`);
     showToast('删除失败，请重试');
   }
 }

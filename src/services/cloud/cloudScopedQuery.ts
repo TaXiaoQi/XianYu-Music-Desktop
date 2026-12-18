@@ -15,6 +15,7 @@
 import { logApplicationEvent } from '../applicationLogger';
 import type { CloudProvider } from './cloudProvider';
 import type { CloudFile } from './cloudTypes';
+import { errorText } from '../tauri/invoke';
 
 const DIR_CONCURRENCY = 4;
 
@@ -66,7 +67,7 @@ const scopedSearchAudioBaidu = async (
       authoritative: true,
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     // 网络类失败（频控/断网）不回落 BFS：几十次 listDir 连击会加重百度
     // 风控（实测连播同域名播放直链一起打到 403/连接重置），风控期返回
     // 空结果；仅业务不支持（OAuth 轨无搜索接口）回落通用遍历。
@@ -142,7 +143,7 @@ const walkAudioDirs = async (
           // 与移动端 AppLog.warn('[walkAudio] ...') 对齐：失败目录记日志，
           // 便于「整盘 0 首」时从导出日志定位（401/token 过期/风控等）
           failedDirs += 1;
-          lastError = e2 instanceof Error ? e2.message : String(e2);
+          lastError = errorText(e2);
           logApplicationEvent(
             'warn',
             'cloud',

@@ -17,6 +17,7 @@ import {
 import type { CloudProvider } from '../../services/cloud/cloudProvider';
 import { normalizeMediaRequestHeaders } from '../../utils/mediaUrl';
 import type { ResolveOnlineAudioResult } from './onlinePlaybackResolver';
+import { errorText } from '../../services/tauri/invoke';
 
 /** 网盘播放上下文：song.rawData.cloud 的载荷。 */
 export class CloudPlayContext {
@@ -219,7 +220,7 @@ export const resolveCloudOnlineAudio = async (
       streamCacheKey: ctx.path,
     };
   } catch (e) {
-    lastResolveError = e instanceof Error ? e.message : String(e);
+    lastResolveError = errorText(e);
     throw e;
   }
 };

@@ -3,6 +3,7 @@ import { signedRequest } from '../auth/authService';
 import { getCiyuanxiId } from './playlistSync';
 import { statisticsApi } from '../tauri/statisticsApi';
 import type { ListenDurations } from './leaderboardTypes';
+import { errorText } from '../tauri/invoke';
 
 /**
  * 听歌时长 v2：事件流水 + 服务端唯一账本。
@@ -219,7 +220,7 @@ async function flushListenEvents(): Promise<{ resetApplied: boolean; snapshotFre
     summaryFetchedAt = Date.now();
     return { resetApplied: false, snapshotFresh: true };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     console.warn(`${LOG} 事件上报失败（队列保留，稍后重试）: ${msg}`);
     return { resetApplied: false, snapshotFresh: false };
   } finally {
@@ -240,7 +241,7 @@ async function handleResetSignal(resetAt: string, reason: string): Promise<void>
     lastSampledTotal = null; // 本地表刚被清空，重采基点
     saveServerSnapshot({ total: 0, daily: 0, weekly: 0, uid: getCiyuanxiId() ?? '' });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     console.error(`${LOG} 重置本地统计数据失败: ${msg}`);
   }
 }
@@ -303,7 +304,7 @@ export async function getListenStatsDisplay(): Promise<ListenDurations> {
   try {
     await pullSummary();
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     console.warn(`${LOG} 拉取云端听歌统计失败，回退上次快照/本地口径: ${msg}`);
   }
   const snap = snapshotForMe();

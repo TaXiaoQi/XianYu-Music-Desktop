@@ -7,12 +7,12 @@
 
 import { reactive } from 'vue';
 import { emit, listen } from '@tauri-apps/api/event';
-import { tauriInvoke } from '../../services/tauri/invoke';
 import type { Song } from '../../types';
 import {
   CloudPlayContext,
   resolveCloudDirectLink,
 } from './cloudPlaybackResolver';
+import { tauriInvoke, errorText } from '../../services/tauri/invoke';
 
 /** 本地元数据索引条目（Rust cloud_meta_index.json，camelCase 冻结）。 */
 interface CloudMetaPayload {
@@ -122,7 +122,7 @@ const scheduleCloudHeadMeta = (song: Song): void => {
       });
     } catch (e) {
       // 失败可见化：定位用（播放期探针仍会兜底）；原因透传落盘便于离线排查
-      const why = e instanceof Error ? e.message : String(e);
+      const why = errorText(e);
       console.warn('[cloud-head] 头部元数据预探失败:', song.name, why);
       try {
         await tauriInvoke('log_cloud_meta_diag', {

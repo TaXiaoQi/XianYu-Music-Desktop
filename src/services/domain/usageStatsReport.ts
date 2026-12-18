@@ -1,6 +1,7 @@
 
 import { APP_VERSION } from '../../../version';
 import { signedRequest, getStoredAuth } from '../auth/authService';
+import { errorText } from '../tauri/invoke';
 import {
   getDeviceId,
   getDeviceInfo,
@@ -141,7 +142,7 @@ export async function fetchHotSearch(limit = 10): Promise<HotSearchItem[]> {
     );
     return data?.list ?? [];
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     console.warn(`[HotSearch] 获取热搜失败: ${msg}`);
     return [];
   }

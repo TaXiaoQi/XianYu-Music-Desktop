@@ -43,6 +43,7 @@ import AppBackupResultModal from "./AppBackupResultModal.vue";
 import BackupImportResultModal from "./BackupImportResultModal.vue";
 import type { AppBackupImportResult } from "../../services/domain/appBackup";
 import type { PreparedPluginBackupImport } from "../../services/domain/pluginBackupImport";
+import { errorText } from '../../services/tauri/invoke';
 
 const authStore = useAuthStore();
 const playbackStore = usePlaybackStore();
@@ -188,7 +189,7 @@ async function probeContainer(
         const ct = res.headers.get("content-type") || "";
         return `${detectContainer(buf)}${ct ? ` (Content-Type: ${ct})` : ""}`;
     } catch (err) {
-        return `探测请求被拦截(${err instanceof Error ? err.message : String(err)})`;
+        return `探测请求被拦截(${errorText(err)})`;
     }
 }
 
@@ -249,7 +250,7 @@ async function verifyCurrentSongQuality() {
         }
         qualityProbe.value = lines.join("\n");
     } catch (err) {
-        qualityProbe.value = `探测出错：${err instanceof Error ? err.message : String(err)}`;
+        qualityProbe.value = `探测出错：${errorText(err)}`;
     } finally {
         qualityProbing.value = false;
     }

@@ -19,6 +19,7 @@ import { getPluginBilibiliCookies } from '../../services/domain/pluginCookieStor
 import { resolveActualQuality } from '../../services/domain/audioQualityVerify';
 import { resolveCloudOnlineAudio } from './cloudPlaybackResolver';
 import { healDanglingPluginId } from '../../services/domain/pluginIdHeal';
+import { errorText } from '../../services/tauri/invoke';
 export interface ResolveOnlineAudioOptions {
   audioFilePath: string;
   song: Song;
@@ -122,7 +123,7 @@ export const getOnlineAvailableQualities = async (
 };
 
 const resolveErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+  errorText(error);
 
 export const resolveOnlineAudio = async ({
   audioFilePath,

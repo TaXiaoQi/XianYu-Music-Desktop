@@ -74,6 +74,7 @@ import DetailHeader from '../components/headers/DetailHeader.vue';
 import SongContextMenu from '../components/overlays/SongContextMenu.vue';
 import { type ArtistTabId } from '../utils/artistTabsOrder';
 import { useSongContextActions } from '../composables/useSongContextActions';
+import { errorText } from '../services/tauri/invoke';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
 
@@ -316,7 +317,7 @@ async function loadUserModeData() {
       }
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     showToast(`无法加载用户数据：${msg}`, 'error');
   } finally {
     userModeLoading.value = false;

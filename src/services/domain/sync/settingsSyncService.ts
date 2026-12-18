@@ -15,6 +15,7 @@ import {
 import { downloadPlugins, uploadPlugins } from '../pluginSync';
 import type { SyncResult } from '../playlistSync';
 import type { ToastKind } from './toastKind';
+import { errorText } from '../../tauri/invoke';
 
 // ==================== 冲突分支类型（UI 弹窗端口实现本类型协议） ====================
 
@@ -219,7 +220,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
         notify('本地与云端设置一致，无需同步', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       ports.logError(`uploadSettingsOnly 异常: ${msg}`, error);
       notify(`设置上传失败：${msg}`, 'error');
     } finally {
@@ -263,7 +264,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
         ports.notify('云端暂无设置数据', 'info');
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       ports.logError(`downloadSettingsOnly 异常: ${msg}`, error);
       ports.notify(`设置下载失败：${msg}`, 'error');
     } finally {
@@ -384,7 +385,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
           try {
             await ports.uploadPlaylists();
           } catch (e) {
-            errors.push(e instanceof Error ? e.message : String(e));
+            errors.push(errorText(e));
           }
         } else {
           ports.log('syncSettings: 歌单 → 保留本地，但上传未开启，跳过');
@@ -395,7 +396,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
         try {
           await ports.downloadPlaylists();
         } catch (e) {
-          errors.push(e instanceof Error ? e.message : String(e));
+          errors.push(errorText(e));
         }
       }
 
@@ -407,7 +408,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
           try {
             await uploadPlugins();
           } catch (e) {
-            errors.push(e instanceof Error ? e.message : String(e));
+            errors.push(errorText(e));
           }
         } else {
           ports.log('syncSettings: 插件 → 保留本地，但上传未开启，跳过');
@@ -418,7 +419,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
         try {
           await downloadPlugins();
         } catch (e) {
-          errors.push(e instanceof Error ? e.message : String(e));
+          errors.push(errorText(e));
         }
       }
 
@@ -434,7 +435,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
       ports.log('========== syncSettings 结束（按类别同步） ==========');
       return combinedResult;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
+      const msg = errorText(error);
       ports.logError(`syncSettings 异常: ${msg}`, error);
       ports.notify(`设置同步失败：${msg}`, 'error');
       return { uploaded: false, downloaded: false, errors: [msg] };

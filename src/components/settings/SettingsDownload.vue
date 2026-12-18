@@ -9,6 +9,7 @@ import { ALL_QUALITY_KEYS, MV_QUALITY_KEYS, MV_QUALITY_META, QUALITY_META } from
 import RangeSlider from '../common/RangeSlider.vue';
 import { useInlineSelectDropdown } from '../../composables/useInlineSelectDropdown';
 import { computed, nextTick, ref, watch } from 'vue';
+import { errorText } from '../../services/tauri/invoke';
 
 const { settings, patchSettings } = useSettings();
 const { isEnglish } = useI18n();
@@ -160,7 +161,7 @@ const chooseDir = async () => {
     patchSettings({ download: { ...settings.value.download, downloadPath: selected } });
   } catch (error) {
     console.error(error);
-    const msg = error instanceof Error ? error.message : String(error);
+    const msg = errorText(error);
     showToast(msg, 'error');
   }
 };

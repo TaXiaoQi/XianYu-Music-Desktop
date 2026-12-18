@@ -2,6 +2,7 @@
 import type { Song } from '../../types';
 import { signedRequest } from '../auth/authService';
 import { songToSyncPayload, computeSongHashes, syncPayloadToSong, type SyncSongPayload } from './playlistSync';
+import { errorText } from '../tauri/invoke';
 
 const LOG = '[FavoritesSync]';
 
@@ -47,7 +48,7 @@ export async function uploadFavorites(
     });
     return data ?? { song_count: 0 };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     logSyncError(`uploadFavorites 失败: ${msg}`);
     throw e;
   }
@@ -82,7 +83,7 @@ export async function downloadFavoritesWithLedger(
       : [];
     return { songs: favorites.map(syncPayloadToSong), deletedPaths };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorText(e);
     logSyncError(`downloadFavorites 失败: ${msg}`);
     throw e;
   }

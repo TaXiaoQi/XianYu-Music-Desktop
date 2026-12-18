@@ -28,6 +28,7 @@ import {
     getUploadedScriptHashes,
     recordUploadedScriptHashes,
 } from "./pluginSyncState";
+import { errorText } from '../tauri/invoke';
 const LOG = "[PluginSync]";
 function logSync(_msg: string, ..._args: unknown[]) {}
 function logSyncError(msg: string, ...args: unknown[]) {
@@ -317,7 +318,7 @@ export async function uploadPlugins(
                         userVars,
                     );
                 } catch (e) {
-                    const msg = e instanceof Error ? e.message : String(e);
+                    const msg = errorText(e);
                     logSyncError(
                         `uploadPlugins: 插件 "${plugin.name}" 用户变量加密失败:`,
                         msg,
@@ -363,7 +364,7 @@ export async function uploadPlugins(
                 );
                 return result;
             } catch (e) {
-                const msg = e instanceof Error ? e.message : String(e);
+                const msg = errorText(e);
                 logSyncError(
                     "uploadPlugins(overwrite): 批量上传失败，回退逐个上传:",
                     msg,
@@ -413,7 +414,7 @@ export async function uploadPlugins(
             }
             if (!cleanupOk) return result;
         } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
+            const msg = errorText(e);
             logSyncError("uploadPlugins(overwrite): 云端清理失败:", msg);
             result.errors.push(`覆盖上传云端清理失败: ${msg}`);
             return result;
@@ -437,7 +438,7 @@ export async function uploadPlugins(
                 );
                 logSync("uploadPlugins: 已单独上传订阅链接");
             } catch (e) {
-                const msg = e instanceof Error ? e.message : String(e);
+                const msg = errorText(e);
                 logSyncError("uploadPlugins: 订阅上传失败:", msg);
                 result.errors.push(`订阅链接上传失败: ${msg}`);
             }
@@ -498,7 +499,7 @@ export async function uploadPlugins(
                         userVars,
                     );
                 } catch (e) {
-                    const msg = e instanceof Error ? e.message : String(e);
+                    const msg = errorText(e);
                     logSyncError(
                         `uploadPlugins: 插件 "${plugin.name}" 用户变量加密失败:`,
                         msg,
@@ -529,7 +530,7 @@ export async function uploadPlugins(
                 `uploadPlugins: [${i + 1}/${toUpload.length}] "${plugin.name}" 上传成功 (云端共 ${data.plugin_count ?? "?"} 个)`,
             );
         } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
+            const msg = errorText(e);
             logSyncError(`uploadPlugins: 上传插件 "${plugin.name}" 失败:`, msg);
             result.errors.push(`插件 "${plugin.name}" 上传失败: ${msg}`);
         }
@@ -562,7 +563,7 @@ function trimCloudDeletedPlugins(
                 removePluginSource(id);
                 removeSyncedPluginIds([id]);
             } catch (e) {
-                const msg = e instanceof Error ? e.message : String(e);
+                const msg = errorText(e);
                 logSyncError(`trimCloudDeletedPlugins: 裁剪插件 ${id} 失败:`, msg);
                 result.errors.push(`插件 ${id} 云端删除裁剪失败`);
             }
@@ -642,7 +643,7 @@ export async function downloadPlugins(
                 try {
                     removePluginSource(p.id);
                 } catch (e) {
-                    const msg = e instanceof Error ? e.message : String(e);
+                    const msg = errorText(e);
                     logSyncError(
                         `downloadPlugins(overwrite): 移除本地插件 "${p.name}" 失败:`,
                         msg,
@@ -674,7 +675,7 @@ export async function downloadPlugins(
                     try {
                         addPluginSource(src);
                     } catch (e) {
-                        const msg = e instanceof Error ? e.message : String(e);
+                        const msg = errorText(e);
                         logSyncError(
                             `downloadPlugins(overwrite): 回滚写回插件 "${src.name}" 失败:`,
                             msg,
@@ -780,7 +781,7 @@ export async function downloadPlugins(
                     result.errors.push(`插件 "${item.name}" 恢复失败`);
                 }
             } catch (e) {
-                const msg = e instanceof Error ? e.message : String(e);
+                const msg = errorText(e);
                 logSyncError(
                     `downloadPlugins: 恢复插件 "${item.name}" 失败:`,
                     msg,
@@ -812,11 +813,11 @@ export async function downloadPlugins(
             } catch (re) {
                 logSyncError(
                     "downloadPlugins: 回滚失败:",
-                    re instanceof Error ? re.message : String(re),
+                    errorText(re),
                 );
             }
         }
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`downloadPlugins: 下载失败:`, e);
         result.errors.push(`下载失败: ${msg}`);
     }
@@ -850,7 +851,7 @@ export async function deleteCloudPlugins(
         removeDownloadSkipIds(pluginIds);
         return true;
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`deleteCloudPlugins: 云端删除失败:`, msg);
         return false;
     }
@@ -881,7 +882,7 @@ export async function deleteCloudSubscriptions(
         logSync(`deleteCloudSubscriptions: 云端删除 ${urls.length} 个订阅成功`);
         return true;
     } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         logSyncError(`deleteCloudSubscriptions: 云端删除失败:`, msg);
         return false;
     }

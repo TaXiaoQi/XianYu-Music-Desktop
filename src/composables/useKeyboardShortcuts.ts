@@ -18,6 +18,7 @@ import type { ShortcutActionId, ShortcutSettings } from "../types";
 import { useLyrics } from "./lyrics";
 import { useUiStore } from "../shared/stores/ui";
 import { useToast } from "./toast";
+import { errorText } from '../services/tauri/invoke';
 
 // 这些控件获得焦点时，本地快捷键一律放行给输入法/控件本身
 const INTERACTIVE_SELECTOR =
@@ -36,7 +37,7 @@ const isTypingTarget = (target: EventTarget | null): boolean => {
 };
 
 const isGlobalShortcutOccupiedError = (error: unknown): boolean => {
-    const rawMessage = error instanceof Error ? error.message : String(error);
+    const rawMessage = errorText(error);
     const normalizedMessage = rawMessage.toLowerCase();
     return OCCUPIED_ERROR_HINTS.some((hint) =>
         normalizedMessage.includes(hint),

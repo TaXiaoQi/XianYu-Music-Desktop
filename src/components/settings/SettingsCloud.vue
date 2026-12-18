@@ -16,7 +16,6 @@ const ModernModal = defineAsyncComponent(() => import('../common/ModernModal.vue
 import { useI18n } from '../../features/i18n';
 import { useToast } from '../../composables/toast';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { tauriInvoke } from '../../services/tauri/invoke';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { cloudProviders, cloudProviderById } from '../../services/cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';
@@ -32,6 +31,7 @@ import type { CloudProvider } from '../../services/cloud/cloudProvider';
 import { CloudSmsRequiredException } from '../../services/cloud/cloudTypes';
 import { parseShareLink } from '../../services/cloud/shareLinkParser';
 import { CloudPlayContext, cloudSongFromContext } from '../../features/playback/cloudPlaybackResolver';
+import { tauriInvoke, errorText } from '../../services/tauri/invoke';
 
 const { t } = useI18n();
 const { showToast } = useToast();
@@ -109,7 +109,7 @@ function bindSubmit() {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** 目录/音频/其他 三档排序（与移动端浏览页一致）。 */

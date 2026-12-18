@@ -9,6 +9,7 @@ import {
     useApplicationLogs,
 } from "../../services/applicationLogger";
 import { debugApi } from "../../services/tauri/debugApi";
+import { errorText } from '../../services/tauri/invoke';
 
 const { showToast } = useToast();
 const { entries } = useApplicationLogs();
@@ -57,7 +58,7 @@ const exportLogs = async () => {
         if (savedPath === null) return;
         showToast("日志已导出", "success");
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorText(error);
         showToast(`日志导出失败：${message}`, "error");
     } finally {
         exporting.value = false;

@@ -4,12 +4,13 @@ import {extractDurationMs} from '../../services/domain/pluginResultMappers';
 import {getFailedOnlineSource, findAlternativeOnlineSource, findSiblingPluginCandidate} from './onlineFailoverFacade';
 import {invalidateCloudDirectLink} from './cloudPlaybackResolver';
 import type {PlaySong, PlaySongOptions} from './playerPlaybackTypes';
+import { errorText } from '../../services/tauri/invoke';
 
 const ONLINE_FAILURE_LOOP_GUARD_MS = 30_000;
 const DAILY_RESEARCH_TIMEOUT_MS = 8_000;
 const DAILY_RESEARCH_LIMIT = 10;
 const DAILY_RESEARCH_MAX_CANDIDATES = 4;
-const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const getErrorMessage = (error: unknown) => errorText(error);
 
 export interface OnlinePlaybackFailureDeps {
   playbackApi: {

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { qualityToLxCandidates, fetchLyricText } from './downloadService';
 import { getStoredPlugins, pluginGetLyric } from './pluginEngine';
 
-vi.mock('../tauri/invoke', () => ({
+vi.mock('../tauri/invoke', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../tauri/invoke')>()),
   tauriInvoke: vi.fn(),
 }));
 
@@ -45,6 +46,8 @@ vi.mock('./lxUrlResolver', async (importOriginal) => {
     parseLxPath: actual.parseLxPath,
     resolveLxCachedInfo: vi.fn(() => null),
     findLxPluginForSource: mockFindLxPluginForSource,
+    // core plugins::resolve_plan 候选计划（88d7d64c 起取代裸 find）：返回一个插件走通既有链路
+    planLxPluginsForSource: vi.fn(async () => [{ id: 'mock-lx-plugin' }]),
     buildLxSongInfo: vi.fn((_song: unknown, songmid: string, lxSource: string) => ({
       songId: songmid,
       source: lxSource,

@@ -31,6 +31,7 @@ import {
   fetchLyricText,
   resolveCoverUrl,
 } from './downloadExtras';
+import { errorText } from '../tauri/invoke';
 
 function baseName(fullPath: string): string {
   const idx = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
@@ -209,7 +210,7 @@ export async function downloadSong(
         continue;
       }
     } catch (e: any) {
-      const msg = typeof e === 'string' ? e : (e?.message || String(e));
+      const msg = errorText(e);
       errors.push(`${q}: 解析失败 ${msg}`);
       console.warn(`[Download] 获取 ${q} 音源失败:`, msg);
       continue;
@@ -222,7 +223,7 @@ export async function downloadSong(
       hitQuality = resolved.quality;
       break;
     } catch (e: any) {
-      const msg = typeof e === 'string' ? e : (e?.message || String(e));
+      const msg = errorText(e);
       errors.push(`${q}: 下载失败 ${msg}`);
       console.warn(`[Download] ${q} 档位下载失败，尝试回退更低音质:`, msg);
       options.onProgress?.(0);

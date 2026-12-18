@@ -14,6 +14,7 @@ import {
   resolveLxAudioForQuality,
   resolvePluginAudioForQuality,
 } from './downloadQualityResolver';
+import { errorText } from '../tauri/invoke';
 
 export interface ProbeQualityResult {
   available: QualityKey[];
@@ -127,7 +128,7 @@ export async function probeDownloadableQualities(
           }
         }
       } catch (e: any) {
-        const msg = e?.message || String(e);
+        const msg = errorText(e);
         console.warn(`[Probe] ${q} 探测失败:`, msg);
         if (/请求过于频繁|rate.?limit|too many requests|频繁|frequent/i.test(msg)) {
           console.warn(`[Probe] 检测到风控，停止剩余 ${queue.length} 个档位的探测`);

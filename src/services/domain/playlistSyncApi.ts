@@ -2,6 +2,7 @@
 import { signedRequest } from '../auth/authService';
 import type { SignedRequestOptions } from '../auth/authService';
 import type { FileSyncPlaylistData, FileSyncDownloadData, FileSyncUploadResult, SyncOpsDownloadData } from './playlistSyncTypes';
+import { errorText } from '../tauri/invoke';
 
 const LOG = '[PlaylistSync]';
 
@@ -83,7 +84,7 @@ async function signedRequestWithRetry<T>(
       return await signedRequest<T>(action, body, options);
     } catch (err) {
       lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       if (attempt < maxRetries) {
         const delay = FILE_SYNC_RETRY_BASE_DELAY * (attempt + 1);
         logSyncError(`signedRequestWithRetry: ${retryLabel ?? action} 第 ${attempt + 1}/${maxRetries} 次重试（${delay}ms 后）, error=${msg}`);

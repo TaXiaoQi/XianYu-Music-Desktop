@@ -31,6 +31,7 @@ import {
 import SettingHint from './SettingHint.vue';
 import SettingsCloud from './SettingsCloud.vue';
 import PluginConfirmDialog from './plugins/PluginConfirmDialog.vue';
+import { errorText } from '../../services/tauri/invoke';
 
 const authStore = useAuthStore();
 const settingsStore = useSettingsStore();
@@ -400,7 +401,7 @@ function requestOverwrite(action: OverwriteAction) {
       overwriteStats.value = { rows };
     })
     .catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       overwriteStats.value = { rows: [], error: msg };
     })
     .finally(() => {
