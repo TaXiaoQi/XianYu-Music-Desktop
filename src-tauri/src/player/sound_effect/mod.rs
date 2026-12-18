@@ -12,8 +12,8 @@ pub mod pitch; // 变调
 pub mod reverb; // 混响
 pub mod shaper; // 失真整形
 pub mod spatial; // 空间音频
-pub mod controls; // 控制率处理
-pub mod filters; // 滤波器原语
+// controls / filters 已并入 Core 的 dsp 单点（xianyu_core::sound_effect::dsp），
+// 端侧 dsp.rs 仅 re-export，不再单列模块。
 pub mod dsp; // DSP 基础原语
 
 pub use params::*;

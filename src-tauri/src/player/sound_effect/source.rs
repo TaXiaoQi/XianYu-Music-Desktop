@@ -138,8 +138,8 @@ where
     self.modulation_rack.update_params(&effective);
     self.reverb_rack.update_params(&effective);
     self.spatial_rack.update_params(&effective);
-    self.v4a_low.set_passthrough_inline();
-    self.v4a_high.set_passthrough_inline();
+    self.v4a_low.set_passthrough();
+    self.v4a_high.set_passthrough();
   }
 
   fn reset_all(&mut self) {

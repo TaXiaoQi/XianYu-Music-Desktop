@@ -42,12 +42,10 @@ enum SeekAck { // 定位应答
 ///
 /// 无缝拼接（QueueProducer）与跳过静音（SilenceSkipProducer）都实现此性状，
 /// 经 [`BufferedSource`] 接入预读取机制，无需感知 rodio。
-pub trait BlockProducer {
-  /// 产出最多 `max_samples` 个交错 PCM 样本；返回 `None` 表示已到 EOF。
-  fn produce(&mut self, max_samples: usize) -> Option<Vec<f32>>;
-  /// 跳转到指定播放位置。返回 `Ok(())` 表示成功。
-  fn try_seek(&mut self, pos: Duration) -> Result<(), String>;
-}
+/// trait 定义统一在共享 core（xianyu_core::player::buffered_source，移动端
+/// 解码器同一契约），端侧 re-export；下方 SourceBlocks / Box 的实现即是对
+/// core trait 的实现。
+pub use xianyu_core::player::buffered_source::BlockProducer;
 
 /// rodio Source → BlockProducer 适配器：把逐样本拉取的上游攒成块。
 pub struct SourceBlocks<S> {
@@ -86,16 +84,7 @@ where
   }
 }
 
-/// 装箱句柄本身也是块生产者：预拼接载荷经命令通道交接后直接套包装层。
-impl BlockProducer for Box<dyn BlockProducer + Send> {
-  fn produce(&mut self, max_samples: usize) -> Option<Vec<f32>> {
-    (**self).produce(max_samples)
-  }
-
-  fn try_seek(&mut self, pos: Duration) -> Result<(), String> {
-    (**self).try_seek(pos)
-  }
-}
+/// 装箱句柄的产出转发由 trait object 的自动解引用完成，无需额外实现。
 
 pub struct BufferedSource { // BufferedSource
   sample_rx: Receiver<Vec<f32>>,
