@@ -1,13 +1,18 @@
 ﻿# 跨仓共享代码漂移校验（方案 B：各仓保留副本 + 哈希对齐）
-# 清单与脚本三仓各存一份（tools/code_sync/），清单由 -RegenManifest 生成。
 #
-# 用法：
+# 【已退役 2026-12】分叉组收编完成后，端侧共享逻辑全部收敛进 Core 单点
+# （xianyu_core submodule），壳侧仅剩 re-export shim 与 #[tauri::command]
+# 薄包装，不再存在跨仓共享副本。三端一致性防护由 check_core_rev.ps1
+# （Core rev 对齐断言）承担，本脚本保留作回归哨兵：
+#   - 若未来再次出现端侧共享副本，把分组加回 $groups 并 -RegenManifest；
+#   - 清单缺失或分组为空时 -Check 直接放行（0 个共享副本 = 正常态）。
+#
+# 用法（历史保留）：
 #   check_shared_code.ps1                 # 本地跨仓比对（默认，需三仓同级目录）
 #   check_shared_code.ps1 -Check          # 单仓自检：本仓文件 vs 清单哈希（CI 用）
 #   check_shared_code.ps1 -Sync -From mobile   # 以 mobile 为源同步分组文件到其他仓并刷新清单
 #   check_shared_code.ps1 -Root D:\XianYu-Music # 指定三仓共同父目录（默认取本仓上级）
-# 退出码：0 全绿；1 漂移/错误。哈希口径=非空行 Trim 后排序的 SHA256 前 12 位，
-# 与歌词同源维护的多重集合校验同手法（容忍 EOL/BOM/空行差异）。
+# 退出码：0 全绿；1 漂移/错误。哈希口径=非空行 Trim 后排序的 SHA256 前 12 位。
 [CmdletBinding()]
 param(
     [switch]$Check,
@@ -27,29 +32,12 @@ $repos = [ordered]@{
     desktop = [pscustomobject]@{ dir = 'XianYu-Music-Desktop'; src = 'src-tauri/src' }
 }
 
-# 首批只收编已验证对齐的分组；分叉中的文件（ssrf/path_validator/lx_search/toolbox 等）
-# 对齐后再加进来，避免 CI 常红失去信号价值
-$groups = @(
-    [pscustomobject]@{ name = 'playlist_fetcher_core'; files = @(
-        'music/playlist_fetcher/mod.rs', 'music/playlist_fetcher/common.rs',
-        'music/playlist_fetcher/kg.rs', 'music/playlist_fetcher/wy.rs',
-        'music/playlist_fetcher/tx.rs', 'music/playlist_fetcher/kw.rs',
-        'music/playlist_fetcher/qishui.rs') ; repoKeys = @('mobile', 'watch', 'desktop') },
-    [pscustomobject]@{ name = 'playlist_fetcher_orchestrator'; files = @(
-        'music/playlist_fetcher/orchestrator.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'lyric_formats'; files = @(
-        'music/lyric_formats.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'lyrics_tracks'; files = @(
-        'music/lyrics/tracks.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'player_channel_downmix'; files = @(
-        'player/channel_downmix.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'player_silence_skip'; files = @(
-        'player/silence_skip.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'remote_scanner'; files = @(
-        'remote/scanner.rs') ; repoKeys = @('mobile', 'watch') },
-    [pscustomobject]@{ name = 'lyric_fetcher_source_migu'; files = @(
-        'music/lyric_fetcher/source_migu.rs') ; repoKeys = @('mobile', 'watch') }
-)
+# 已退役：共享代码全部收敛进 Core 单点（xianyu_core），端侧共享副本清零。
+# 历史分组（playlist_fetcher_core / lyric_formats / lyrics_tracks /
+# player_channel_downmix / player_silence_skip / remote_scanner /
+# lyric_fetcher_source_migu 等）随 mobile/watch 壳瘦身至 3 文件而全面失效。
+# 未来若新增端侧共享副本，在此按原格式登记分组。
+$groups = @()
 
 function Get-CodeHash([string]$path) {
     if (-not (Test-Path -LiteralPath $path)) { return $null }
@@ -144,7 +132,16 @@ if ($Sync) {
 }
 
 if ($Check) {
+    # 方案 B 退役态：清单缺失或分组为空 = 端侧无共享副本，直接放行
+    if (-not (Test-Path (Get-ManifestPath))) {
+        Write-Host "[shared-code] 清单缺失：方案 B 已退役（共享代码收敛进 Core，由 check_core_rev.ps1 防护）" -ForegroundColor Yellow
+        exit 0
+    }
     $manifest = Read-Manifest
+    if (-not $manifest.groups -or $manifest.groups.Count -eq 0) {
+        Write-Host "[shared-code] 清单分组为空：方案 B 已退役（0 个端侧共享副本，正常态）" -ForegroundColor Yellow
+        exit 0
+    }
     $myKey = $null
     foreach ($k in @($repos.Keys)) { if ($repos[$k].dir -eq $repoName) { $myKey = $k } }
     if (-not $myKey) { throw "无法识别所在仓：$repoName" }
