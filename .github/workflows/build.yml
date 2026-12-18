@@ -30,6 +30,12 @@ jobs:
         shell: pwsh
         run: ./tools/code_sync/check_shared_code.ps1 -Check
 
+      # Core rev 三端对齐（desktop/mobile submodule 与 server git 依赖同 rev，
+      # 漏 bump 一端即语义分叉——排行榜归一化/resolve_plan/凭据账本等三端单点全在 Core）
+      - name: Core rev alignment check
+        shell: pwsh
+        run: ./tools/code_sync/check_core_rev.ps1 -Check
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
