@@ -1,53 +1,15 @@
-//! 多声道 → 立体声下混。
+//! 多声道 → 立体声下混（桌面端 rodio Source 包装层）。
 //!
-//! rodio 不做声道下混，>2 声道流（如伪 6ch「全景声」FLAC）硬灌立体声
-//! 输出设备会直接爆音。此处在样本层按帧混成立体声后放行，混音系数
-//! 参考 ITU-R BS.775。
+//! 帧级混音逻辑（downmix_frame，ITU-R BS.775 系数）统一在共享 core
+//! （xianyu_core::player::channel_downmix），端侧仅 re-export；rodio 不做
+//! 声道下混，>2 声道流（如伪 6ch「全景声」FLAC）硬灌立体声输出设备会直接
+//! 爆音，此包装在样本层按帧混成立体声后放行。
 
 use std::time::Duration;
 
 use rodio::Source;
 
-/// 单帧下混：交错样本帧 → (左, 右)。输入不足 2 声道时原样返回。
-pub fn downmix_frame(frame: &[f32]) -> (f32, f32) {
-    let l = frame.first().copied().unwrap_or(0.0);
-    let r = frame.get(1).copied().unwrap_or(l);
-    match frame.len() {
-        0 | 1 | 2 => (l, r),
-        3 => {
-            // L R C
-            let c = frame[2] * std::f32::consts::FRAC_1_SQRT_2;
-            (l + c, r + c)
-        }
-        4 => {
-            // FL FR BL BR
-            let bl = frame[2] * std::f32::consts::FRAC_1_SQRT_2;
-            let br = frame[3] * std::f32::consts::FRAC_1_SQRT_2;
-            (l + bl, r + br)
-        }
-        6 => {
-            // 5.1（symphonia 布局：FL FR FC LFE SL SR）
-            let c = frame[2] * std::f32::consts::FRAC_1_SQRT_2;
-            let lfe = frame[3] * 0.5;
-            let sl = frame[4] * std::f32::consts::FRAC_1_SQRT_2;
-            let sr = frame[5] * std::f32::consts::FRAC_1_SQRT_2;
-            (l + c + sl + lfe, r + c + sr + lfe)
-        }
-        _ => {
-            // 未知布局兜底：前两声道为基，其余按奇偶对称混入
-            let mut lm = l;
-            let mut rm = r;
-            for (i, s) in frame.iter().enumerate().skip(2) {
-                if i % 2 == 0 {
-                    lm += s * 0.5;
-                } else {
-                    rm += s * 0.5;
-                }
-            }
-            (lm, rm)
-        }
-    }
-}
+pub use xianyu_core::player::channel_downmix::downmix_frame;
 
 /// 把 >2 声道的 f32 交错流逐帧下混为立体声。
 pub struct DownmixSource<S> {
@@ -122,21 +84,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn downmix_5_1_side_layout() {
-        // FL=1.0 FR=0.0 FC=0.5 LFE=0.4 SL=0.6 SR=0.8
-        let frame = [1.0, 0.0, 0.5, 0.4, 0.6, 0.8];
-        let (l, r) = downmix_frame(&frame);
-        let s = std::f32::consts::FRAC_1_SQRT_2;
-        assert!((l - (1.0 + 0.5 * s + 0.6 * s + 0.2)).abs() < 1e-6);
-        assert!((r - (0.0 + 0.5 * s + 0.8 * s + 0.2)).abs() < 1e-6);
-    }
-
-    #[test]
-    fn downmix_stereo_passthrough() {
-        assert_eq!(downmix_frame(&[0.25, -0.5]), (0.25, -0.5));
-    }
 
     #[test]
     fn source_interleaves_frames_in_order() {
