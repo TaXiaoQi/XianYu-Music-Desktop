@@ -2923,6 +2923,11 @@ export const exactEnglishTranslations: Record<string, string> = {
   "· 非交错": "· non-interleaved",
   "连接后本端播放将自动投到设备；AirPlay 音箱可多选组网同播，再次点按已连接音箱即断开。": "Local playback streams to connected devices. Select multiple AirPlay speakers for synchronized multi-room, tap a connected speaker again to disconnect.",
   "已连接 · 点按断开": "Connected · tap to disconnect",
+  // 回收站（SettingsLibrary.vue）
+  "恢复": "Restore",
+  "还有": "There are",
+  "个文件，恢复或清空其一后继续显示": "more files. Restore or empty one to keep browsing.",
+  "回收站为空。删除歌曲时选择「移入回收站」会出现在这里，30 天后自动清理。": "Recycle bin is empty. Songs deleted with \"Move to recycle bin\" selected will appear here and are cleaned up automatically after 30 days.",
   "台设备": " devices",
   "AirPlay 接收端": "AirPlay receiver",
   "作为 AirPlay 音箱被投送": "Receive as an AirPlay speaker",

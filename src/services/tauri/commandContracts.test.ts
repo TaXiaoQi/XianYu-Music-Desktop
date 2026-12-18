@@ -34,11 +34,17 @@ function extractAllowedCommands(source: string): Set<string> {
 function extractContractCommands(source: string): Set<string> {
   const head = source.indexOf('interface TauriCommandMap {');
   if (head === -1) return new Set();
-  const open = source.indexOf('{', head);
+  // 剥离注释后再扫描键名：注释里的 `plugins::resolve_plan` 之类会被 `word:` 规则误认成命令名
+  // （`(^|[^:])` 守卫避免误伤字符串里的 `https://`）
+  const stripped = source
+    .slice(head)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+  const open = stripped.indexOf('{');
   const commands = new Set<string>();
   let depth = 0;
-  for (let i = open; i < source.length; i += 1) {
-    const char = source[i];
+  for (let i = open; i < stripped.length; i += 1) {
+    const char = stripped[i];
     if (char === '{') {
       depth += 1;
     } else if (char === '}') {
@@ -46,11 +52,11 @@ function extractContractCommands(source: string): Set<string> {
       if (depth === 0) break;
     } else if (depth === 1 && /[A-Za-z_]/.test(char)) {
       let end = i;
-      while (end < source.length && /[A-Za-z0-9_]/.test(source[end])) end += 1;
-      const word = source.slice(i, end);
+      while (end < stripped.length && /[A-Za-z0-9_]/.test(stripped[end])) end += 1;
+      const word = stripped.slice(i, end);
       let cursor = end;
-      while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1;
-      if (source[cursor] === ':') commands.add(word);
+      while (cursor < stripped.length && /\s/.test(stripped[cursor])) cursor += 1;
+      if (stripped[cursor] === ':') commands.add(word);
       i = end - 1;
     }
   }

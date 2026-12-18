@@ -400,6 +400,8 @@ export async function resolveLxUrlForSingleQuality(
 ): Promise<LxSingleQualityResolveResult | null> {
   // kg 源按请求档位改写 hash（songmid 恒存在，缓存/去重 key 不受影响）
   const effectiveSongInfo = lxSource === 'kg' ? await withKgQualityHash(songInfo, quality) : songInfo;
+  // qs 原生取流依赖 trackId：缺失直接失败，先于缓存 key 构建返回，避免无谓 IPC
+  if (lxSource === 'qs' && !String(effectiveSongInfo?.songmid ?? '').trim()) return null;
   const cacheKey = await buildLxUrlCacheKey(lxSource, effectiveSongInfo, quality);
   const cached = getLxUrlCacheHit(cacheKey);
   if (cached) {
