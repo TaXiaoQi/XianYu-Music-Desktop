@@ -483,12 +483,20 @@ export const dynamicEnglishTranslations: Array<{
     replace: (_m, g0) => `Root URL and signing key for sign-in, registration, password recovery, etc. When self-hosting, copy the server API and API signing key from the backend dashboard. Default: ${g0}`,
   },
   {
+    pattern: new RegExp("^最多上传 (.+) 个附件$"),
+    replace: (_m, g0) => `Up to ${g0} attachments`,
+  },
+  {
     pattern: new RegExp("^最多上传 (.+) 张图片$"),
     replace: (_m, g0) => `Up to ${g0} images`,
   },
   {
     pattern: new RegExp("^图片 (.+) 超过 8MB，已跳过$"),
     replace: (_m, g0) => `Image ${g0} exceeds 8MB, skipped`,
+  },
+  {
+    pattern: new RegExp("^GIF (.+) 超过 8MB，已跳过$"),
+    replace: (_m, g0) => `GIF ${g0} exceeds 8MB, skipped`,
   },
   {
     pattern: new RegExp("^图片处理失败：(.+)$"),

@@ -1,5 +1,4 @@
 import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
 import { onMounted, onScopeDispose, watch, type Ref } from "vue";
 import { storeToRefs } from "pinia";
 
@@ -23,6 +22,7 @@ import {
     createEqualizerSignature,
 } from "../../services/tauri/playbackApi";
 import { sessionApi } from "../../services/tauri/sessionApi";
+import { tauriInvoke } from "../../services/tauri/invoke";
 import { notificationApi } from "../../services/tauri/notificationApi";
 import { remoteLibraryApi } from "../../services/tauri/remoteLibraryApi";
 import { useCollectionsStore } from "../collections/store";
@@ -671,7 +671,7 @@ export const createPlayerLifecycle = ({
                 return;
             }
             lastSpotlightPath = "";
-            void invoke("spotlight_clear").catch((error) => {
+            void tauriInvoke("spotlight_clear").catch((error) => {
                 console.warn("Failed to clear Spotlight index:", error);
             });
         };
@@ -698,7 +698,7 @@ export const createPlayerLifecycle = ({
                     return;
                 }
                 lastSpotlightPath = path;
-                void invoke("spotlight_index_song", {
+                void tauriInvoke("spotlight_index_song", {
                     path,
                     title: song.title || song.name,
                     artist: song.artist,
@@ -1075,7 +1075,7 @@ export const createPlayerLifecycle = ({
                 spotlightIndexTimer = null;
             }
             lastSpotlightPath = "";
-            void invoke("spotlight_clear").catch(() => {});
+            void tauriInvoke("spotlight_clear").catch(() => {});
             clearInterval(playbackTimePersistTimer);
             dominantColorTaskId += 1;
             dominantColorSignature = "";

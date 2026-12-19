@@ -4,6 +4,15 @@ import { Loader2, Plus, X } from 'lucide-vue-next';
 import { useBanDialog } from '../../composables/useBanDialog';
 import { submitAppeal } from '../../services/domain/usageStats';
 import { submitFeedback } from '../../services/domain/usageStatsReport';
+import {
+  FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE,
+  FEEDBACK_MAX_ATTACHMENTS,
+  FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS,
+  feedbackAttachmentsPayloadChars,
+  fileToFeedbackDataUrl,
+  isVideoUrl,
+} from '../../services/domain/feedbackAttachments';
+import { errorText } from '../../services/tauri/invoke';
 import { useToast } from '../../composables/toast';
 
 const { showToast } = useToast();
@@ -21,7 +30,7 @@ const appealing = ref(false);
 const appealText = ref('');
 const submitting = ref(false);
 const betaSubmitted = ref(false);
-const BETA_MAX_IMAGES = 6;
+const BETA_MAX_IMAGES = FEEDBACK_MAX_ATTACHMENTS;
 const betaImages = ref<string[]>([]);
 const betaImageInput = ref<HTMLInputElement | null>(null);
 const compressingImage = ref(false);
@@ -118,7 +127,7 @@ async function submitAppealHandler() {
     }
     resolveBanDialog(false);
   } catch (error) {
-    showToast(error instanceof Error ? error.message : '申诉提交失败', 'error');
+    showToast(errorText(error), 'error');
   } finally {
     submitting.value = false;
   }
@@ -141,43 +150,6 @@ function startBetaApply() {
   appealing.value = true;
 }
 
-const compressImageToDataUrl = (file: File, maxWidth = 1600, quality = 0.82): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > maxWidth) {
-          height = Math.round(height * (maxWidth / width));
-          width = maxWidth;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas 上下文不可用'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        canvas.width = 0;
-        canvas.height = 0;
-        img.onload = null;
-        img.onerror = null;
-        img.src = '';
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('图片加载失败'));
-      img.src = reader.result as string;
-    };
-    reader.onerror = () => reject(new Error('文件读取失败'));
-    reader.readAsDataURL(file);
-  });
-};
-
 const triggerBetaImageSelect = () => {
   betaImageInput.value?.click();
 };
@@ -188,20 +160,27 @@ const onBetaImageChange = async (event: Event) => {
   input.value = '';
   if (files.length === 0) return;
   if (betaImages.value.length + files.length > BETA_MAX_IMAGES) {
-    showToast(`最多上传 ${BETA_MAX_IMAGES} 张图片`, 'error');
+    showToast(`最多上传 ${BETA_MAX_IMAGES} 个附件`, 'error');
     return;
   }
   compressingImage.value = true;
   try {
     for (const file of files) {
-      if (file.size > 8 * 1024 * 1024) {
-        showToast(`图片 ${file.name} 超过 8MB，已跳过`, 'error');
-        continue;
+      if (betaImages.value.length >= BETA_MAX_IMAGES) break;
+      try {
+        const dataUrl = await fileToFeedbackDataUrl(file);
+        if (
+          feedbackAttachmentsPayloadChars(betaImages.value) + dataUrl.length >
+          FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS
+        ) {
+          showToast(FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE, 'error');
+          break;
+        }
+        betaImages.value.push(dataUrl);
+      } catch (error: any) {
+        showToast(error?.message || '附件处理失败', 'error');
       }
-      betaImages.value.push(await compressImageToDataUrl(file));
     }
-  } catch (error: any) {
-    showToast(`图片处理失败：${error?.message || error}`, 'error');
   } finally {
     compressingImage.value = false;
   }
@@ -233,7 +212,7 @@ async function submitBetaApply() {
     appealing.value = false;
     betaImages.value = [];
   } catch (error) {
-    showToast(error instanceof Error ? error.message : '申请提交失败', 'error');
+    showToast(errorText(error), 'error');
   } finally {
     submitting.value = false;
   }
@@ -283,7 +262,8 @@ async function submitBetaApply() {
             <template v-if="mode === 'beta'">
               <div class="ban-img-row">
                 <div v-for="(img, idx) in betaImages" :key="idx" class="ban-img-item">
-                  <img :src="img" alt="申请附图" class="ban-img-preview" />
+                  <video v-if="isVideoUrl(img)" :src="img" class="ban-img-preview" muted preload="metadata" />
+                  <img v-else :src="img" alt="申请附图" class="ban-img-preview" />
                   <button type="button" class="ban-img-remove" @click="removeBetaImage(idx)">
                     <X class="h-3 w-3" />
                   </button>
@@ -302,7 +282,7 @@ async function submitBetaApply() {
               <input
                 ref="betaImageInput"
                 type="file"
-                accept="image/*"
+                accept="image/*,video/mp4"
                 multiple
                 class="hidden"
                 @change="onBetaImageChange"

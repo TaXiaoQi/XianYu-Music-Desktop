@@ -125,17 +125,39 @@ function doBuild(arch, extraArgs) {
 
 // MSIX 商店版（仅 Windows）。x64 与 ARM64 两条流水线串行，
 // ARM64 的交叉工具链 PATH 由 msix-bridge.js 自动补齐。
-// npm run 场景下 node_modules/.bin 已在 PATH，tauri-windows-bundle 可直接调用。
+// 直接以 node 调 @choochmeque/tauri-windows-bundle 的 CLI 入口，
+// 不依赖 PATH 里有没有 tauri-windows-bundle（全局 `tauri` 命令下
+// node_modules/.bin 不在 PATH，只有 npm run 才会注入）。
 function doMsix(arch) {
   if (!isWin) {
     console.error('[tauri] msix 仅支持在 Windows 上构建。');
     process.exit(1);
   }
   syncVersion();
+  const bundleCli = path.join(
+    projectRoot,
+    'node_modules',
+    '@choochmeque',
+    'tauri-windows-bundle',
+    'dist',
+    'cli.js',
+  );
+  if (!fs.existsSync(bundleCli)) {
+    console.error(
+      `[tauri] 未找到 ${path.relative(projectRoot, bundleCli)}，请先安装依赖（pnpm install / npm install）。`,
+    );
+    process.exit(1);
+  }
   const arches = arch ? [arch] : ['x64', 'arm64'];
   for (const a of arches) {
-    const archArgs = a === 'arm64' ? ' --arch arm64' : '';
-    run(`tauri-windows-bundle build --runner "node scripts/msix-bridge.js"${archArgs}`, [], { shell: true });
+    const archArgs = a === 'arm64' ? ['--arch', 'arm64'] : [];
+    run(process.execPath, [
+      bundleCli,
+      'build',
+      '--runner',
+      'node scripts/msix-bridge.js',
+      ...archArgs,
+    ]);
     run(process.execPath, [path.join(__dirname, 'move-msix.js')]);
   }
 }

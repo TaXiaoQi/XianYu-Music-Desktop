@@ -146,7 +146,7 @@ watch(() => props.plugin, (plugin) => {
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{{ plugin.name }}</div>
                 <div class="text-xs text-gray-500 dark:text-white/55 mt-0.5">
-                  {{ plugin.format === 'lx' ? '落雪格式' : plugin.format === 'anime' ? 'anime 格式' : 'MusicFree 格式' }}
+                  {{ plugin.format === 'lx' ? '落雪格式' : plugin.format === 'anime' ? 'anime 格式' : plugin.format === 'baka' ? 'BakaMusic 格式' : 'MusicFree 格式' }}
                 </div>
               </div>
             </div>

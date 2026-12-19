@@ -10,6 +10,14 @@ import {
 } from '../../services/applicationLogger';
 import { getStoredAuth } from '../../services/auth/authService';
 import { submitFeedback, getMyFeedback, type MyFeedbackItem } from '../../services/domain/usageStats';
+import {
+  FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE,
+  FEEDBACK_MAX_ATTACHMENTS,
+  FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS,
+  feedbackAttachmentsPayloadChars,
+  fileToFeedbackDataUrl,
+  isVideoUrl,
+} from '../../services/domain/feedbackAttachments';
 import { errorText } from '../../services/tauri/invoke';
 
 const { showToast } = useToast();
@@ -21,7 +29,7 @@ const submittingFeedback = ref(false);
 const feedbackAuth = ref(getStoredAuth());
 const attachAllLogs = ref(true);
 const feedbackImages = ref<string[]>([]);
-const maxFeedbackImages = 6;
+const maxFeedbackImages = FEEDBACK_MAX_ATTACHMENTS;
 const feedbackImageInput = ref<HTMLInputElement | null>(null);
 const compressingImage = ref(false);
 const showMyFeedback = ref(false);
@@ -47,43 +55,6 @@ const isFeedbackLoggedIn = computed(() => !!feedbackAuth.value?.user?.ciyuanxi_i
 
 const hasAnyLogs = computed(() => entries.value.length > 0);
 
-const compressImageToDataUrl = (file: File, maxWidth = 1600, quality = 0.82): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > maxWidth) {
-          height = Math.round(height * (maxWidth / width));
-          width = maxWidth;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas 上下文不可用'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        canvas.width = 0;
-        canvas.height = 0;
-        img.onload = null;
-        img.onerror = null;
-        img.src = '';
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('图片加载失败'));
-      img.src = reader.result as string;
-    };
-    reader.onerror = () => reject(new Error('文件读取失败'));
-    reader.readAsDataURL(file);
-  });
-};
-
 const triggerFeedbackImageSelect = () => {
   feedbackImageInput.value?.click();
 };
@@ -94,21 +65,27 @@ const onFeedbackImageChange = async (event: Event) => {
   input.value = '';
   if (files.length === 0) return;
   if (feedbackImages.value.length + files.length > maxFeedbackImages) {
-    showToast(`最多上传 ${maxFeedbackImages} 张图片`, 'error');
+    showToast(`最多上传 ${maxFeedbackImages} 个附件`, 'error');
     return;
   }
   compressingImage.value = true;
   try {
     for (const file of files) {
-      if (file.size > 8 * 1024 * 1024) {
-        showToast(`图片 ${file.name} 超过 8MB，已跳过`, 'error');
-        continue;
+      if (feedbackImages.value.length >= maxFeedbackImages) break;
+      try {
+        const dataUrl = await fileToFeedbackDataUrl(file);
+        if (
+          feedbackAttachmentsPayloadChars(feedbackImages.value) + dataUrl.length >
+          FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS
+        ) {
+          showToast(FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE, 'error');
+          break;
+        }
+        feedbackImages.value.push(dataUrl);
+      } catch (error: any) {
+        showToast(error?.message || '附件处理失败', 'error');
       }
-      const dataUrl = await compressImageToDataUrl(file);
-      feedbackImages.value.push(dataUrl);
     }
-  } catch (error: any) {
-    showToast(`图片处理失败：${error?.message || error}`, 'error');
   } finally {
     compressingImage.value = false;
   }
@@ -119,7 +96,7 @@ const removeFeedbackImage = (index: number) => {
 };
 
 const submitUserFeedback = async () => {
-  if (submittingFeedback.value) return;
+  if (submittingFeedback.value || compressingImage.value) return;
 
   const content = feedbackContent.value.trim();
   const title = feedbackType.value === 'suggestion' ? '功能建议' : feedbackType.value === 'beta' ? '内测申请' : '问题反馈';
@@ -172,7 +149,7 @@ const openMyFeedback = async () => {
   try {
     myFeedbackList.value = await getMyFeedback();
   } catch (error: any) {
-    showToast(`获取反馈失败：${error?.message || error}`, 'error');
+    showToast(`获取反馈失败：${errorText(error)}`, 'error');
   } finally {
     loadingMyFeedback.value = false;
   }
@@ -311,7 +288,7 @@ const myFeedbackTypeLabel = (type: string): string => {
         <div class="feedback-images">
           <div class="fb-img-head">
             <span class="text-xs text-gray-500 dark:text-white/45">
-              上传图片（可选，最多 {{ maxFeedbackImages }} 张）
+              上传截图 / GIF / 视频（可选，最多 {{ maxFeedbackImages }} 个）
             </span>
             <button
               type="button"
@@ -321,12 +298,19 @@ const myFeedbackTypeLabel = (type: string): string => {
             >
               <Plus v-if="!compressingImage" class="h-3.5 w-3.5" />
               <Loader2 v-else class="h-3.5 w-3.5 animate-spin" />
-              {{ compressingImage ? '处理中…' : '添加图片' }}
+              {{ compressingImage ? '处理中…' : '添加附件' }}
             </button>
           </div>
           <div v-if="feedbackImages.length > 0" class="fb-img-grid">
             <div v-for="(img, idx) in feedbackImages" :key="idx" class="fb-img-item">
-              <img :src="img" alt="反馈图片预览" class="fb-img-preview" />
+              <video
+                v-if="isVideoUrl(img)"
+                :src="img"
+                class="fb-img-preview"
+                muted
+                preload="metadata"
+              />
+              <img v-else :src="img" alt="反馈附件预览" class="fb-img-preview" />
               <button type="button" class="fb-img-remove" @click="removeFeedbackImage(idx)">
                 <X class="h-3 w-3" />
               </button>
@@ -335,7 +319,7 @@ const myFeedbackTypeLabel = (type: string): string => {
           <input
             ref="feedbackImageInput"
             type="file"
-            accept="image/*"
+            accept="image/*,video/mp4"
             multiple
             class="hidden"
             @change="onFeedbackImageChange"
@@ -345,7 +329,7 @@ const myFeedbackTypeLabel = (type: string): string => {
         <div class="flex flex-wrap gap-3">
           <button
             type="button"
-            :disabled="submittingFeedback"
+            :disabled="submittingFeedback || compressingImage"
             class="inline-flex items-center gap-2 rounded-xl border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 shadow-sm transition hover:border-[#EC4141]/25 hover:bg-white/30 disabled:cursor-wait disabled:opacity-55 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/8"
             @click="submitUserFeedback"
           >
@@ -405,7 +389,8 @@ const myFeedbackTypeLabel = (type: string): string => {
                             class="fb-my-resolve-img"
                             @click="openFbViewer(item.resolveImages, ri)"
                           >
-                            <img :src="rimg" alt="处理图片" loading="lazy" />
+                            <video v-if="isVideoUrl(rimg)" :src="rimg" muted preload="metadata" />
+                            <img v-else :src="rimg" alt="处理图片" loading="lazy" />
                           </div>
                         </div>
                       </div>
@@ -418,14 +403,23 @@ const myFeedbackTypeLabel = (type: string): string => {
                       </div>
                     </div>
                     <div v-if="item.images && item.images.length > 0" class="fb-my-right" @click="openFbViewer(item.images, 0)">
-                      <img
-                        v-for="(img, i) in item.images"
-                        :key="i"
-                        :src="img"
-                        alt="反馈图片"
-                        class="fb-my-img"
-                        :style="fbStackStyle(i, item.images.length)"
-                      />
+                      <template v-for="(img, i) in item.images" :key="i">
+                        <video
+                          v-if="isVideoUrl(img)"
+                          :src="img"
+                          class="fb-my-img"
+                          muted
+                          preload="metadata"
+                          :style="fbStackStyle(i, item.images.length)"
+                        />
+                        <img
+                          v-else
+                          :src="img"
+                          alt="反馈图片"
+                          class="fb-my-img"
+                          :style="fbStackStyle(i, item.images.length)"
+                        />
+                      </template>
                       <span v-if="item.images.length > 1" class="fb-my-count">{{ item.images.length }}</span>
                     </div>
                   </div>
@@ -454,8 +448,15 @@ const myFeedbackTypeLabel = (type: string): string => {
           >
             <ChevronLeft class="h-7 w-7" />
           </button>
+          <video
+            v-if="fbViewerList[fbViewerIndex] && isVideoUrl(fbViewerList[fbViewerIndex])"
+            :src="fbViewerList[fbViewerIndex]"
+            class="fb-viewer-img"
+            controls
+            autoplay
+          />
           <img
-            v-if="fbViewerList[fbViewerIndex]"
+            v-else-if="fbViewerList[fbViewerIndex]"
             :src="fbViewerList[fbViewerIndex]"
             alt="反馈图片预览"
             class="fb-viewer-img"
@@ -901,14 +902,16 @@ html.dark .fb-my-reply-reject,
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: #fff;
 }
-.fb-my-resolve-img img {
+.fb-my-resolve-img img,
+.fb-my-resolve-img video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
   transition: transform 140ms ease;
 }
-.fb-my-resolve-img:hover img {
+.fb-my-resolve-img:hover img,
+.fb-my-resolve-img:hover video {
   transform: scale(1.06);
 }
 html.dark .fb-my-resolve-img,

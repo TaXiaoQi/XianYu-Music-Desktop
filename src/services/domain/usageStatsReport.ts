@@ -3,6 +3,11 @@ import { APP_VERSION } from '../../../version';
 import { signedRequest, getStoredAuth } from '../auth/authService';
 import { errorText } from '../tauri/invoke';
 import {
+  FEEDBACK_MAX_REQUEST_ESTIMATED_BYTES,
+  FEEDBACK_PAYLOAD_TOO_LARGE_MESSAGE,
+  feedbackAttachmentsPayloadChars,
+} from './feedbackAttachments';
+import {
   getDeviceId,
   getDeviceInfo,
   enrichSystemInfo,
@@ -229,6 +234,14 @@ export async function submitFeedback(
   if (options.errorLogs) payload.error_logs = options.errorLogs;
   if (options.allLogs) payload.all_logs = options.allLogs;
   if (options.images && options.images.length > 0) payload.images = options.images;
+
+  // 服务端 submit_feedback 请求体上限 32MB；超限会被直接丢弃 body，
+  // 这里按附件 base64 字符数 + 日志 UTF-8 最坏 3 字节/字符估算，提前给出可读错误。
+  const attachmentChars = feedbackAttachmentsPayloadChars(options.images ?? []);
+  const logChars = (options.errorLogs?.length ?? 0) + (options.allLogs?.length ?? 0);
+  if (attachmentChars + logChars * 3 + 4096 > FEEDBACK_MAX_REQUEST_ESTIMATED_BYTES) {
+    throw new Error(FEEDBACK_PAYLOAD_TOO_LARGE_MESSAGE);
+  }
 
   const data = await signedRequest<{ id: string | number }>('submit_feedback', payload);
   return Number(data.id);

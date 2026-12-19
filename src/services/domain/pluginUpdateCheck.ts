@@ -101,13 +101,16 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     try { return new URL(u).origin + new URL(u).pathname; } catch { return u; }
   };
   const matchSubscriptionItem = (
-    item: { url: string; name?: string },
+    item: { url: string; name?: string; platform?: string },
     filePath: string,
     pluginName: string,
   ): boolean => {
+    // 优先精确 URL（含 &p= 平台段）；再按插件名精确匹配；
+    // 去 query 相等只作最后兜底——baka 清单里同 base 的 5 个平台条目
+    // 去 query 后都等于订阅链接，裸用它会让所有插件命中第一条（跨平台串包）。
     if (item.url === filePath) return true;
-    if (stripUrlQuery(item.url) !== '' && stripUrlQuery(item.url) === stripUrlQuery(filePath)) return true;
     if (pluginName && item.name && item.name.trim() === pluginName.trim()) return true;
+    if (stripUrlQuery(item.url) !== '' && stripUrlQuery(item.url) === stripUrlQuery(filePath)) return true;
     return false;
   };
 
