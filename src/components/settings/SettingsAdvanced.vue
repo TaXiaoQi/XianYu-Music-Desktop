@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { FileDown, FileUp, Loader2, Trash2, UploadCloud, X } from 'lucide-vue-next';
@@ -70,6 +71,7 @@ let pendingEncryptedRaw: unknown = null;
 let unlistenDragDrop: UnlistenFn | null = null;
 let unlistenDragOver: UnlistenFn | null = null;
 let unlistenDragLeave: UnlistenFn | null = null;
+let dragListenersDisposed = false;
 
 const confirmDeleteLogs = () => {
   clearLogs();
@@ -155,8 +157,10 @@ async function handleImportFilePick() {
   try {
     const selected = await open({
       multiple: false,
-      title: importMode.value === 'app' ? '选择应用备份文件' : '选择备份文件',
-      filters: [{ name: '备份文件', extensions: ['json', 'zip', 'lxmc'] }],
+      title: importMode.value === 'app'
+        ? toEnglishWhenEnglish('选择应用备份文件')
+        : toEnglishWhenEnglish('选择备份文件'),
+      filters: [{ name: toEnglishWhenEnglish('备份文件'), extensions: ['json', 'zip', 'lxmc'] }],
     });
     if (typeof selected !== 'string') return;
     await processImportFile(selected);
@@ -296,13 +300,17 @@ async function processImportFile(filePath: string) {
 }
 
 onMounted(async () => {
-  unlistenDragOver = await listen('tauri://drag-over', () => {
+  const stopDragOver = await listen('tauri://drag-over', () => {
     if (showImportModal.value) isDragOver.value = true;
   });
-  unlistenDragLeave = await listen('tauri://drag-leave', () => {
+  if (dragListenersDisposed) stopDragOver();
+  else unlistenDragOver = stopDragOver;
+  const stopDragLeave = await listen('tauri://drag-leave', () => {
     isDragOver.value = false;
   });
-  unlistenDragDrop = await listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
+  if (dragListenersDisposed) stopDragLeave();
+  else unlistenDragLeave = stopDragLeave;
+  const stopDragDrop = await listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
     isDragOver.value = false;
     if (!showImportModal.value || importModalBusy.value) return;
 
@@ -317,9 +325,12 @@ onMounted(async () => {
       showToast('请拖入 .json / .zip / .lxmc 格式的备份文件', 'error');
     }
   });
+  if (dragListenersDisposed) stopDragDrop();
+  else unlistenDragDrop = stopDragDrop;
 });
 
 onUnmounted(() => {
+  dragListenersDisposed = true;
   unlistenDragDrop?.();
   unlistenDragOver?.();
   unlistenDragLeave?.();

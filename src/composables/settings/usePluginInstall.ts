@@ -1,4 +1,5 @@
 import { ref, watch, onUnmounted } from 'vue';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 import type { ComputedRef, Ref } from 'vue';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -97,25 +98,32 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
   let unlistenDragDrop: UnlistenFn | null = null;
   let unlistenDragOver: UnlistenFn | null = null;
   let unlistenDragLeave: UnlistenFn | null = null;
+  let dragListenersDisposed = false;
 
   onUnmounted(() => {
+    dragListenersDisposed = true;
     unlistenDragDrop?.();
     unlistenDragOver?.();
     unlistenDragLeave?.();
   });
 
   async function setupDragDropListeners() {
-    unlistenDragOver = await listen('tauri://drag-over', () => {
+    const stopDragOver = await listen('tauri://drag-over', () => {
       if (showInstallFromFilePanel.value) {
         isDragOverDropZone.value = true;
       }
     });
+    // 组件可能在 listen() resolve 前就被卸载：直接反注册，避免监听器泄漏。
+    if (dragListenersDisposed) stopDragOver();
+    else unlistenDragOver = stopDragOver;
 
-    unlistenDragLeave = await listen('tauri://drag-leave', () => {
+    const stopDragLeave = await listen('tauri://drag-leave', () => {
       isDragOverDropZone.value = false;
     });
+    if (dragListenersDisposed) stopDragLeave();
+    else unlistenDragLeave = stopDragLeave;
 
-    unlistenDragDrop = await listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
+    const stopDragDrop = await listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
       isDragOverDropZone.value = false;
       if (!showInstallFromFilePanel.value) return;
 
@@ -152,6 +160,8 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
         progress.complete(`已处理 ${pluginFiles.length} 个插件文件`, 'success');
       }
     });
+    if (dragListenersDisposed) stopDragDrop();
+    else unlistenDragDrop = stopDragDrop;
   }
 
   async function installFromFilePath(filePath: string) {
@@ -173,11 +183,11 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
   async function handleInstallFromFile() {
     try {
       const selected = await openDialog({
-        title: '选择插件文件',
+        title: toEnglishWhenEnglish('选择插件文件'),
         filters: [
-          { name: '插件文件', extensions: ['js', 'json'] },
-          { name: 'JavaScript 插件', extensions: ['js'] },
-          { name: 'JSON 插件索引', extensions: ['json'] },
+          { name: toEnglishWhenEnglish('插件文件'), extensions: ['js', 'json'] },
+          { name: toEnglishWhenEnglish('JavaScript 插件'), extensions: ['js'] },
+          { name: toEnglishWhenEnglish('JSON 插件索引'), extensions: ['json'] },
         ],
         multiple: false,
       });

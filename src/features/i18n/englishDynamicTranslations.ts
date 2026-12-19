@@ -27,6 +27,24 @@ const localizeAvatarSkipBits = (raw: string): string =>
     )
     .join(', ');
 
+/** 音质档位名（`QUALITY_META.label`），英文译名与设置页 ENGLISH_QUALITY_LABELS 一致。 */
+const QUALITY_LABEL_EN: Record<string, string> = {
+  低清: 'Low',
+  普通: 'Standard',
+  中等: 'Medium',
+  高解析度: 'Hi-Res',
+  黑胶: 'Vinyl',
+  杜比全景声: 'Dolby Atmos',
+  DTS音质: 'DTS',
+  臻品音质: 'Premium',
+  空间音频: 'Spatial Audio',
+  臻品全景声: 'Premium Atmos',
+  '臻品全景声 916': 'Premium Atmos 916',
+  臻品母带: 'Master',
+};
+const localizeQualityLabel = (raw: string): string =>
+  QUALITY_LABEL_EN[raw.trim()] ?? raw;
+
 /** 歌单同步摘要（`上传 1 个歌单，下载 2 个歌单`）。 */
 const localizeSyncPlaylistDetail = (raw: string): string =>
   raw
@@ -35,6 +53,18 @@ const localizeSyncPlaylistDetail = (raw: string): string =>
       part
         .replace(/^上传 (\d+) 个歌单$/, 'uploaded $1 playlists')
         .replace(/^下载 (\d+) 个歌单$/, 'downloaded $1 playlists'),
+    )
+    .join(', ');
+
+/** 插件同步摘要（`上传 1 个插件，同步 2 个订阅，恢复 3 个插件`）。 */
+const localizePluginSyncParts = (raw: string): string =>
+  raw
+    .split('，')
+    .map((part) =>
+      part
+        .replace(/^上传 (\d+) 个插件$/, 'uploaded $1 plugins')
+        .replace(/^同步 (\d+) 个订阅$/, 'synced $1 subscriptions')
+        .replace(/^恢复 (\d+) 个插件$/, 'restored $1 plugins'),
     )
     .join(', ');
 
@@ -315,26 +345,27 @@ export const dynamicEnglishTranslations: Array<{
   {
     pattern: /^下载完成（实际下载音质：(.+)）（含歌词、含封面）$/,
     replace: (_m, quality) =>
-      `Download complete (actual quality: ${quality}, with lyrics and cover)`,
+      `Download complete (actual quality: ${localizeQualityLabel(quality)}, with lyrics and cover)`,
   },
   {
     pattern: /^下载完成（实际下载音质：(.+)）（含歌词）$/,
     replace: (_m, quality) =>
-      `Download complete (actual quality: ${quality}, with lyrics)`,
+      `Download complete (actual quality: ${localizeQualityLabel(quality)}, with lyrics)`,
   },
   {
     pattern: /^下载完成（实际下载音质：(.+)）（含封面）$/,
     replace: (_m, quality) =>
-      `Download complete (actual quality: ${quality}, with cover)`,
+      `Download complete (actual quality: ${localizeQualityLabel(quality)}, with cover)`,
   },
   {
     pattern: /^下载完成（实际下载音质：(.+)）$/,
-    replace: (_m, quality) => `Download complete (actual quality: ${quality})`,
+    replace: (_m, quality) =>
+      `Download complete (actual quality: ${localizeQualityLabel(quality)})`,
   },
   {
     pattern: /^下载完成（实际下载音质：(.+)）(.*)$/,
     replace: (_m, quality, suffix) =>
-      `Download complete (actual quality: ${quality})${suffix}`,
+      `Download complete (actual quality: ${localizeQualityLabel(quality)})${suffix}`,
   },
   {
     pattern: /^下载完成（含歌词、含封面）$/,
@@ -406,6 +437,49 @@ export const dynamicEnglishTranslations: Array<{
   {
     pattern: /^接续播放：曲库中未找到「(.*)」$/,
     replace: (_m, name) => `Resume playback: "${name}" not found in library`,
+  },
+  {
+    // 系统通知（notificationApi 调用点已做语言感知翻译）与独立文案复用。
+    pattern: /^曲库中未找到「(.*)」$/,
+    replace: (_m, name) => `Song "${name}" not found in library`,
+  },
+  {
+    pattern: /^插件「(.+)」发现新版本，可在应用内处理$/,
+    replace: (_m, name) =>
+      `A new version of plugin "${name}" is available; handle it in the app`,
+  },
+  {
+    pattern: /^(\d+) 首歌曲移入回收站失败$/,
+    replace: (_m, count) => `${count} songs failed to move to the recycle bin`,
+  },
+  {
+    pattern: /^您的累计听歌时长已被清理，将从零开始重新累计。\n\n清除原因：([\s\S]+)$/,
+    replace: (_m, reason) =>
+      `Your cumulative listening time has been reset and will start over.\n\nReason: ${reason}`,
+  },
+  {
+    pattern: /^插件同步完成：(.+)$/,
+    replace: (_m, detail) => `Plugin sync complete: ${localizePluginSyncParts(detail)}`,
+  },
+  {
+    pattern: /^已成功移动 (\d+) 首歌曲到 (.+)$/,
+    replace: (_m, count, target) => `Moved ${count} songs to ${target}`,
+  },
+  {
+    pattern: /^已永久删除 (\d+) 首本地歌曲$/,
+    replace: (_m, count) => `Permanently deleted ${count} local songs`,
+  },
+  {
+    pattern: /^已移入回收站 (\d+) 首本地歌曲$/,
+    replace: (_m, count) => `Moved ${count} local songs to the recycle bin`,
+  },
+  {
+    pattern: /^已覆盖上传 (\d+) 首收藏歌曲$/,
+    replace: (_m, count) => `Overwrote ${count} favorite songs in the cloud`,
+  },
+  {
+    pattern: /^已覆盖下载 (\d+) 首收藏歌曲$/,
+    replace: (_m, count) => `Overwrote ${count} favorite songs from the cloud`,
   },
   {
     pattern: /^参数设置失败[:：]\s*(.+)$/,
@@ -962,10 +1036,6 @@ export const dynamicEnglishTranslations: Array<{
     replace: (_m, g0, g1) => `Installed ${g1} plugins from ${g0}`,
   },
   {
-    pattern: new RegExp("^从 (.+) 安装 (.+) 个插件\\$\\{result\\.failCount \\?$"),
-    replace: (_m, g0, g1) => `Installed ${g1} plugins from ${g0}`,
-  },
-  {
     pattern: new RegExp("^同步完成: 共安装 (.+) 个插件，(.+) 个订阅失败$"),
     replace: (_m, g0, g1) => `Sync complete: installed ${g0} plugins, ${g1} subscriptions failed`,
   },
@@ -1243,7 +1313,7 @@ export const dynamicEnglishTranslations: Array<{
   },
   {
     pattern: new RegExp("^（实际下载音质：(.+)）$"),
-    replace: (_m, g0) => `(Actual download quality: ${g0})`,
+    replace: (_m, g0) => `(Actual download quality: ${localizeQualityLabel(g0)})`,
   },
   {
     pattern: new RegExp("^下载完成(.+)(.+)$"),

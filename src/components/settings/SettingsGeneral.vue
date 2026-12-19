@@ -17,6 +17,7 @@ import { useI18n } from '../../features/i18n';
 import { usePerformanceMode } from '../../composables/usePerformanceMode';
 import { AUDIO_FILE_ASSOCIATION_EXTENSIONS, audioFileAssociationLabel } from '../../features/settings/audioFileAssociations';
 import type { AppLanguage, PerformanceMode } from '../../types';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 
 const { settings, patchSettings } = useSettings();
 const {
@@ -307,7 +308,7 @@ const patchStreamCacheSize = (event: Event) => {
 };
 
 const chooseStreamCacheDir = async () => {
-  const selected = await open({ directory: true, multiple: false, title: '选择缓存目录' });
+  const selected = await open({ directory: true, multiple: false, title: toEnglishWhenEnglish('选择缓存目录') });
   if (selected && typeof selected === 'string') {
     settings.value.audio.streamCacheDir = selected;
     void playbackApi.setStreamCacheDir(selected);

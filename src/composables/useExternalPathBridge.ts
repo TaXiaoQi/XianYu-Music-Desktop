@@ -1,4 +1,4 @@
-import { listen } from '@tauri-apps/api/event';
+import { listen, type EventCallback } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { onMounted, onUnmounted, ref } from 'vue';
 
@@ -94,6 +94,7 @@ export function useExternalPathBridge(bridgeOptions: ExternalPathBridgeContract)
 
   let pathTaskChain: Promise<void> = Promise.resolve();
   const detachFns: Array<() => void> = [];
+  let listenersDisposed = false;
 
   /** 外部路径处理必须串行，后到的批次排在前一批完成之后。 */
   const queueExternalPaths = (paths: string[], source: ExternalPathSource) => {
@@ -144,8 +145,19 @@ export function useExternalPathBridge(bridgeOptions: ExternalPathBridgeContract)
   };
 
   const bindDragAndOpenListeners = async () => {
-    detachFns.push(
-      await listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
+    // 组件可能在 listen() resolve 前就被卸载：注册完直接反注册，避免监听器泄漏。
+    const register = async <T,>(
+      event: string,
+      handler: EventCallback<T>,
+    ) => {
+      const detach = await listen<T>(event, handler);
+      if (listenersDisposed) detach();
+      else detachFns.push(detach);
+    };
+
+    await register<{ paths: string[] }>(
+      'tauri://drag-drop',
+      async (event) => {
         dragActive.value = false;
         if (modalDragInterceptActive.value) return;
         const paths = event.payload?.paths ?? [];
@@ -153,31 +165,24 @@ export function useExternalPathBridge(bridgeOptions: ExternalPathBridgeContract)
           return;
         }
         await queueExternalPaths(paths, 'drop');
-      }),
+      },
     );
+    await register('tauri://drag-over', () => {
+      if (modalDragInterceptActive.value) return;
+      dragActive.value = true;
+    });
 
-    detachFns.push(
-      await listen('tauri://drag-over', () => {
-        if (modalDragInterceptActive.value) return;
-        dragActive.value = true;
-      }),
-    );
+    await register('tauri://drag-leave', () => {
+      dragActive.value = false;
+    });
 
-    detachFns.push(
-      await listen('tauri://drag-leave', () => {
-        dragActive.value = false;
-      }),
-    );
-
-    detachFns.push(
-      await listen('app:open-paths', async () => {
-        await drainPendingOpenPaths();
-        if (uiStore.isMiniMode) {
-          return;
-        }
-        await revealMainWindowAfterExternalPaths();
-      }),
-    );
+    await register('app:open-paths', async () => {
+      await drainPendingOpenPaths();
+      if (uiStore.isMiniMode) {
+        return;
+      }
+      await revealMainWindowAfterExternalPaths();
+    });
   };
 
   /** 开机自启且勾选「启动时最小化到托盘」时不亮主窗，转交 App.vue 的托盘睡眠簿记。 */
@@ -216,6 +221,7 @@ export function useExternalPathBridge(bridgeOptions: ExternalPathBridgeContract)
   });
 
   onUnmounted(() => {
+    listenersDisposed = true;
     detachFns.forEach(detach => detach());
   });
 

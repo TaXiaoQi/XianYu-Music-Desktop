@@ -14,6 +14,7 @@ import ToolboxSetupStage from './ToolboxSetupStage.vue';
 import ToolboxPreprocessPreview from './ToolboxPreprocessPreview.vue';
 import ToolboxRenamePreview from './ToolboxRenamePreview.vue';
 import ToolboxRefreshPreview from './ToolboxRefreshPreview.vue';
+import { toEnglishWhenEnglish } from '../../../features/i18n';
 
 type FlowStage = 'setup' | 'preprocess' | 'tagging' | 'rename' | 'refresh';
 
@@ -194,7 +195,7 @@ const pickTargetFolder = async () => {
     const chosen = await open({
       directory: true,
       multiple: false,
-      title: '选择要整理的目标文件夹',
+      title: toEnglishWhenEnglish('选择要整理的目标文件夹'),
     });
 
     if (chosen && typeof chosen === 'string') {

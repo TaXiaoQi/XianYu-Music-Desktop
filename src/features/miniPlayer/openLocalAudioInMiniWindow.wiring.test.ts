@@ -98,7 +98,7 @@ describe('打开本地音频默认 mini 小窗：打开链路接线', () => {
   });
 
   it('运行期 app:open-paths 事件：未进入 mini 时由前端补揭示主窗', () => {
-    const listenerIdx = externalPathSource.indexOf("listen('app:open-paths'");
+    const listenerIdx = externalPathSource.indexOf("register('app:open-paths'");
     const revealIdx = externalPathSource.indexOf('revealMainWindowAfterExternalPaths();');
     expect(listenerIdx).toBeGreaterThan(-1);
     expect(revealIdx).toBeGreaterThan(listenerIdx);

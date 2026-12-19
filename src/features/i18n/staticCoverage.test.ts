@@ -36,6 +36,8 @@ const TOAST_CALLEES = new Set([
     "openDoneDialog",
     "showMessage",
     "flash",
+    // MasterPanel、useHomeBatchActions 等用本地 notify(text, kind) 出口包装 toast。
+    "notify",
 ]);
 const TOAST_HANDLE_METHODS = new Set(["update", "complete", "fail"]);
 const TOAST_HANDLE_RECEIVER_RE = /(progress|toast)/i;

@@ -23,6 +23,7 @@ import { cloudProviderById, cloudProviders } from '../../services/cloud/cloudReg
 import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';
 import { listAllCloudAudio } from '../../services/cloud/cloudScopedQuery';
 import { cloudFileToSong } from '../../features/library/cloudFolderTree';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 
 type TabType = 'create' | 'networkImport' | 'localFolderImport' | 'backupImport';
 
@@ -336,7 +337,7 @@ const handleChooseLocalFolder = async () => {
     const selected = await open({
       directory: true,
       multiple: false,
-      title: '选择包含音乐的文件夹',
+      title: toEnglishWhenEnglish('选择包含音乐的文件夹'),
     });
     if (typeof selected === 'string') {
       localFolderPath.value = selected;
@@ -354,13 +355,13 @@ const handleChooseBackupFile = async () => {
   try {
     const selected = await open({
       multiple: false,
-      title: '选择备份/播放列表文件',
+      title: toEnglishWhenEnglish('选择备份/播放列表文件'),
       filters: [
-        { name: '所有支持的格式', extensions: SUPPORTED_IMPORT_EXTENSIONS },
-        { name: 'JSON 备份', extensions: ['json'] },
-        { name: 'ZIP 压缩包', extensions: ['zip'] },
-        { name: 'M3U 播放列表', extensions: ['m3u', 'm3u8'] },
-        { name: '椒盐音乐导出', extensions: ['txt'] },
+        { name: toEnglishWhenEnglish('所有支持的格式'), extensions: SUPPORTED_IMPORT_EXTENSIONS },
+        { name: toEnglishWhenEnglish('JSON 备份'), extensions: ['json'] },
+        { name: toEnglishWhenEnglish('ZIP 压缩包'), extensions: ['zip'] },
+        { name: toEnglishWhenEnglish('M3U 播放列表'), extensions: ['m3u', 'm3u8'] },
+        { name: toEnglishWhenEnglish('椒盐音乐导出'), extensions: ['txt'] },
       ],
     });
     if (typeof selected === 'string') {

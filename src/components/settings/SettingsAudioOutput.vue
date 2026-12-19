@@ -488,6 +488,7 @@ const exclusiveModeLabelEn = IS_MACOS_PLATFORM
 const exclusiveLabelInline = IS_MACOS_PLATFORM ? exclusiveModeLabel : ` ${exclusiveModeLabel}`;
 const wasapiExclusiveSideEffectTip = '开启后会独占播放设备：其他软件可能无声；设备断开或被占用时会自动回退默认播放。';
 let unlistenAudioOutput: UnlistenFn | null = null;
+let audioOutputListenerDisposed = false;
 
 // --- macOS 聚合设备（多台输出设备同步输出） ---
 const aggregateDeviceNames = ref<string[]>([]);
@@ -781,12 +782,16 @@ onMounted(async () => {
     console.warn('Failed to load audio output devices:', error);
   });
   await loadAudioDeviceFormats();
-  unlistenAudioOutput = await listen<AudioOutputStatus>('audio-output-device-changed', event => {
+  const stop = await listen<AudioOutputStatus>('audio-output-device-changed', event => {
     applyAudioOutputStatus(event.payload);
   });
+  // 组件可能在 listen() resolve 前就被卸载：直接反注册，避免监听器泄漏。
+  if (audioOutputListenerDisposed) stop();
+  else unlistenAudioOutput = stop;
 });
 
 onScopeDispose(() => {
+  audioOutputListenerDisposed = true;
   unlistenAudioOutput?.();
   unlistenAudioOutput = null;
 });

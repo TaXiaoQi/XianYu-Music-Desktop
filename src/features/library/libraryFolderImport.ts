@@ -1,4 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog';
+import { toEnglishWhenEnglish } from '../i18n';
 import { storeToRefs } from 'pinia';
 
 import { fileApi } from '../../services/tauri/fileApi';
@@ -34,7 +35,7 @@ export const createLibraryFolderImport = ({
       const selectedPath = await open({
         directory: true,
         multiple: false,
-        title: '选择要导入的根目录',
+        title: toEnglishWhenEnglish('选择要导入的根目录'),
       });
 
       if (!selectedPath || typeof selectedPath !== 'string') return;

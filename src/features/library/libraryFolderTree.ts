@@ -1,4 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog';
+import { toEnglishWhenEnglish } from '../i18n';
 import { storeToRefs } from 'pinia';
 
 import { useLibraryStore } from './store';
@@ -254,7 +255,7 @@ export const createLibraryFolderTree = ({
       const selected = await open({
         directory: true,
         multiple: false,
-        title: '选择要添加到音乐库的文件夹',
+        title: toEnglishWhenEnglish('选择要添加到音乐库的文件夹'),
       });
 
       if (!selected || typeof selected !== 'string') {

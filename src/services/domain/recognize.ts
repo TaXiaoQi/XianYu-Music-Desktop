@@ -72,7 +72,17 @@ export function describeRecognizeError(error: unknown): {
     cancelled: boolean;
     message: string;
 } {
-    const message = normalizeCommandError(error).message.trim();
+    // null/undefined、无 message 的普通对象经 `String()` 会变成
+    // "null"/"undefined"/"[object Object]"，直接按无信息处理，
+    // 避免把这类字面量当成错误文案展示。
+    const message =
+        error === null ||
+        error === undefined ||
+        (typeof error === 'object' &&
+            !(error instanceof Error) &&
+            typeof (error as { message?: unknown }).message !== 'string')
+            ? ""
+            : normalizeCommandError(error).message.trim();
     return {
         cancelled: message === RECOGNIZE_CANCELLED,
         message: message || "识别过程出错",

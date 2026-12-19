@@ -7,6 +7,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { useToast } from '../../composables/toast';
 import { audioConvertApi, type FfmpegDetection } from '../../services/tauri/audioConvertApi';
 import { audioTrimApi, type TrimAudioResult } from '../../services/tauri/audioTrimApi';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 
 const toast = useToast();
 
@@ -49,6 +50,7 @@ function pushLog(line: string) {
 }
 
 let unlistenLog: (() => void) | null = null;
+let logListenerDisposed = false;
 
 const roundedDuration = computed(() =>
   totalDuration.value > 0 ? Math.max(totalDuration.value, 0.1) : 1,
@@ -131,8 +133,8 @@ const pickFfmpeg = async () => {
   try {
     const selected = await open({
       multiple: false,
-      title: '选择 ffmpeg.exe 可执行文件',
-      filters: [{ name: 'ffmpeg 可执行文件', extensions: ['exe'] }],
+      title: toEnglishWhenEnglish('选择 ffmpeg.exe 可执行文件'),
+      filters: [{ name: toEnglishWhenEnglish('ffmpeg 可执行文件'), extensions: ['exe'] }],
     });
     if (selected && typeof selected === 'string') {
       ffmpegPath.value = selected;
@@ -164,8 +166,8 @@ const pickInput = async () => {
   try {
     const selected = await open({
       multiple: false,
-      title: '选择要裁剪的音频文件',
-      filters: [{ name: '音频文件', extensions: AUDIO_EXTENSIONS }],
+      title: toEnglishWhenEnglish('选择要裁剪的音频文件'),
+      filters: [{ name: toEnglishWhenEnglish('音频文件'), extensions: AUDIO_EXTENSIONS }],
     });
     if (!selected || typeof selected !== 'string') return;
     inputPath.value = selected;
@@ -197,7 +199,7 @@ const pickOutputDir = async () => {
     const selected = await open({
       directory: true,
       multiple: false,
-      title: '选择裁剪输出目录',
+      title: toEnglishWhenEnglish('选择裁剪输出目录'),
     });
     if (selected && typeof selected === 'string') outputDir.value = selected;
   } catch (e: any) {
@@ -258,13 +260,17 @@ const resetAll = () => {
 
 onMounted(async () => {
   await checkFfmpeg();
-  unlistenLog = await listen<{ inputPath: string; line: string }>('toolbox-trim-log', (e) => {
+  const stop = await listen<{ inputPath: string; line: string }>('toolbox-trim-log', (e) => {
     if (!trimming.value) return;
     pushLog(e.payload.line);
   });
+  // 组件可能在 listen() resolve 前就被卸载：直接反注册，避免监听器泄漏。
+  if (logListenerDisposed) stop();
+  else unlistenLog = stop;
 });
 
 onUnmounted(() => {
+  logListenerDisposed = true;
   stopPreview();
   unlistenLog?.();
 });

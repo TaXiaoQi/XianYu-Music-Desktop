@@ -16,6 +16,7 @@ import { probeSizesForKeys } from '../../services/domain/qualitySizeMeta';
 import { formatFileSize } from '../../utils/format';
 import { ALL_QUALITY_KEYS, QUALITY_META } from '../../types';
 import type { Song, DownloadFileNameStyle, DownloadQuality, QualityKey } from '../../types';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 
 const props = defineProps<{
   visible: boolean;
@@ -300,7 +301,7 @@ watch(
 onUnmounted(abortProbe);
 
 const chooseDir = async () => {
-  const selected = await open({ directory: true, multiple: false, title: '选择下载目录' });
+  const selected = await open({ directory: true, multiple: false, title: toEnglishWhenEnglish('选择下载目录') });
   if (selected && typeof selected === 'string') {
     downloadDir.value = selected;
   }

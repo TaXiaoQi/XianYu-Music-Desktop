@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, ref } from 'vue';
+import { toEnglishWhenEnglish } from '../../../features/i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { libraryApi } from '../../../services/tauri/libraryApi';
@@ -52,6 +53,7 @@ export function useAvatarWriter(target: () => ArtistCatalogItem | undefined) {
   const task = ref<TagWriteProgress | null>(null);
   let runningTaskId: string | null = null;
   let stopProgress: UnlistenFn | null = null;
+  let disposed = false;
 
   const persist = async (imagePath: string, alsoWriteTags: boolean) => {
     const entry = target();
@@ -103,10 +105,10 @@ export function useAvatarWriter(target: () => ArtistCatalogItem | undefined) {
     const picked = await open({
       multiple: false,
       directory: false,
-      title: '选择歌手头像',
+      title: toEnglishWhenEnglish('选择歌手头像'),
       filters: [
         {
-          name: '图片',
+          name: toEnglishWhenEnglish('图片'),
           extensions: ['jpg', 'jpeg', 'png', 'webp'],
         },
       ],
@@ -125,7 +127,7 @@ export function useAvatarWriter(target: () => ArtistCatalogItem | undefined) {
   };
 
   onMounted(async () => {
-    stopProgress = await listen<any>('artist-avatar:write-tags-progress', (event) => {
+    const stop = await listen<any>('artist-avatar:write-tags-progress', (event) => {
       const payload = event.payload;
       if (!runningTaskId || payload.taskId !== runningTaskId) return;
 
@@ -170,9 +172,13 @@ export function useAvatarWriter(target: () => ArtistCatalogItem | undefined) {
       task.value = null;
       saving.value = false;
     });
+    // 组件可能在 listen() resolve 前就被卸载：直接反注册，避免监听器泄漏。
+    if (disposed) stop();
+    else stopProgress = stop;
   });
 
   onUnmounted(() => {
+    disposed = true;
     if (stopProgress) {
       stopProgress();
       stopProgress = null;

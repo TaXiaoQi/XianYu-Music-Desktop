@@ -36,4 +36,19 @@ describe('describeRecognizeError', () => {
       message: '识别过程出错',
     });
   });
+
+  it('falls back for null, undefined and bare objects instead of String() literals', () => {
+    expect(describeRecognizeError(null)).toEqual({
+      cancelled: false,
+      message: '识别过程出错',
+    });
+    expect(describeRecognizeError(undefined)).toEqual({
+      cancelled: false,
+      message: '识别过程出错',
+    });
+    expect(describeRecognizeError({})).toEqual({
+      cancelled: false,
+      message: '识别过程出错',
+    });
+  });
 });

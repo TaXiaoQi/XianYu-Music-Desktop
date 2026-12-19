@@ -30,6 +30,7 @@ import { AMLL_COVER_CENTER_RATIO, AMLL_FONT_SCALE_BOOST, AMLL_LINE_GAP_BOOST, AM
 import { useI18n } from '../../features/i18n';
 import { getLyricsStylePanelPosition } from './lyricsStylePanelPosition';
 import { errorText } from '../../services/tauri/invoke';
+import { toEnglishWhenEnglish } from '../../features/i18n';
 
 const props = defineProps<{
   coverHidden?: boolean;
@@ -344,8 +345,8 @@ const pickBackgroundImage = async () => {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const picked = await open({
     multiple: false,
-    title: '选择背景图片',
-    filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }],
+    title: toEnglishWhenEnglish('选择背景图片'),
+    filters: [{ name: toEnglishWhenEnglish('图片'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }],
   });
   if (picked && typeof picked === 'string') {
     stylePrefs.customBackgroundImage = picked;

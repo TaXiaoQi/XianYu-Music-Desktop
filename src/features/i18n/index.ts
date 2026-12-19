@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia';
 
 import type { AppLanguage } from '../../types';
 import { useSettingsStore } from '../settings/store';
+import { toEnglish } from './english';
 import { toTraditional } from './traditional';
 
 const zhCN = {
@@ -766,4 +767,22 @@ export const useI18n = (): I18nContext => {
     isTraditional: computed(() => language.value === 'zh-TW'),
     t: (key, params) => translate(language.value, key, params),
   };
+};
+
+/**
+ * 非 DOM 场景（系统通知、原生文件对话框的标题/过滤器名）的语言感知翻译：
+ * 这些文本不经过页面 DOM，observer 翻译不到，只能在调用点处理。
+ * 仅英文界面翻译，其余语言原样返回（toEnglish 对无中文文本本身也是恒等）。
+ */
+export const toEnglishWhenEnglish = (text: string): string => {
+  try {
+    const { settings } = storeToRefs(useSettingsStore());
+    if (resolveLanguage(settings.value.language ?? 'zh-CN') !== 'en-US') {
+      return text;
+    }
+  } catch {
+    // Pinia 未就绪（极早期调用）时按源语言原样返回。
+    return text;
+  }
+  return toEnglish(text);
 };

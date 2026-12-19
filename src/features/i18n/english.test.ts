@@ -27,6 +27,18 @@ describe("legacy English interface translations", () => {
         expect(toEnglish("重新发送 (15s)")).toBe("Resend (15s)");
     });
 
+    it("localizes embedded quality labels inside download toasts", () => {
+        expect(toEnglish("下载完成（实际下载音质：高解析度）")).toBe(
+            "Download complete (actual quality: Hi-Res)",
+        );
+        expect(toEnglish("下载完成（实际下载音质：普通）（含歌词、含封面）")).toBe(
+            "Download complete (actual quality: Standard, with lyrics and cover)",
+        );
+        expect(toEnglish("下载完成（实际下载音质：臻品全景声 916）")).toBe(
+            "Download complete (actual quality: Premium Atmos 916)",
+        );
+    });
+
     it("does not alter unknown text or user metadata", () => {
         expect(hasEnglishTranslation("本地音乐")).toBe(true);
         expect(toEnglish("稻香")).toBe("稻香");
