@@ -73,14 +73,21 @@ export async function signedRequest<T>(
   const fetchTimeoutMs = options?.fetchTimeoutMs;
   const skipToken = options?.skipToken === true;
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => {
+    timeoutId = setTimeout(() => {
       reject(new Error(`请求超时（${timeoutMs / 1000}s），action=${action}`));
     }, timeoutMs);
   });
 
-  return Promise.race([
-    requestAction<T>(action, body, fetchTimeoutMs, skipToken),
-    timeoutPromise,
-  ]);
+  try {
+    return await Promise.race([
+      requestAction<T>(action, body, fetchTimeoutMs, skipToken),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
 }

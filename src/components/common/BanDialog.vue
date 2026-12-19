@@ -34,11 +34,15 @@ const BETA_MAX_IMAGES = FEEDBACK_MAX_ATTACHMENTS;
 const betaImages = ref<string[]>([]);
 const betaImageInput = ref<HTMLInputElement | null>(null);
 const compressingImage = ref(false);
+// 每次关闭弹窗或重新选择文件都会推进 epoch，使仍在压缩的旧循环在 await 后尽快退出，
+// 避免关闭后把附件/提示写回下一次打开的弹窗。
+let betaImageEpoch = 0;
 
 watch(
   () => banDialogState.value.visible,
   (visible) => {
     if (!visible) {
+      betaImageEpoch++;
       appealing.value = false;
       appealText.value = '';
       submitting.value = false;
@@ -165,14 +169,18 @@ const onBetaImageChange = async (event: Event) => {
     return;
   }
   if (files.length > remaining) {
-    showToast(`最多上传 ${BETA_MAX_IMAGES} 个附件`, 'error');
+    showToast(`最多还能上传 ${remaining} 个附件`, 'error');
   }
+  const epoch = ++betaImageEpoch;
+  const isCurrent = () => epoch === betaImageEpoch && banDialogState.value.visible;
   compressingImage.value = true;
   try {
     for (const file of files) {
+      if (!isCurrent()) return;
       if (betaImages.value.length >= BETA_MAX_IMAGES) break;
       try {
         const dataUrl = await fileToFeedbackDataUrl(file);
+        if (!isCurrent()) return;
         if (
           feedbackAttachmentsPayloadChars(betaImages.value) + dataUrl.length >
           FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS
@@ -182,11 +190,12 @@ const onBetaImageChange = async (event: Event) => {
         }
         betaImages.value.push(dataUrl);
       } catch (error: any) {
-        showToast(error?.message || '附件处理失败', 'error');
+        if (!isCurrent()) return;
+        showToast(errorText(error) || '附件处理失败', 'error');
       }
     }
   } finally {
-    compressingImage.value = false;
+    if (isCurrent()) compressingImage.value = false;
   }
 };
 

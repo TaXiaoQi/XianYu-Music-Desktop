@@ -18,8 +18,8 @@ import {
     recognizeSystemAudio,
     cancelRecognizeSystemAudio,
     buildRecognizeSong,
+    describeRecognizeError,
     RECOGNIZE_MAX_SECONDS,
-    RECOGNIZE_CANCELLED,
     type RecognizeMatch,
 } from "../../services/domain/recognize";
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -104,11 +104,12 @@ async function startRecognition() {
             errorMsg.value = "未识别到歌曲，请确认系统正在播放音乐";
         }
     } catch (err) {
-        if (err instanceof Error && err.message === RECOGNIZE_CANCELLED) {
+        const { cancelled, message } = describeRecognizeError(err);
+        if (cancelled) {
             return;
         }
         status.value = "failed";
-        errorMsg.value = err instanceof Error ? err.message : "识别过程出错";
+        errorMsg.value = message;
         console.error("[Recognize] 识别失败:", err);
     } finally {
         if (recordingTimer) {

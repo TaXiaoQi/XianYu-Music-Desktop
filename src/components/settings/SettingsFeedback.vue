@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onUnmounted } from 'vue';
 import { ChevronLeft, ChevronRight, History, Loader2, Plus, X } from 'lucide-vue-next';
 
 import { useToast } from '../../composables/toast';
@@ -32,6 +32,11 @@ const feedbackImages = ref<string[]>([]);
 const maxFeedbackImages = FEEDBACK_MAX_ATTACHMENTS;
 const feedbackImageInput = ref<HTMLInputElement | null>(null);
 const compressingImage = ref(false);
+// 重新选择文件或组件卸载后推进 epoch，让旧的压缩循环在 await 后尽快退出。
+let feedbackImageEpoch = 0;
+onUnmounted(() => {
+  feedbackImageEpoch++;
+});
 const showMyFeedback = ref(false);
 const showDoneDialog = ref(false);
 const doneMessage = ref('');
@@ -70,14 +75,18 @@ const onFeedbackImageChange = async (event: Event) => {
     return;
   }
   if (files.length > remaining) {
-    showToast(`最多上传 ${maxFeedbackImages} 个附件`, 'error');
+    showToast(`最多还能上传 ${remaining} 个附件`, 'error');
   }
+  const epoch = ++feedbackImageEpoch;
+  const isCurrent = () => epoch === feedbackImageEpoch;
   compressingImage.value = true;
   try {
     for (const file of files) {
+      if (!isCurrent()) return;
       if (feedbackImages.value.length >= maxFeedbackImages) break;
       try {
         const dataUrl = await fileToFeedbackDataUrl(file);
+        if (!isCurrent()) return;
         if (
           feedbackAttachmentsPayloadChars(feedbackImages.value) + dataUrl.length >
           FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS
@@ -87,11 +96,12 @@ const onFeedbackImageChange = async (event: Event) => {
         }
         feedbackImages.value.push(dataUrl);
       } catch (error: any) {
-        showToast(error?.message || '附件处理失败', 'error');
+        if (!isCurrent()) return;
+        showToast(errorText(error) || '附件处理失败', 'error');
       }
     }
   } finally {
-    compressingImage.value = false;
+    if (isCurrent()) compressingImage.value = false;
   }
 };
 

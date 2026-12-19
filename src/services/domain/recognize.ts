@@ -1,4 +1,5 @@
 import { recognizeApi } from "../tauri/recognizeApi";
+import { normalizeCommandError } from "../tauri/invoke";
 import type { RecognizeResponseContract } from "../tauri/contracts";
 import type { LxSearchResultItem } from "./lxMusicSdk";
 import type { Song } from "../../types";
@@ -62,6 +63,21 @@ interface RecognizeResponseBody {
 }
 export const RECOGNIZE_MAX_SECONDS = 10;
 export const RECOGNIZE_CANCELLED = "识别已取消";
+
+/**
+ * 归一化识别失败原因。tauriInvoke reject 的是 CommandError 普通对象，
+ * 不能依赖 `instanceof Error`；后端取消时 message 固定为 RECOGNIZE_CANCELLED。
+ */
+export function describeRecognizeError(error: unknown): {
+    cancelled: boolean;
+    message: string;
+} {
+    const message = normalizeCommandError(error).message.trim();
+    return {
+        cancelled: message === RECOGNIZE_CANCELLED,
+        message: message || "识别过程出错",
+    };
+}
 
 export async function recognizeSystemAudio(): Promise<RecognizeMatch[]> {
     const response = await recognizeApi.recognizeSystemAudio();

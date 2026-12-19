@@ -1,7 +1,385 @@
+const localizeBackupParts = (raw: string): string =>
+  raw
+    .split('、')
+    .map((part) =>
+      part
+        .replace(/^(\d+) 个歌单$/, '$1 playlists')
+        .replace(/^收藏 (\d+) 首$/, '$1 favorites')
+        .replace(/^(\d+) 个插件$/, '$1 plugins')
+        .replace(/^最近播放 (\d+) 条$/, '$1 recent plays')
+        .replace(/^设置$/, 'settings'),
+    )
+    .join(', ');
+
 export const dynamicEnglishTranslations: Array<{
   pattern: RegExp;
   replace: (...matches: string[]) => string;
 }> = [
+  {
+    pattern: /^已本地化\s*(\d+)\s*个远程插件$/,
+    replace: (_m, count) => `Localized ${count} remote plugins`,
+  },
+  {
+    pattern: /^最多还能上传\s*(\d+)\s*个附件$/,
+    replace: (_m, count) => `You can add ${count} more attachments`,
+  },
+  {
+    pattern: /^已完全同步：新增\s*(\d+)\s*首，移除\s*(\d+)\s*首$/,
+    replace: (_m, added, removed) =>
+      `Fully synced: ${added} added, ${removed} removed`,
+  },
+  {
+    pattern: /^已新增\s*(\d+)\s*首歌曲$/,
+    replace: (_m, count) => `Added ${count} songs`,
+  },
+  {
+    pattern: /^更新失败[：:]\s*(.+)$/,
+    replace: (_m, error) => `Update failed: ${error}`,
+  },
+  {
+    pattern: /^已断开「(.+)」$/,
+    replace: (_m, name) => `Disconnected "${name}"`,
+  },
+  {
+    pattern: /^已连接「(.+)」，播放歌曲即可投屏$/,
+    replace: (_m, name) => `Connected to "${name}". Play a song to cast`,
+  },
+  {
+    pattern: /^断开「(.+)」失败$/,
+    replace: (_m, name) => `Failed to disconnect "${name}"`,
+  },
+  {
+    pattern: /^连接「(.+)」失败$/,
+    replace: (_m, name) => `Failed to connect to "${name}"`,
+  },
+  {
+    pattern: /^读取网盘文件夹失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to read cloud folder: ${error}`,
+  },
+  {
+    pattern: /^已保存\s*(\d+)\s*个文件夹$/,
+    replace: (_m, count) => `Saved ${count} folders`,
+  },
+  {
+    pattern: /^导入失败：密码错误或备份已损坏（(.+)）$/,
+    replace: (_m, detail) => `Import failed: wrong password or corrupted backup (${detail})`,
+  },
+  {
+    pattern: /^已导入 (.+)$/,
+    replace: (_m, parts) => `Imported ${localizeBackupParts(parts)}`,
+  },
+  {
+    pattern: /^已导出\s*(.+)$/,
+    replace: (_m, parts) => `Exported ${localizeBackupParts(parts)}`,
+  },
+  {
+    pattern: /^转换完成：成功\s*(\d+)\s*个，失败\s*(\d+)\s*个$/,
+    replace: (_m, ok, failed) =>
+      `Conversion complete: ${ok} succeeded, ${failed} failed`,
+  },
+  {
+    pattern: /^转换完成：成功\s*(\d+)\s*个$/,
+    replace: (_m, ok) => `Conversion complete: ${ok} succeeded`,
+  },
+  {
+    pattern: /^转换失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Conversion failed: ${error}`,
+  },
+  {
+    pattern: /^选择 ffmpeg 失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to select ffmpeg: ${error}`,
+  },
+  {
+    pattern: /^选择目录失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to select folder: ${error}`,
+  },
+  {
+    pattern: /^探测时长失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to probe duration: ${error}`,
+  },
+  {
+    pattern: /^裁剪失败：未知错误$/,
+    replace: () => 'Trim failed: Unknown error',
+  },
+  {
+    pattern: /^裁剪失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Trim failed: ${error}`,
+  },
+  {
+    pattern: /^裁剪完成[：:]\s*(.+)$/,
+    replace: (_m, detail) => `Trim complete: ${detail}`,
+  },
+  {
+    pattern: /^试听失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Preview failed: ${error}`,
+  },
+  {
+    pattern: /^已恢复 (.+) 个文件，重新扫描曲库后可见$/,
+    replace: (_m, count) =>
+      `Restored ${count} files; rescan the library to see them`,
+  },
+  {
+    pattern: /^已恢复 (.+)，重新扫描曲库后可见$/,
+    replace: (_m, name) => `Restored ${name}; rescan the library to see it`,
+  },
+  {
+    pattern: /^已永久删除\s*(\d+)\s*个文件$/,
+    replace: (_m, count) => `Permanently deleted ${count} files`,
+  },
+  {
+    pattern: /^恢复失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Restore failed: ${error}`,
+  },
+  {
+    pattern: /^清空失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Empty failed: ${error}`,
+  },
+  {
+    pattern: /^启用完成\s*(\d+)\s*个，失败\s*(\d+)\s*个$/,
+    replace: (_m, ok, failed) => `Enabled ${ok}, ${failed} failed`,
+  },
+  {
+    pattern: /^关闭完成\s*(\d+)\s*个，失败\s*(\d+)\s*个$/,
+    replace: (_m, ok, failed) => `Disabled ${ok}, ${failed} failed`,
+  },
+  {
+    pattern: /^已从云端移除\s*(\d+)\s*个插件，本机保留$/,
+    replace: (_m, count) =>
+      `Removed ${count} plugins from the cloud; kept locally`,
+  },
+  {
+    pattern: /^已从本机删除\s*(\d+)\s*个插件（云端保留）$/,
+    replace: (_m, count) =>
+      `Deleted ${count} plugins locally (kept in the cloud)`,
+  },
+  {
+    pattern: /^已关闭\s*(\d+)\s*个插件$/,
+    replace: (_m, count) => `Disabled ${count} plugins`,
+  },
+  {
+    pattern: /^已删除\s*(\d+)\s*个插件$/,
+    replace: (_m, count) => `Deleted ${count} plugins`,
+  },
+  {
+    pattern: /^已删除「(.+)」音源并解绑\s*(\d+)\s*个账号$/,
+    replace: (_m, name, count) =>
+      `Deleted source "${name}" and unbound ${count} accounts`,
+  },
+  {
+    pattern: /^已启用\s*(\d+)$/,
+    replace: (_m, count) => `Enabled ${count}`,
+  },
+  {
+    pattern: /^已禁用\s*(\d+)$/,
+    replace: (_m, count) => `Disabled ${count}`,
+  },
+  {
+    pattern: /^已(启用|禁用)\s*(\d+)\s*个插件$/,
+    replace: (_m, action, count) =>
+      `${action === '启用' ? 'Enabled' : 'Disabled'} ${count} plugins`,
+  },
+  {
+    pattern: /^已(启用|禁用)\s*(\d+)\s*个，(\d+)\s*个失败$/,
+    replace: (_m, action, ok, failed) =>
+      `${action === '启用' ? 'Enabled' : 'Disabled'} ${ok}, ${failed} failed`,
+  },
+  {
+    pattern: /^(.+) 即将上线，敬请期待$/,
+    replace: (_m, name) => `${name} is coming soon`,
+  },
+  {
+    pattern: /^已取消导入（已处理\s*(\d+)\/(\d+)）$/,
+    replace: (_m, processed, total) =>
+      `Import cancelled (${processed}/${total} processed)`,
+  },
+  {
+    pattern: /^已处理\s*(\d+)\s*个插件文件$/,
+    replace: (_m, count) => `Processed ${count} plugin files`,
+  },
+  {
+    pattern: /^成功导入\s*(\d+)\s*个插件: (.+)，(\d+)\s*个失败$/,
+    replace: (_m, count, names, failed) =>
+      `Imported ${count} plugins: ${names}; ${failed} failed`,
+  },
+  {
+    pattern: /^成功导入\s*(\d+)\s*个插件: (.+)$/,
+    replace: (_m, count, names) => `Imported ${count} plugins: ${names}`,
+  },
+  {
+    pattern: /^成功安装插件: (.+)$/,
+    replace: (_m, name) => `Plugin installed: ${name}`,
+  },
+  {
+    pattern: /^(.+): 安装失败$/,
+    replace: (_m, name) => `${name}: installation failed`,
+  },
+  {
+    pattern: /^插件加载失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Plugin load failed: ${error}`,
+  },
+  {
+    pattern: /^正在导入 未命名插件 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) =>
+      `Importing unnamed plugin (${current}/${total})`,
+  },
+  {
+    pattern: /^正在导入 (.+) \((\d+)\/(\d+)\)$/,
+    replace: (_m, name, current, total) =>
+      `Importing ${name} (${current}/${total})`,
+  },
+  {
+    pattern: /^正在导入插件 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) => `Importing plugins (${current}/${total})`,
+  },
+  {
+    pattern: /^正在导入插件文件 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) =>
+      `Importing plugin files (${current}/${total})`,
+  },
+  {
+    pattern: /^正在同步 订阅 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) => `Syncing subscriptions (${current}/${total})`,
+  },
+  {
+    pattern: /^正在同步订阅 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) => `Syncing subscriptions (${current}/${total})`,
+  },
+  {
+    pattern: /^正在同步订阅 (.+)\.\.\.$/,
+    replace: (_m, name) => `Syncing subscription ${name}...`,
+  },
+  {
+    pattern: /^正在同步 (.+) \((\d+)\/(\d+)\)$/,
+    replace: (_m, name, current, total) =>
+      `Syncing ${name} (${current}/${total})`,
+  },
+  {
+    pattern: /^正在安装 (.+) \((\d+)\/(\d+)\)$/,
+    replace: (_m, name, current, total) =>
+      `Installing ${name} (${current}/${total})`,
+  },
+  {
+    pattern: /^正在安装插件 \((\d+)\/(\d+)\)$/,
+    replace: (_m, current, total) => `Installing plugins (${current}/${total})`,
+  },
+  {
+    pattern: /^云端移除失败，已仅从本机移除订阅 (.+)$/,
+    replace: (_m, name) =>
+      `Cloud removal failed; removed subscription locally only: ${name}`,
+  },
+  {
+    pattern: /^从 (.+) 安装失败: 无可安装插件$/,
+    replace: (_m, source) =>
+      `Installation from ${source} failed: no installable plugins`,
+  },
+  {
+    pattern: /^从 (.+) 安装失败[:：]\s*(.+)$/,
+    replace: (_m, source, error) =>
+      `Installation from ${source} failed: ${error}`,
+  },
+  {
+    pattern: /^获取公告失败：未知错误$/,
+    replace: () => 'Failed to fetch announcement: Unknown error',
+  },
+  {
+    pattern: /^获取公告失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to fetch announcement: ${error}`,
+  },
+  {
+    pattern: /^下载完成（实际下载音质：(.+)）（含歌词、含封面）$/,
+    replace: (_m, quality) =>
+      `Download complete (actual quality: ${quality}, with lyrics and cover)`,
+  },
+  {
+    pattern: /^下载完成（实际下载音质：(.+)）（含歌词）$/,
+    replace: (_m, quality) =>
+      `Download complete (actual quality: ${quality}, with lyrics)`,
+  },
+  {
+    pattern: /^下载完成（实际下载音质：(.+)）（含封面）$/,
+    replace: (_m, quality) =>
+      `Download complete (actual quality: ${quality}, with cover)`,
+  },
+  {
+    pattern: /^下载完成（实际下载音质：(.+)）$/,
+    replace: (_m, quality) => `Download complete (actual quality: ${quality})`,
+  },
+  {
+    pattern: /^下载完成（实际下载音质：(.+)）(.*)$/,
+    replace: (_m, quality, suffix) =>
+      `Download complete (actual quality: ${quality})${suffix}`,
+  },
+  {
+    pattern: /^下载完成（含歌词、含封面）$/,
+    replace: () => 'Download complete (with lyrics and cover)',
+  },
+  {
+    pattern: /^下载完成（含歌词）$/,
+    replace: () => 'Download complete (with lyrics)',
+  },
+  {
+    pattern: /^下载完成（含封面）$/,
+    replace: () => 'Download complete (with cover)',
+  },
+  {
+    pattern: /^开始下载：未知歌曲$/,
+    replace: () => 'Starting download: Unknown song',
+  },
+  {
+    pattern: /^开始下载[：:]\s*(.+)$/,
+    replace: (_m, name) => `Starting download: ${name}`,
+  },
+  {
+    pattern: /^歌单同步完成[：:]\s*(.+)$/,
+    replace: (_m, detail) => `Playlist sync complete: ${detail}`,
+  },
+  {
+    pattern: /^已创建歌单「导入的歌单」，共\s*(\d+)\s*首歌曲$/,
+    replace: (_m, count) =>
+      `Created playlist "Imported playlist" with ${count} songs`,
+  },
+  {
+    pattern: /^已切换到 (.+) 音源$/,
+    replace: (_m, source) => `Switched to ${source}`,
+  },
+  {
+    pattern: /^已自动切换到 (.+) 音源$/,
+    replace: (_m, source) => `Automatically switched to ${source}`,
+  },
+  {
+    pattern: /^接续播放：曲库中未找到「(.*)」$/,
+    replace: (_m, name) => `Resume playback: "${name}" not found in library`,
+  },
+  {
+    pattern: /^参数设置失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to save parameters: ${error}`,
+  },
+  {
+    pattern: /^已跳过并禁用插件[:：]\s*(.+)$/,
+    replace: (_m, name) => `Skipped and disabled plugin: ${name}`,
+  },
+  {
+    pattern: /^打开插件编辑器失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Failed to open plugin editor: ${error}`,
+  },
+  {
+    pattern: /^插件扫描失败[:：]\s*(.+)$/,
+    replace: (_m, error) => `Plugin scan failed: ${error}`,
+  },
+  {
+    pattern: /^已从云端移除\s*(\d+)\s*首收藏，本机保留$/,
+    replace: (_m, count) =>
+      `Removed ${count} favorites from the cloud; kept locally`,
+  },
+  {
+    pattern: /^已从本机移除\s*(\d+)\s*首收藏（云端保留）$/,
+    replace: (_m, count) =>
+      `Removed ${count} favorites locally (kept in the cloud)`,
+  },
+  {
+    pattern: /^已移除\s*(\d+)\s*首收藏$/,
+    replace: (_m, count) => `Removed ${count} favorites`,
+  },
   {
     pattern: /^已添加\s*(\d+)\s*首歌曲到播放队列$/,
     replace: (_match, count) => `Added ${count} songs to the queue`,
