@@ -24,6 +24,7 @@ import type { LyricsStorageSource } from "../../services/tauri/contracts";
 import { appApi } from "../../services/tauri/appApi";
 import { downloadApi } from "../../services/tauri/downloadApi";
 import { lyricsApi } from "../../services/tauri/lyricsApi";
+import { errorText } from "../../services/tauri/invoke";
 import { blankTrackEditForm, type TrackEditForm } from "./songInfo/editForm";
 import InfoColumnHeader from "./songInfo/InfoColumnHeader.vue";
 import InfoHero from "./songInfo/InfoHero.vue";
@@ -156,7 +157,7 @@ const readEditableLyrics = (path: string) =>
             lyrics: "",
             source: "empty" as LyricsStorageSource,
             sourcePath: null,
-            error: String(error),
+            error: errorText(error),
         }));
 
 watch(
@@ -372,7 +373,7 @@ const persistLyrics = async () => {
         lyricsOrigin.value = saved.source;
         lyricsOriginFile.value = saved.sourcePath;
     } catch (error) {
-        lyricsIssue.value = String(error);
+        lyricsIssue.value = errorText(error);
     } finally {
         lyricsSaving.value = false;
     }
@@ -494,7 +495,7 @@ const persistSongInfo = async () => {
         syncDraftFromTrack();
         showToast("歌曲信息已保存", "success");
     } catch (error) {
-        const message = String(error);
+        const message = errorText(error);
         headEditError.value = message;
         showToast(`保存歌曲信息失败: ${message}`, "error");
     } finally {

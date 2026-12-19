@@ -159,9 +159,13 @@ const onBetaImageChange = async (event: Event) => {
   const files = Array.from(input.files ?? []);
   input.value = '';
   if (files.length === 0) return;
-  if (betaImages.value.length + files.length > BETA_MAX_IMAGES) {
+  const remaining = BETA_MAX_IMAGES - betaImages.value.length;
+  if (remaining <= 0) {
     showToast(`最多上传 ${BETA_MAX_IMAGES} 个附件`, 'error');
     return;
+  }
+  if (files.length > remaining) {
+    showToast(`最多上传 ${BETA_MAX_IMAGES} 个附件`, 'error');
   }
   compressingImage.value = true;
   try {

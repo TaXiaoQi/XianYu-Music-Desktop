@@ -243,7 +243,11 @@ export async function submitFeedback(
     throw new Error(FEEDBACK_PAYLOAD_TOO_LARGE_MESSAGE);
   }
 
-  const data = await signedRequest<{ id: string | number }>('submit_feedback', payload);
+  // 大附件（16MB 视频 base64 后约 22MB）在慢网下可能超过默认 30s，放宽到与壁纸上传同档
+  const data = await signedRequest<{ id: string | number }>('submit_feedback', payload, {
+    fetchTimeoutMs: 90_000,
+    timeoutMs: 95_000,
+  });
   return Number(data.id);
 }
 

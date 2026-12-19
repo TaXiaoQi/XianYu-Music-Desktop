@@ -64,9 +64,13 @@ const onFeedbackImageChange = async (event: Event) => {
   const files = Array.from(input.files ?? []);
   input.value = '';
   if (files.length === 0) return;
-  if (feedbackImages.value.length + files.length > maxFeedbackImages) {
+  const remaining = maxFeedbackImages - feedbackImages.value.length;
+  if (remaining <= 0) {
     showToast(`最多上传 ${maxFeedbackImages} 个附件`, 'error');
     return;
+  }
+  if (files.length > remaining) {
+    showToast(`最多上传 ${maxFeedbackImages} 个附件`, 'error');
   }
   compressingImage.value = true;
   try {

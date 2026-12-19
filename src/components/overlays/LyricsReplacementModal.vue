@@ -6,6 +6,7 @@ import { LoaderCircle, X } from "lucide-vue-next";
 import type { Song } from "../../types";
 import { useToast } from "../../composables/toast";
 import { lyricsApi } from "../../services/tauri/lyricsApi";
+import { errorText } from "../../services/tauri/invoke";
 import {
     applyLyricsReplacement,
     createDefaultLyricsSearchQuery,
@@ -149,7 +150,7 @@ const handleUpload = async () => {
         showToast("歌词已更改", "success");
         emit("close");
     } catch (error) {
-        operationError.value = String(error);
+        operationError.value = errorText(error);
     } finally {
         isUploading.value = false;
     }
@@ -172,7 +173,7 @@ const handleSearch = async () => {
         pluginGroups.value = groups;
         activePluginId.value = groups[0]?.pluginId ?? "";
     } catch (error) {
-        if (requestId === searchRequestId) operationError.value = String(error);
+        if (requestId === searchRequestId) operationError.value = errorText(error);
     } finally {
         if (requestId === searchRequestId) isSearching.value = false;
     }
@@ -189,7 +190,7 @@ const handleApplyCandidate = async (candidate: LyricsSearchCandidate) => {
         showToast(`已应用“${candidate.title}”的歌词`, "success");
         emit("close");
     } catch (error) {
-        operationError.value = String(error);
+        operationError.value = errorText(error);
     } finally {
         applyingCandidateId.value = "";
     }

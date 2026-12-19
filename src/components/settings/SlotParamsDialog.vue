@@ -9,6 +9,7 @@ import {
   getPluginPresets,
   loadPreset,
 } from '../../services/tauri/pluginHostApi';
+import { errorText } from '../../services/tauri/invoke';
 import RangeSlider from '../common/RangeSlider.vue';
 import { useToast } from '../../composables/toast';
 import type {
@@ -78,7 +79,7 @@ const load = async () => {
     for (const entry of valueList) values[entry.index] = entry;
     loaded.value = true;
   } catch (err) {
-    error.value = t('pluginHost.paramsReadFailed', { err: String(err) });
+    error.value = t('pluginHost.paramsReadFailed', { err: errorText(err) });
   } finally {
     loading.value = false;
   }
@@ -126,7 +127,7 @@ const handlePresetChange = async (next: number) => {
       Object.fromEntries(valueList.map(v => [v.index, v.value])),
     );
   } catch (err) {
-    showToast(t('pluginHost.presetLoadFailed', { err: String(err) }), 'error');
+    showToast(t('pluginHost.presetLoadFailed', { err: errorText(err) }), 'error');
   }
 };
 

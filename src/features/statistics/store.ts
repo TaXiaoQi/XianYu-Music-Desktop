@@ -3,6 +3,7 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import { statisticsApi } from "../../services/tauri/statisticsApi";
+import { errorText } from "../../services/tauri/invoke";
 
 /** 后端返回的媒体库总量统计（字段名与 Rust 侧序列化输出一致，勿改） */
 type LibraryStats = {
@@ -91,7 +92,7 @@ function setupStatisticsStore() {
         loading.value = false;
     };
     const failWith = (e: unknown) => {
-        error.value = String(e);
+        error.value = errorText(e);
     };
 
     // —— 基础拉取 ——

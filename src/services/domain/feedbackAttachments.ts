@@ -37,30 +37,41 @@ const compressImageToDataUrl = (file: File, maxWidth = 1600, quality = 0.82): Pr
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > maxWidth) {
-          height = Math.round(height * (maxWidth / width));
-          width = maxWidth;
+        try {
+          let width = img.width;
+          let height = img.height;
+          if (width > maxWidth) {
+            height = Math.round(height * (maxWidth / width));
+            width = maxWidth;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas 上下文不可用'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          canvas.width = 0;
+          canvas.height = 0;
+          resolve(dataUrl);
+        } catch (error) {
+          // toDataURL 等同步异常必须转成 reject，否则 Promise 永久 pending，
+          // 调用方 compressingImage 会卡死并一直禁用添加/提交。
+          reject(error instanceof Error ? error : new Error('图片处理失败'));
+        } finally {
+          img.onload = null;
+          img.onerror = null;
+          img.src = '';
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas 上下文不可用'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        canvas.width = 0;
-        canvas.height = 0;
+      };
+      img.onerror = () => {
         img.onload = null;
         img.onerror = null;
-        img.src = '';
-        resolve(dataUrl);
+        reject(new Error('图片加载失败'));
       };
-      img.onerror = () => reject(new Error('图片加载失败'));
       img.src = reader.result as string;
     };
     reader.onerror = () => reject(new Error('文件读取失败'));
@@ -74,9 +85,21 @@ const isMp4File = (file: File) =>
 const isGifFile = (file: File) =>
   file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
 
+const MP4_BRANDS = new Set(['isom', 'mp42', 'avc1', 'mp41', 'dash']);
+
+/** MP4 魔数校验：ftyp + brand，与服务端 is_mp4 判定同口径，避免伪装文件被静默丢弃 */
+export const hasMp4Magic = async (file: Blob): Promise<boolean> => {
+  if (file.size < 16) return false;
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (head.length < 12) return false;
+  const magic = String.fromCharCode(head[4], head[5], head[6], head[7]);
+  const brand = String.fromCharCode(head[8], head[9], head[10], head[11]);
+  return magic === 'ftyp' && MP4_BRANDS.has(brand);
+};
+
 /**
  * 单个附件 → data-url：
- * - MP4 视频：原样透传，仅校验大小（服务端再做 ftyp magic 校验）
+ * - MP4 视频：原样透传，校验大小与 ftyp/brand 魔数（与服务端 is_mp4 同口径）
  * - GIF 动图：原样透传，base64 头 R0lGOD（GIF8）防止扩展名伪装
  * - 其余图片：压缩为最长边 1600 的 JPG
  * 失败抛错，由调用方决定按文件跳过还是整批中止
@@ -85,6 +108,9 @@ export async function fileToFeedbackDataUrl(file: File): Promise<string> {
   if (isMp4File(file)) {
     if (file.size > FEEDBACK_MAX_VIDEO_BYTES) {
       throw new Error('视频超过 16MB，请压缩后再试');
+    }
+    if (!(await hasMp4Magic(file))) {
+      throw new Error('请选择有效的 MP4 视频');
     }
     const raw = await readAsDataUrl(file);
     return `data:video/mp4;base64,${raw.split(',')[1] ?? ''}`;

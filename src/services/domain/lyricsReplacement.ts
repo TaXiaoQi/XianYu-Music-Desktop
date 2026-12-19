@@ -3,6 +3,7 @@ import { useLibraryStore } from "../../features/library/store";
 import { usePlaybackStore } from "../../features/playback/store";
 import { loadLyrics } from "../../composables/lyrics";
 import { lyricsApi } from "../tauri/lyricsApi";
+import { errorText } from "../tauri/invoke";
 import {
     getStoredPlugins,
     pluginGetLyric,
@@ -213,7 +214,7 @@ const createLxSourceGroup = async (
             sourceName,
             candidates: [],
             status: "error",
-            reason: `应用歌曲目录搜索失败：${String(error)}`,
+            reason: `应用歌曲目录搜索失败：${errorText(error)}`,
             searchProvider: "app-catalog",
         };
     }

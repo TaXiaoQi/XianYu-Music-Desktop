@@ -1378,6 +1378,8 @@ export const exactEnglishTranslations: Record<string, string> = {
   '附件处理失败': 'Attachment processing failed',
   '视频超过 16MB，请压缩后再试': 'Video exceeds 16MB; compress it and try again',
   '请选择 GIF 动图': 'Please select a GIF image',
+  '请选择有效的 MP4 视频': 'Please select a valid MP4 video',
+  '图片处理失败': 'Image processing failed',
   '附件总大小超出提交上限，请减少或压缩后再试': 'Total attachment size exceeds the submission limit; remove or compress files and try again',
   '附件与日志总大小超出提交上限，请减少附件后重试': 'Attachments and logs exceed the submission limit; reduce attachments and try again',
   '弹出': 'Popup',

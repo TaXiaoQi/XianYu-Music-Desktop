@@ -175,7 +175,7 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         try {
           script = await pluginApi.fetchPluginUrl(source.filePath);
         } catch (error) {
-          readError = `无法下载插件脚本：${String(error)}`;
+          readError = `无法下载插件脚本：${errorText(error)}`;
         }
       }
       if (script) {
@@ -194,7 +194,7 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         script = await pluginApi.readPluginFile(source.filePath);
         log(`[ensurePluginInstance] ${source.name} 读取脚本成功: ${script.length} chars`);
       } catch (error) {
-        readError = `无法读取插件文件：${String(error)}`;
+        readError = `无法读取插件文件：${errorText(error)}`;
         log(`[ensurePluginInstance] ${source.name} 读取脚本失败: ${readError}`);
       }
     } else {

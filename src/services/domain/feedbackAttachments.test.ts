@@ -3,6 +3,7 @@ import {
   FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS,
   FEEDBACK_MAX_VIDEO_BYTES,
   feedbackAttachmentsPayloadChars,
+  hasMp4Magic,
   isVideoUrl,
 } from './feedbackAttachments';
 
@@ -12,6 +13,22 @@ describe('feedbackAttachments', () => {
     expect(isVideoUrl('https://example.com/uploads/a.MP4?token=1')).toBe(true);
     expect(isVideoUrl('https://example.com/uploads/a.gif')).toBe(false);
     expect(isVideoUrl('data:image/gif;base64,R0lGODlh')).toBe(false);
+  });
+
+  it('校验 MP4 ftyp + brand 魔数，与服务端判定同口径', async () => {
+    const make = (brand: string) =>
+      new Blob([
+        new Uint8Array([
+          0x00, 0x00, 0x00, 0x18,
+          0x66, 0x74, 0x79, 0x70,
+          ...Array.from(brand, (ch) => ch.charCodeAt(0)),
+          0x00, 0x00, 0x00, 0x00,
+        ]),
+      ]);
+    expect(await hasMp4Magic(make('isom'))).toBe(true);
+    expect(await hasMp4Magic(make('mp42'))).toBe(true);
+    expect(await hasMp4Magic(make('heic'))).toBe(false);
+    expect(await hasMp4Magic(new Blob(['not-an-mp4-file-content']))).toBe(false);
   });
 
   it('按编码后的 data-url 长度累计附件载荷', () => {
