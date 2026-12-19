@@ -7,7 +7,34 @@ const localizeBackupParts = (raw: string): string =>
         .replace(/^收藏 (\d+) 首$/, '$1 favorites')
         .replace(/^(\d+) 个插件$/, '$1 plugins')
         .replace(/^最近播放 (\d+) 条$/, '$1 recent plays')
-        .replace(/^设置$/, 'settings'),
+        .replace(/^设置$/, 'settings')
+        .replace(/^无数据$/, 'no data')
+        .replace(/^已加密$/, 'encrypted'),
+    )
+    .join(', ');
+
+/** 歌手头像写回提示里的跳过原因（`多歌手: 1, 只读: 2`）。 */
+const localizeAvatarSkipBits = (raw: string): string =>
+  raw
+    .split(', ')
+    .map((part) =>
+      part
+        .replace(/^多歌手: (\d+)$/, 'multi-artist: $1')
+        .replace(/^远程: (\d+)$/, 'remote: $1')
+        .replace(/^只读: (\d+)$/, 'read-only: $1')
+        .replace(/^缺失: (\d+)$/, 'missing: $1')
+        .replace(/^CUE: (\d+)$/, 'CUE: $1'),
+    )
+    .join(', ');
+
+/** 歌单同步摘要（`上传 1 个歌单，下载 2 个歌单`）。 */
+const localizeSyncPlaylistDetail = (raw: string): string =>
+  raw
+    .split('，')
+    .map((part) =>
+      part
+        .replace(/^上传 (\d+) 个歌单$/, 'uploaded $1 playlists')
+        .replace(/^下载 (\d+) 个歌单$/, 'downloaded $1 playlists'),
     )
     .join(', ');
 
@@ -331,7 +358,37 @@ export const dynamicEnglishTranslations: Array<{
   },
   {
     pattern: /^歌单同步完成[：:]\s*(.+)$/,
-    replace: (_m, detail) => `Playlist sync complete: ${detail}`,
+    replace: (_m, detail) =>
+      `Playlist sync complete: ${localizeSyncPlaylistDetail(detail)}`,
+  },
+  {
+    pattern: /^头像已保存，但没有可写入的本地单人歌曲(?: \((.+)\))?。$/,
+    replace: (_m, skipBits) =>
+      `Avatar saved, but no local single-artist songs to write to${
+        skipBits ? ` (${localizeAvatarSkipBits(skipBits)})` : ''
+      }.`,
+  },
+  {
+    pattern:
+      /^歌手头像保存并写回标签完成！成功: (\d+) 首，跳过: (\d+) 首(?: \((.+)\))?，失败: (\d+) 首$/,
+    replace: (_m, ok, skipped, skipBits, failed) =>
+      `Artist avatar saved and tags written back! ${ok} succeeded, ${skipped} skipped${
+        skipBits ? ` (${localizeAvatarSkipBits(skipBits)})` : ''
+      }, ${failed} failed`,
+  },
+  {
+    pattern:
+      /^已更新\s*(\d+)\s*个(?:，\s*(\d+)\s*个已是最新)?(?:，\s*(\d+)\s*个失败)?$/,
+    replace: (_m, updated, latest, failed) => {
+      let text = `Updated ${updated}`;
+      if (latest) text += `, ${latest} up to date`;
+      if (failed) text += `, ${failed} failed`;
+      return text;
+    },
+  },
+  {
+    pattern: /^下载完成$/,
+    replace: () => 'Download complete',
   },
   {
     pattern: /^已创建歌单「导入的歌单」，共\s*(\d+)\s*首歌曲$/,

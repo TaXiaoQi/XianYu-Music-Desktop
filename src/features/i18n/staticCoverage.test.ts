@@ -115,22 +115,100 @@ function combineSamples(left: string[], right: string[]): string[] {
     return [...new Set(values)];
 }
 
+interface SampleContext {
+    constants: Map<string, string[]>;
+    arrays: Map<string, ts.Expression[]>;
+    pushes: Map<string, ts.Expression[]>;
+}
+
+function createSampleContext(): SampleContext {
+    return {
+        constants: new Map(),
+        arrays: new Map(),
+        pushes: new Map(),
+    };
+}
+
+/** 把若干元素样本按分隔符连接（笛卡尔积）。 */
+function joinSampleLists(lists: string[][], separator: string): string[] {
+    if (lists.length === 0) return [];
+    let samples = lists[0];
+    for (let index = 1; index < lists.length; index++) {
+        const next: string[] = [];
+        for (const prefix of samples) {
+            for (const item of lists[index]) {
+                next.push(prefix + separator + item);
+            }
+        }
+        samples = next;
+    }
+    return [...new Set(samples)];
+}
+
+/**
+ * 展开 `parts.join('，')` 的运行时组合。声明里的元素始终参与，后续
+ * `parts.push(...)` 是条件追加，枚举这些可选元素的子集即可覆盖真实组合，
+ * 同时避免生成“只有可选项、没有必选项”这种不可能出现的样本。
+ */
+function joinCallSamples(node: ts.CallExpression, ctx: SampleContext): string[] {
+    const callee = node.expression;
+    if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== "join") {
+        return [];
+    }
+    const separator =
+        node.arguments.length > 0
+            ? expressionSamples(node.arguments[0], ctx)[0] ?? ","
+            : ",";
+    const receiver = callee.expression;
+    let mandatory: ts.Expression[] = [];
+    let optional: ts.Expression[] = [];
+    if (ts.isArrayLiteralExpression(receiver)) {
+        mandatory = receiver.elements.filter(
+            (element): element is ts.Expression => !ts.isSpreadElement(element),
+        );
+    } else if (ts.isIdentifier(receiver)) {
+        mandatory = ctx.arrays.get(receiver.text) ?? [];
+        optional = ctx.pushes.get(receiver.text) ?? [];
+    }
+    if (mandatory.length === 0 && optional.length === 0) return [];
+
+    // 可选项过多时只验证全量拼接，避免组合爆炸。
+    const masks =
+        optional.length > 8
+            ? [(1 << optional.length) - 1]
+            : Array.from({ length: 1 << optional.length }, (_, index) => index);
+    const samples: string[] = [];
+    for (const mask of masks) {
+        const chosen = [
+            ...mandatory,
+            ...optional.filter((_, index) => (mask & (1 << index)) !== 0),
+        ];
+        if (chosen.length === 0) continue;
+        const lists = chosen.map((element) => {
+            const inner = expressionSamples(element, ctx);
+            return inner.length > 0 ? inner : ["1"];
+        });
+        samples.push(...joinSampleLists(lists, separator));
+    }
+    return [...new Set(samples)];
+}
+
 /**
  * 枚举表达式在运行时可能出现的静态文案样本：
  * - 字符串字面量 / 模板字符串（插值按 Sample / 1 或三元分支里的中文字面量代入）
- * - 三元表达式、`||` / `??` 兜底、字符串拼接
+ * - 三元表达式、`||` / `??` 兜底、字符串拼接、数组 `join`
  * 非静态变量返回空数组，由外层模板用占位符代替。
  */
 function expressionSamples(
     expression: ts.Expression,
-    constants: Map<string, string[]> = new Map(),
+    ctx: SampleContext = createSampleContext(),
 ): string[] {
     const node = unwrapExpression(expression);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
         return [node.text];
     }
     if (ts.isIdentifier(node)) {
-        return constants.get(node.text) ?? [];
+        return ctx.constants.get(node.text) ?? [];
     }
     if (ts.isTemplateExpression(node)) {
         const parts: Array<{ text: string } | { expression: ts.Expression }> = [
@@ -146,7 +224,7 @@ function expressionSamples(
                 samples = samples.map((sample) => sample + part.text);
                 continue;
             }
-            const innerSamples = expressionSamples(part.expression, constants);
+            const innerSamples = expressionSamples(part.expression, ctx);
             const placeholder = innerSamples.length > 0 ? innerSamples : ["1"];
             const next: string[] = [];
             for (const sample of samples) {
@@ -161,10 +239,10 @@ function expressionSamples(
     if (ts.isConditionalExpression(node)) {
         // 代码里显式按 isEnglish 分支时，英文界面只会走 true 分支（且已是英文）。
         if (/\bisEnglish\b/.test(node.condition.getText())) {
-            return expressionSamples(node.whenTrue, constants);
+            return expressionSamples(node.whenTrue, ctx);
         }
-        const whenTrue = expressionSamples(node.whenTrue, constants);
-        const whenFalse = expressionSamples(node.whenFalse, constants);
+        const whenTrue = expressionSamples(node.whenTrue, ctx);
+        const whenFalse = expressionSamples(node.whenFalse, ctx);
         const values = [...whenTrue, ...whenFalse];
         // 只要有一个分支是动态值，就补一个占位符验证静态外壳。
         if (whenTrue.length === 0 || whenFalse.length === 0) values.push("1");
@@ -176,8 +254,8 @@ function expressionSamples(
             operator === ts.SyntaxKind.BarBarToken ||
             operator === ts.SyntaxKind.QuestionQuestionToken
         ) {
-            const left = expressionSamples(node.left, constants);
-            const right = expressionSamples(node.right, constants);
+            const left = expressionSamples(node.left, ctx);
+            const right = expressionSamples(node.right, ctx);
             if (left.length > 0 && right.length > 0) {
                 return [...new Set([...left, ...right])];
             }
@@ -189,13 +267,16 @@ function expressionSamples(
             return [];
         }
         if (operator === ts.SyntaxKind.PlusToken) {
-            const left = expressionSamples(node.left, constants);
-            const right = expressionSamples(node.right, constants);
+            const left = expressionSamples(node.left, ctx);
+            const right = expressionSamples(node.right, ctx);
             if (left.length > 0 && right.length > 0) {
                 return combineSamples(left, right);
             }
             return [];
         }
+    }
+    if (ts.isCallExpression(node)) {
+        return joinCallSamples(node, ctx);
     }
     return [];
 }
@@ -227,28 +308,52 @@ function collectScriptToastSamples(source: string, fileName: string): string[] {
         fileName.endsWith(".vue") ? ts.ScriptKind.TS : ts.ScriptKind.TSX,
     );
     // 预扫描简单的字符串常量（如 `const action = enabled ? '启用' : '关闭'`），
-    // 让后续 toast 模板能代入真实文案而不是 `1`。
-    const constants = new Map<string, string[]>();
-    const collectConstants = (node: ts.Node) => {
+    // 让后续 toast 模板能代入真实文案而不是 `1`；同时记录数组声明与 push，
+    // 使 `parts.join('，')` 能展开为条件组合文案。
+    const ctx = createSampleContext();
+    const collectContext = (node: ts.Node) => {
         if (
             ts.isVariableDeclaration(node) &&
             ts.isIdentifier(node.name) &&
-            node.initializer &&
-            !constants.has(node.name.text)
+            node.initializer
         ) {
-            const samples = expressionSamples(node.initializer);
-            if (samples.some((sample) => hasHan(sample))) {
-                constants.set(node.name.text, samples);
+            if (ts.isArrayLiteralExpression(node.initializer)) {
+                if (!ctx.arrays.has(node.name.text)) {
+                    ctx.arrays.set(
+                        node.name.text,
+                        node.initializer.elements.filter(
+                            (element): element is ts.Expression =>
+                                !ts.isSpreadElement(element),
+                        ),
+                    );
+                }
+            } else if (!ctx.constants.has(node.name.text)) {
+                const samples = expressionSamples(node.initializer, ctx);
+                if (samples.some((sample) => hasHan(sample))) {
+                    ctx.constants.set(node.name.text, samples);
+                }
             }
         }
-        ts.forEachChild(node, collectConstants);
+        if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === "push" &&
+            ts.isIdentifier(node.expression.expression) &&
+            node.arguments.length > 0
+        ) {
+            const name = node.expression.expression.text;
+            const list = ctx.pushes.get(name) ?? [];
+            list.push(node.arguments[0]);
+            ctx.pushes.set(name, list);
+        }
+        ts.forEachChild(node, collectContext);
     };
-    collectConstants(sourceFile);
+    collectContext(sourceFile);
 
     const samples: string[] = [];
     const visit = (node: ts.Node) => {
         if (ts.isCallExpression(node) && isToastCall(node) && node.arguments.length > 0) {
-            for (const sample of expressionSamples(node.arguments[0], constants)) {
+            for (const sample of expressionSamples(node.arguments[0], ctx)) {
                 if (hasHan(sample)) samples.push(sample);
             }
         }
