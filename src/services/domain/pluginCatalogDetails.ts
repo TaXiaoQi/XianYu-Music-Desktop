@@ -29,6 +29,7 @@ import {
 } from './pluginCatalogShared';
 import { hostPlaylistDetailOrNull } from './playlistImportBase';
 import type { PlaylistImportResult } from './playlistImportBase';
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 import type {
   PluginAlbumResult,
 } from './pluginCatalogShared';
@@ -57,8 +58,8 @@ export async function mfGetTopLists(source: PluginSource, lxKey?: string): Promi
         await lxToplistFetchTopLists(sources),
         source,
       );
-    } catch (e: any) {
-      console.warn(`[${source.name}] lx_toplist getTopLists 调用失败:`, e?.message || e);
+    } catch (e: unknown) {
+      console.warn(`[${source.name}] lx_toplist getTopLists 调用失败:`, pluginErrorText(e));
       return [];
     }
   }
@@ -69,8 +70,8 @@ export async function mfGetTopLists(source: PluginSource, lxKey?: string): Promi
     if (typeof inst.instance.getTopLists !== 'function') return [];
     const topLists = await inst.instance.getTopLists();
     return await flattenTopListCategories(topLists, source);
-  } catch (e: any) {
-    console.warn(`[${source.name}] getTopLists 调用失败:`, e?.message || e);
+  } catch (e: unknown) {
+    console.warn(`[${source.name}] getTopLists 调用失败:`, pluginErrorText(e));
     return [];
   }
 }
@@ -98,7 +99,7 @@ export async function mfGetRecommendSheets(source: PluginSource, lxKey?: string)
   try {
     const inst = await ensurePluginInstance(source);
     if (!inst) return [];
-    let tag: any = null;
+    let tag: PluginRawItem | null = null;
     if (typeof inst.instance.getRecommendSheetTags === 'function') {
       tag = pickDefaultRecommendTag(await inst.instance.getRecommendSheetTags());
     }
@@ -108,7 +109,7 @@ export async function mfGetRecommendSheets(source: PluginSource, lxKey?: string)
     if (list.length === 0) return [];
     const covers = await extractCoverUrls(list);
     return list
-      .map((item: any, i: number) => {
+      .map((item: PluginRawItem, i: number) => {
         resetMediaItem(item, source.name);
         const id = String(item.id || item.sheetId || '');
         return {
@@ -124,8 +125,8 @@ export async function mfGetRecommendSheets(source: PluginSource, lxKey?: string)
         };
       })
       .filter((item) => item.id && item.title);
-  } catch (e: any) {
-    console.warn(`[${source.name}] 推荐歌单获取失败:`, e?.message || e);
+  } catch (e: unknown) {
+    console.warn(`[${source.name}] 推荐歌单获取失败:`, pluginErrorText(e));
     return [];
   }
 }
@@ -139,7 +140,7 @@ function lxRecommendSheetList(
 ): PluginPlaylistSearchResult[] {
   const data = Array.isArray(result?.data) ? result!.data : [];
   return data
-    .map((entry: any) => {
+    .map((entry: PluginRawItem) => {
       const lxSource = String(entry?.source ?? '') || fallbackSource;
       const id = String(entry?.id ?? '');
       resetMediaItem(entry, source.name);
@@ -180,8 +181,8 @@ async function pluginLxRecommendSheets(source: PluginSource, lxKey?: string): Pr
       list = lxRecommendSheetList(await lxRecommendSheetsByTagFallback(keys[0], null, 1), keys[0], source);
     }
     return list;
-  } catch (e: any) {
-    console.warn(`[${source.name}] LX 推荐歌单获取失败:`, e?.message || e);
+  } catch (e: unknown) {
+    console.warn(`[${source.name}] LX 推荐歌单获取失败:`, pluginErrorText(e));
     return [];
   }
 }
@@ -190,16 +191,16 @@ async function pluginLxRecommendSheets(source: PluginSource, lxKey?: string): Pr
 
 export async function mfPlaylistDetailInner(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number = 1,
   // list 常规为 PluginSearchResult[]；LX 榜单分支返回 lx_search 同构条目（由调用方按引擎区分消费）
-): Promise<{ list: any[]; isEnd?: boolean }> {
+): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
   // 精确导入的合成歌单（_importedTracks）直接返回导入曲目（pluginDispatch 分发层
   // 已先于 baka 分支拦截，此处兜底二次防御）
   if (Array.isArray(sheetItem?._importedTracks) && sheetItem._importedTracks.length > 0) {
     if (page === 1) {
-      const list = sheetItem._importedTracks;
-      list.forEach((_: any) => { resetMediaItem(_, source.name); });
+      const list: PluginRawItem[] = sheetItem._importedTracks;
+      list.forEach((item) => { resetMediaItem(item, source.name); });
       return { list: await toPluginSearchResults(list, source), isEnd: true };
     }
     return { list: [], isEnd: true };
@@ -210,9 +211,11 @@ export async function mfPlaylistDetailInner(
     const toplistId = String(sheetItem?.id ?? sheetItem?.rawData?.id ?? '');
     if (lxSource && toplistId) {
       try {
-        return await lxToplistFetchTracks(String(lxSource), toplistId, page);
-      } catch (e: any) {
-        log(`[${source.name}] lx_toplist getTopListDetail 调用失败: ${e?.message}`);
+        const tracks = await lxToplistFetchTracks(String(lxSource), toplistId, page);
+        // LX 榜单条目与 lx_search 同构，由调用方按引擎区分消费；与既有插件条目共用列表返回通道
+        return { list: tracks.list as unknown as PluginSearchResult[], isEnd: tracks.isEnd };
+      } catch (e: unknown) {
+        log(`[${source.name}] lx_toplist getTopListDetail 调用失败: ${pluginErrorText(e)}`);
       }
     }
     return { list: [], isEnd: true };
@@ -232,11 +235,11 @@ export async function mfPlaylistDetailInner(
           );
           const list = extractResultList(result);
           if (list.length > 0) {
-            list.forEach((_: any) => { resetMediaItem(_, source.name); });
+            list.forEach((item) => { resetMediaItem(item, source.name); });
             return { list: await toPluginSearchResults(list, source), isEnd: extractIsEnd(result) };
           }
-        } catch (e: any) {
-          log(`[${source.name}] getAlbumInfo(album as playlist) 调用失败: ${e?.message}`);
+        } catch (e: unknown) {
+          log(`[${source.name}] getAlbumInfo(album as playlist) 调用失败: ${pluginErrorText(e)}`);
         }
       }
       return { list: [], isEnd: true };
@@ -247,11 +250,11 @@ export async function mfPlaylistDetailInner(
         const result = await inst.instance.getTopListDetail(sheetItem, page);
         const list = extractResultList(result);
         if (list.length > 0) {
-          list.forEach((_: any) => { resetMediaItem(_, source.name); });
+          list.forEach((item) => { resetMediaItem(item, source.name); });
           return { list: await toPluginSearchResults(list, source), isEnd: extractIsEnd(result) };
         }
-      } catch (e: any) {
-        log(`[${source.name}] getTopListDetail 调用失败: ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[${source.name}] getTopListDetail 调用失败: ${pluginErrorText(e)}`);
       }
       return { list: [], isEnd: true };
     }
@@ -283,11 +286,11 @@ export async function mfPlaylistDetailInner(
               return { list: fullSheet, isEnd: true };
             }
           }
-          list.forEach((_: any) => { resetMediaItem(_, source.name); });
+          list.forEach((item) => { resetMediaItem(item, source.name); });
           return { list: await toPluginSearchResults(list, source), isEnd: extractIsEnd(result) };
         }
-      } catch (e: any) {
-        log(`[${source.name}] getMusicSheetInfo 调用失败，尝试搜索回退: ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[${source.name}] getMusicSheetInfo 调用失败，尝试搜索回退: ${pluginErrorText(e)}`);
       }
     }
 
@@ -297,14 +300,14 @@ export async function mfPlaylistDetailInner(
         log(`[${source.name}] getMusicSheetInfo 不可用或为空，回退到搜索 "${sheetTitle}"`);
         const result = (await inst.instance.search(sheetTitle, 1, 'music')) ?? {};
         const list = extractResultList(result);
-        list.forEach((_: any) => { resetMediaItem(_, source.name); });
+        list.forEach((item) => { resetMediaItem(item, source.name); });
         return { list: await toPluginSearchResults(list, source), isEnd: true };
       }
     }
 
     return { list: [], isEnd: true };
-  } catch (e: any) {
-    log(`[${source.name}] 获取歌单详情失败: ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[${source.name}] 获取歌单详情失败: ${pluginErrorText(e)}`);
     return { list: [], isEnd: true };
   }
 }
@@ -314,15 +317,16 @@ export async function mfPlaylistDetailInner(
 // 部分聚合插件歌单详情不分页，且上游接口单页有上限（酷狗 31 / QQ 50），
 // 而宿主 playlist_fetcher（导入链路）能拿全量。此处仅在插件首页之后做
 // 截断检测，命中时用宿主实现补全（kg/wy/tx/kw 四个有宿主实现的平台）。
-function sheetDeclaredCount(sheetItem: any): number | null {
+function sheetDeclaredCount(sheetItem: PluginRawItem): number | null {
   const keys = [
     'trackCount', 'trackcount', 'track_count', 'worksNum', 'worksnum',
     'totalworks', 'songcount', 'songCount', 'song_count', 'totalSongNum', 'total_song_num',
   ];
   for (const item of [sheetItem, sheetItem?.rawData]) {
-    if (!item || typeof item !== 'object') continue;
+    const record = asRawRecord(item);
+    if (!record) continue;
     for (const k of keys) {
-      const v = item[k];
+      const v = record[k];
       const n = typeof v === 'number'
         ? v
         : (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN);
@@ -333,7 +337,7 @@ function sheetDeclaredCount(sheetItem: any): number | null {
 }
 
 // ID 比对键并集（小写）：插件条目与宿主条目的标识字段形态不同，取双方常见字段
-function sheetSongIdKeys(item: any): string[] {
+function sheetSongIdKeys(item: PluginRawItem): string[] {
   const raw = item?.rawData;
   return [
     item?.id, item?.songmid, item?.songId, item?.song_id, item?.hash,
@@ -351,10 +355,10 @@ function sheetSongIdKeys(item: any): string[] {
 //    严格多于插件首页，且至少 1 首能与首页对上 ID（防纯数字 ID 跨平台撞车串单）。
 async function hostFullSheetIfTruncated(
   source: PluginSource,
-  sheetItem: any,
-  page1List: any[],
+  sheetItem: PluginRawItem,
+  page1List: PluginRawItem[],
   page1IsEnd: boolean | undefined,
-  getSheetInfo: (item: any, page: number) => Promise<any>,
+  getSheetInfo: (item: PluginRawItem, page: number) => Promise<unknown>,
 ): Promise<PluginSearchResult[] | null> {
   const declared = sheetDeclaredCount(sheetItem);
   if (declared !== null && declared <= page1List.length) return null;
@@ -363,7 +367,7 @@ async function hostFullSheetIfTruncated(
   let probeCount = 0;
   let probeFirstKeys: string[] = [];
   try {
-    const probeList = extractResultList(await getSheetInfo(sheetItem, 2));
+    const probeList: PluginRawItem[] = extractResultList(await getSheetInfo(sheetItem, 2));
     probeCount = probeList.length;
     probeFirstKeys = probeList.length > 0 ? sheetSongIdKeys(probeList[0]) : [];
   } catch {
@@ -396,8 +400,8 @@ async function hostFullSheetIfTruncated(
       if (!overlapped) continue;
       log(`[${source.name}] 歌单详情单页截断(${page1List.length}/${result.songs.length})，宿主 ${platform} 全量兜底: ${sheetId}`);
       // 复用 _importedTracks 形状：播放链路与导入歌单一致
-      const tracks = result.songs.map(s => ({
-        ...(s.rawData as Record<string, any>),
+      const tracks: PluginRawItem[] = result.songs.map(s => ({
+        ...(asRawRecord(s.rawData) ?? {}),
         _hostFallback: true,
         id: s.id,
         title: s.title,
@@ -406,10 +410,10 @@ async function hostFullSheetIfTruncated(
         coverUrl: s.coverUrl,
         duration: s.duration,
       }));
-      tracks.forEach((_: any) => { resetMediaItem(_, source.name); });
+      tracks.forEach((item) => { resetMediaItem(item, source.name); });
       return await toPluginSearchResults(tracks, source);
-    } catch (e: any) {
-      log(`[${source.name}] 宿主 ${platform} 歌单详情兜底失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[${source.name}] 宿主 ${platform} 歌单详情兜底失败: ${pluginErrorText(e)}`);
     }
   }
   return null;
@@ -421,12 +425,12 @@ export async function withQqDurations(
 ): Promise<PluginSearchResult[]> {
   if (!results.length) return results;
   const inst = await ensurePluginInstance(source);
-  return qqFillSongDurations(source, (inst?.instance as any)?.platform, results);
+  return qqFillSongDurations(source, inst?.instance.platform, results);
 }
 
 export async function mfGetPlaylistDetailWithEnd(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number = 1,
 ): Promise<{ songs: PluginSearchResult[]; isEnd?: boolean }> {
   const { list, isEnd } = await mfPlaylistDetailInner(source, sheetItem, page);
@@ -444,12 +448,13 @@ export async function pluginImportMusicSheet(
 
   try {
     if (typeof inst.instance.importMusicSheet !== 'function') return [];
-    const imported = await inst.instance.importMusicSheet(urlLike);
+    const imported: unknown = await inst.instance.importMusicSheet(urlLike);
     if (!Array.isArray(imported) || imported.length === 0) return [];
-    imported.forEach((_: any) => { resetMediaItem(_, source.name); });
-    return toPluginSearchResults(imported, source);
-  } catch (e: any) {
-    log(`[${source.name}] importMusicSheet 失败: ${e?.message}`);
+    const items = imported as PluginRawItem[];
+    items.forEach((item) => { resetMediaItem(item, source.name); });
+    return toPluginSearchResults(items, source);
+  } catch (e: unknown) {
+    log(`[${source.name}] importMusicSheet 失败: ${pluginErrorText(e)}`);
     return [];
   }
 }
@@ -458,7 +463,7 @@ export async function pluginImportMusicSheet(
 
 export async function mfArtistWorksInner(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   const inst = await ensurePluginInstance(source);
@@ -475,11 +480,11 @@ export async function mfArtistWorksInner(
         );
         const list = extractResultList(result);
         if (list.length > 0) {
-          list.forEach((_: any) => { resetMediaItem(_, source.name); });
+          list.forEach((item) => { resetMediaItem(item, source.name); });
           return toPluginSearchResults(list, source);
         }
-      } catch (e: any) {
-        log(`[${source.name}] getArtistWorks 调用失败，尝试搜索回退: ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[${source.name}] getArtistWorks 调用失败，尝试搜索回退: ${pluginErrorText(e)}`);
       }
     }
 
@@ -489,14 +494,14 @@ export async function mfArtistWorksInner(
         log(`[${source.name}] getArtistWorks 不可用或为空，回退到搜索 "${artistName}"`);
         const result = (await inst.instance.search(artistName, 1, 'music')) ?? {};
         const list = extractResultList(result);
-        list.forEach((_: any) => { resetMediaItem(_, source.name); });
+        list.forEach((item) => { resetMediaItem(item, source.name); });
         return toPluginSearchResults(list, source);
       }
     }
 
     return [];
-  } catch (e: any) {
-    log(`[${source.name}] 获取歌手作品失败: ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[${source.name}] 获取歌手作品失败: ${pluginErrorText(e)}`);
     return [];
   }
 }
@@ -505,7 +510,7 @@ export async function mfArtistWorksInner(
 
 export async function mfGetArtistAlbums(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginAlbumResult[]> {
   const inst = await ensurePluginInstance(source);
@@ -524,7 +529,7 @@ export async function mfGetArtistAlbums(
     if (list.length === 0) return [];
 
     const covers = await extractCoverUrls(list);
-    return list.map((item: any, i: number) => {
+    return list.map((item, i) => {
       resetMediaItem(item, source.name);
       const id = item.id || item.albumId || '';
       const name = stripHtmlTags(item.title || item.name || item.album || '');
@@ -540,8 +545,8 @@ export async function mfGetArtistAlbums(
         rawData: item,
       };
     });
-  } catch (e: any) {
-    log(`[${source.name}] 获取歌手专辑失败: ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[${source.name}] 获取歌手专辑失败: ${pluginErrorText(e)}`);
     return [];
   }
 }
@@ -549,8 +554,8 @@ export async function mfGetArtistAlbums(
 // mf 引擎歌手简介原始信息（简介提取与日志由 pluginDispatch 统一处理）
 export async function mfGetArtistInfoRaw(
   source: PluginSource,
-  artistItem: any,
-): Promise<any | null> {
+  artistItem: PluginRawItem,
+): Promise<unknown> {
   if (!source || !artistItem) return '';
   const inst = await ensurePluginInstance(source);
   if (!inst) return '';
@@ -570,7 +575,7 @@ export async function mfGetArtistInfoRaw(
 
 export async function mfGetAlbumSongsInner(
   source: PluginSource,
-  albumItem: any,
+  albumItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   const inst = await ensurePluginInstance(source);
@@ -592,15 +597,15 @@ export async function mfGetAlbumSongsInner(
         );
         const list = extractResultList(result);
         if (list.length > 0) {
-          list.forEach((_: any) => { resetMediaItem(_, source.name); });
+          list.forEach((item) => { resetMediaItem(item, source.name); });
           return toPluginSearchResults(list, source);
         }
-      } catch (e: any) {
-        log(`[${source.name}] getAlbumInfo 调用失败，尝试搜索回退: ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[${source.name}] getAlbumInfo 调用失败，尝试搜索回退: ${pluginErrorText(e)}`);
       }
     }
 
-    if (await isQqMusicPluginSource(source, (inst.instance as any)?.platform)) {
+    if (await isQqMusicPluginSource(source, inst.instance.platform)) {
       const albumMidForHost = albumItem?.albumMID || albumItem?.albummid || albumItem?.albumMid;
       if (albumMidForHost) {
         log(`[pluginGetAlbumSongs] ${source.name} getAlbumInfo 为空，走宿主 QQ 专辑曲目兜底: ${albumMidForHost}`);
@@ -616,19 +621,19 @@ export async function mfGetAlbumSongsInner(
         const result = (await inst.instance.search(albumName, 1, 'music')) ?? {};
         const list = extractResultList(result);
         const albumNameLower = albumName.toLowerCase();
-        const filtered = list.filter((item: any) => {
+        const filtered = list.filter((item: PluginRawItem) => {
           const itemAlbum = stripHtmlTags(extractAlbum(item)).toLowerCase();
           return itemAlbum === albumNameLower || itemAlbum.includes(albumNameLower);
         });
         const songs = (filtered.length > 0 ? filtered : list);
-        songs.forEach((_: any) => { resetMediaItem(_, source.name); });
+        songs.forEach((item) => { resetMediaItem(item, source.name); });
         return toPluginSearchResults(songs, source);
       }
     }
 
     return [];
-  } catch (e: any) {
-    log(`[${source.name}] 获取专辑详情失败: ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[${source.name}] 获取专辑详情失败: ${pluginErrorText(e)}`);
     return [];
   }
 }

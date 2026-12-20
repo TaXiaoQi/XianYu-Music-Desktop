@@ -1,0 +1,90 @@
+/**
+ * 插件/在线音源协议里各插件下发的原始条目形状不统一（MusicFree / LX / Baka / 宿主兜底），
+ * 这里集中声明宿主读取的常见字段；未列出的动态字段经 {@link asRawRecord} 按 unknown 读取。
+ */
+export interface PluginRawItem {
+  id?: string | number | null;
+  sheetId?: string | number | null;
+  songmid?: string | number | null;
+  songId?: string | number | null;
+  song_id?: string | number | null;
+  musicId?: string | number | null;
+  albumId?: string | number | null;
+  albumid?: string | number | null;
+  albumMID?: string | null;
+  albummid?: string | null;
+  albumMid?: string | null;
+  hash?: string | null;
+  audioId?: string | number | null;
+  audio_id?: string | number | null;
+  title?: string | null;
+  name?: string | null;
+  songname?: string | null;
+  artist?: string | null;
+  singer?: string | string[];
+  artists?: Array<string | { name?: string }>;
+  ar?: Array<{ name?: string }>;
+  album?:
+    | string
+    | {
+        name?: string;
+        picUrl?: string;
+        blurPicUrl?: string;
+        dt?: number;
+        duration?: number;
+      };
+  albumName?: string | null;
+  al?: { id?: string | number; name?: string; picUrl?: string; blurPicUrl?: string; dt?: number };
+  artwork?: string | null;
+  cover?: string | null;
+  coverUrl?: string | null;
+  cover_url?: string | null;
+  coverImg?: string | null;
+  img?: string | null;
+  pic?: string | null;
+  picurl?: string | null;
+  picUrl?: string | null;
+  duration?: number | string | null;
+  durationMs?: number | null;
+  interval?: string | number | null;
+  dt?: number | string | null;
+  playCount?: number | null;
+  playcount?: number | null;
+  trackCount?: number | null;
+  trackcount?: number | null;
+  musicCount?: number | null;
+  worksNum?: number | null;
+  songCount?: number | null;
+  platform?: string | null;
+  source?: string | null;
+  _lxSource?: string | null;
+  _lxPlaylistId?: string | null;
+  _isTopList?: boolean;
+  _isAlbum?: boolean;
+  _importedTracks?: PluginRawItem[];
+  _hostFallback?: boolean;
+  _trackIds?: unknown[];
+  rawData?: PluginRawItem;
+  raw?: PluginRawItem;
+  song?: PluginRawItem;
+  music?: PluginRawItem;
+  data?: PluginRawItem;
+  detail?: PluginRawItem;
+  songInfo?: PluginRawItem;
+}
+
+/** 将未知值收窄为普通键值对象（数组/null/原始值返回 null） */
+export function asRawRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** 插件调用失败日志：优先取 error.message，退化到字符串化（区别于对用户展示的 errorText） */
+export function pluginErrorText(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return String(error);
+}
