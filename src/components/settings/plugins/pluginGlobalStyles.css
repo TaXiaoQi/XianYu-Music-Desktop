@@ -1,0 +1,757 @@
+/* ==================== 子组件共用样式（PluginCard/安装面板/弹窗等，类名保持不变） ==================== */
+.settings-plugin-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid rgba(229, 231, 235, 0.4);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  color: rgba(55, 65, 81, 0.85);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+  cursor: pointer;
+}
+
+.settings-plugin-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(255, 255, 255, 0.85);
+  color: rgb(31 41 55);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+.settings-plugin-button--active {
+  border-color: rgba(236, 65, 65, 0.5);
+  background: rgba(236, 65, 65, 0.14); /* 样式 */
+  color: #c42f2f;
+}
+
+.settings-plugin-button--active:hover:not(:disabled) {
+  border-color: rgba(236, 65, 65, 0.6); /* 样式 */
+  background: rgba(236, 65, 65, 0.18); /* 样式 */
+}
+
+.settings-plugin-button--uninstall {
+  margin-left: auto;
+}
+
+.settings-plugin-button--secondary {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(255, 255, 255, 0.55);
+  color: rgba(55, 65, 81, 0.85);
+}
+
+.settings-plugin-button--secondary:hover:not(:disabled) {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(255, 255, 255, 0.85);
+  color: rgb(31 41 55);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+.settings-plugin-button--danger {
+  border-color: rgba(220, 38, 38, 0.5);
+  background: #dc2626;
+  color: #fff;
+}
+
+.settings-plugin-button--danger:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.7);
+  background: #c42f2f;
+  box-shadow: 0 10px 20px rgba(220, 38, 38, 0.2);
+}
+
+.settings-plugin-button--ghost {
+  border-color: rgba(148, 163, 184, 0.2);
+  background: transparent;
+  color: rgba(100, 116, 139, 0.9);
+}
+
+.settings-plugin-button--ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.4);
+  color: rgb(31 41 55);
+}
+
+.settings-plugin-button--sm {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.settings-plugin-button--disabled,
+.settings-plugin-button:disabled {
+  border-color: rgba(148, 163, 184, 0.14);
+  background: rgba(255, 255, 255, 0.35);
+  color: rgba(100, 116, 139, 0.7);
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+.settings-plugin-menu {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.settings-plugin-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(55, 65, 81, 0.9);
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+
+.settings-plugin-menu-item:hover:not(:disabled) {
+  background: rgba(236, 65, 65, 0.1);
+  color: #c42f2f;
+}
+
+.settings-plugin-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dark .settings-plugin-menu {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(32, 32, 34, 0.95);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.dark .settings-plugin-menu-item {
+  color: rgba(229, 231, 235, 0.9);
+}
+
+.dark .settings-plugin-menu-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.settings-plugin-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  width: 32px;
+  border-radius: 999px;
+  color: rgba(75, 85, 99, 0.85);
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+  cursor: pointer;
+}
+
+.settings-plugin-icon-button:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: rgb(17 24 39);
+  transform: translateY(-1px);
+}
+
+.settings-plugin-icon-button--danger:hover {
+  background: rgba(220, 38, 38, 0.1);
+  color: rgb(220 38 38);
+}
+
+.settings-plugin-icon-button--updating {
+  cursor: progress;
+  opacity: 0.7;
+  transform: none;
+}
+
+.settings-plugin-icon-button--updating:hover {
+  background: transparent;
+  transform: none;
+}
+
+.settings-plugin-icon-button--update-available {
+  background: rgba(236, 65, 65, 0.12); /* 样式 */
+  color: #ec4141; /* 样式 */
+}
+
+.settings-plugin-icon-button--update-available:hover {
+  background: rgba(236, 65, 65, 0.2); /* 样式 */
+  color: #c42f2f;
+}
+
+.settings-plugin-input {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  color: rgb(55 65 81);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.settings-plugin-input:focus {
+  border-color: rgba(236, 65, 65, 0.34);
+  box-shadow: 0 0 0 3px rgba(236, 65, 65, 0.08);
+}
+
+.settings-plugin-input--inline { /* 样式 */
+  width: 100%; /* 样式 */
+  min-height: 28px; /* 样式 */
+  padding: 2px 10px; /* 样式 */
+  border-radius: 8px; /* 样式 */
+  font-size: 13px; /* 样式 */
+} /* 样式 */
+.settings-plugin-inline-panel {
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  padding-top: 14px;
+}
+
+.settings-plugin-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: rgba(55, 65, 81, 0.9);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* 类型标签按格式配色（对齐移动端）；定义在基础样式之后以同优先级覆盖灰色底 */
+.settings-plugin-tag--lx {
+  background: rgba(34, 197, 94, 0.1);
+  color: #15803d;
+}
+
+.settings-plugin-tag--anime {
+  background: rgba(168, 85, 247, 0.1);
+  color: #7e22ce;
+}
+
+.settings-plugin-tag--baka {
+  background: rgba(59, 130, 246, 0.1);
+  color: #1d4ed8;
+}
+
+.settings-plugin-tag--musicfree {
+  background: rgba(249, 115, 22, 0.1); /* 样式 */
+  color: #c2410c;
+}
+
+.settings-plugin-tag--accent {
+  background: rgba(236, 65, 65, 0.12);
+  color: #ec4141;
+}
+
+.settings-plugin-tag--vars {
+  display: inline-flex; /* 样式 */
+  align-items: center; /* 样式 */
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  gap: 3px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #3b82f6;
+}
+
+.settings-plugin-tag--brand {
+  background: rgba(230, 162, 60, 0.15);
+  color: #e6a23c;
+  box-shadow: inset 0 0 0 1px rgba(230, 162, 60, 0.4);
+}
+
+/* 免费音源品牌标签（全豆要/次合代等）：沿用 BakaMusic 标签配色 */
+.settings-plugin-tag--free {
+  background: rgba(59, 130, 246, 0.1);
+  color: #1d4ed8;
+}
+
+.settings-pop-panel-enter-active,
+.settings-pop-panel-leave-active {
+  transition:
+    opacity 220ms ease,
+    transform 240ms ease,
+    max-height 240ms ease;
+  transform-origin: top center;
+  overflow: hidden;
+}
+
+.settings-pop-panel-enter-from,
+.settings-pop-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.97);
+  max-height: 0;
+}
+
+.settings-pop-panel-enter-to,
+.settings-pop-panel-leave-from {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  max-height: 400px;
+}
+
+.settings-plugin-import-btn { /* 样式 */
+  display: inline-flex; /* 样式 */
+  align-items: center; /* 样式 */
+  gap: 4px; /* 样式 */
+  height: 30px; /* 样式 */
+  padding: 0 12px; /* 样式 */
+  border: 1px solid rgba(249, 115, 22, 0.24); /* 样式 */
+  border-radius: 999px; /* 样式 */
+  background: rgba(249, 115, 22, 0.06); /* 样式 */
+  color: rgb(249, 115, 22); /* 样式 */
+  font-size: 11px; /* 样式 */
+  font-weight: 600; /* 样式 */
+  transition: /* 样式 */
+    border-color 160ms ease, /* 样式 */
+    background-color 160ms ease, /* 样式 */
+    color 160ms ease, /* 样式 */
+    transform 160ms ease; /* 样式 */
+  cursor: pointer; /* 样式 */
+  white-space: nowrap; /* 样式 */
+} /* 样式 */
+.settings-plugin-import-btn:hover { /* 样式 */
+  transform: translateY(-1px); /* 样式 */
+  border-color: rgba(249, 115, 22, 0.4); /* 样式 */
+  background: rgba(249, 115, 22, 0.12); /* 样式 */
+} /* 样式 */
+@media (max-width: 640px) { /* 样式 */
+  .settings-plugin-import-btn__text { /* 样式 */
+    display: none; /* 样式 */
+  } /* 样式 */
+  .settings-plugin-import-btn { /* 样式 */
+    padding: 0 8px; /* 样式 */
+  } /* 样式 */
+} /* 样式 */
+.plugin-detail-card { /* 样式 */
+  width: min(92vw, 460px); /* 样式 */
+  background: #ffffff; /* 样式 */
+  color: #1f2937; /* 样式 */
+  border-radius: 16px; /* 样式 */
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18), 0 4px 16px rgba(0, 0, 0, 0.08); /* 样式 */
+  overflow: hidden; /* 样式 */
+  border: 1px solid rgba(0, 0, 0, 0.06); /* 样式 */
+}
+
+.plugin-detail-header { /* 样式 */
+  display: flex; /* 样式 */
+  align-items: center; /* 样式 */
+  justify-content: space-between; /* 样式 */
+  gap: 12px;
+  padding: 16px 18px; /* 样式 */
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06); /* 样式 */
+}
+
+.plugin-detail-close { /* 样式 */
+  display: inline-flex; /* 样式 */
+  align-items: center; /* 样式 */
+  justify-content: center; /* 样式 */
+  width: 32px; /* 样式 */
+  height: 32px; /* 样式 */
+  border-radius: 999px; /* 样式 */
+  color: rgba(75, 85, 99, 0.8); /* 样式 */
+  transition: background-color 160ms ease, color 160ms ease; /* 样式 */
+  cursor: pointer; /* 样式 */
+  flex-shrink: 0; /* 样式 */
+}
+
+.plugin-detail-close:hover { /* 样式 */
+  background: rgba(15, 23, 42, 0.06); /* 样式 */
+  color: rgb(17 24 39); /* 样式 */
+}
+
+.plugin-detail-body { /* 样式 */
+  padding: 14px 18px 18px; /* 样式 */
+  display: flex; /* 样式 */
+  flex-direction: column; /* 样式 */
+  gap: 14px;
+}
+
+.plugin-detail-row { /* 样式 */
+  display: flex; /* 样式 */
+  align-items: flex-start; /* 样式 */
+  gap: 14px;
+}
+
+.plugin-detail-label { /* 样式 */
+  flex-shrink: 0; /* 样式 */
+  width: 64px; /* 样式 */
+  font-size: 12px; /* 样式 */
+  font-weight: 600; /* 样式 */
+  color: rgba(100, 116, 139, 0.9); /* 样式 */
+  padding-top: 2px; /* 样式 */
+}
+
+.plugin-detail-value { /* 样式 */
+  min-width: 0; /* 样式 */
+  flex: 1;
+  font-size: 13px; /* 样式 */
+  color: #1f2937; /* 样式 */
+  line-height: 1.55; /* 样式 */
+  word-break: break-word; /* 样式 */
+}
+
+.plugin-detail-link { /* 样式 */
+  display: inline-flex; /* 样式 */
+  align-items: center; /* 样式 */
+  gap: 6px;
+  min-width: 0; /* 样式 */
+  flex: 1;
+  padding: 6px 10px; /* 样式 */
+  border-radius: 8px; /* 样式 */
+  background: rgba(236, 65, 65, 0.06); /* 样式 */
+  color: #ec4141; /* 样式 */
+  font-size: 12px; /* 样式 */
+  font-weight: 500; /* 样式 */
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; /* 样式 */
+  transition: background-color 160ms ease; /* 样式 */
+  cursor: pointer; /* 样式 */
+  border: none; /* 样式 */
+}
+
+.plugin-detail-link:hover { /* 样式 */
+  background: rgba(236, 65, 65, 0.12); /* 样式 */
+}
+
+.plugin-detail-enter-active, /* 样式 */
+.plugin-detail-leave-active { /* 样式 */
+  transition: opacity 0.2s ease; /* 样式 */
+}
+
+.plugin-detail-enter-active .plugin-detail-card, /* 样式 */
+.plugin-detail-leave-active .plugin-detail-card { /* 样式 */
+  transition: opacity 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); /* 样式 */
+}
+
+.plugin-detail-enter-from, /* 样式 */
+.plugin-detail-leave-to { /* 样式 */
+  opacity: 0;
+}
+
+.plugin-detail-enter-from .plugin-detail-card, /* 样式 */
+.plugin-detail-leave-to .plugin-detail-card { /* 样式 */
+  opacity: 0;
+  transform: scale(0.92) translateY(8px); /* 样式 */
+}
+
+/* ==================== 暗色模式适配 ==================== */
+.dark .plugin-drag-handle { /* 样式 */
+  color: rgba(255, 255, 255, 0.5); /* 样式 */
+}
+
+.dark .plugin-drag-handle:hover { /* 样式 */
+  color: rgba(255, 255, 255, 0.8); /* 样式 */
+  background: rgba(255, 255, 255, 0.1); /* 样式 */
+}
+
+.dark .settings-plugin-card--dragging { /* 样式 */
+  background: rgba(236, 65, 65, 0.16); /* 样式 */
+  box-shadow: inset 0 0 0 1px rgba(236, 65, 65, 0.35); /* 样式 */
+}
+
+.dark .settings-plugin-button {
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  background: rgba(255, 255, 255, 0.05); /* 样式 */
+  color: rgba(255, 255, 255, 0.85); /* 样式 */
+}
+
+.dark .settings-plugin-button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.18); /* 样式 */
+  background: rgba(255, 255, 255, 0.09); /* 样式 */
+  color: rgba(255, 255, 255, 0.96); /* 样式 */
+}
+
+.dark .settings-plugin-button--secondary { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  background: rgba(255, 255, 255, 0.05); /* 样式 */
+  color: rgba(255, 255, 255, 0.85); /* 样式 */
+}
+
+.dark .settings-plugin-button--secondary:hover:not(:disabled) { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.18); /* 样式 */
+  background: rgba(255, 255, 255, 0.09); /* 样式 */
+  color: rgba(255, 255, 255, 0.96); /* 样式 */
+}
+
+.dark .settings-plugin-button--active { /* 样式 */
+  border-color: rgba(236, 65, 65, 0.55); /* 样式 */
+  background: rgba(236, 65, 65, 0.2); /* 样式 */
+  color: #ff8b8b; /* 样式 */
+}
+
+.dark .settings-plugin-button--active:hover:not(:disabled) { /* 样式 */
+  border-color: rgba(236, 65, 65, 0.65); /* 样式 */
+  background: rgba(236, 65, 65, 0.24); /* 样式 */
+}
+
+.dark .settings-plugin-button--ghost { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  color: rgba(255, 255, 255, 0.65); /* 样式 */
+}
+
+.dark .settings-plugin-button--ghost:hover:not(:disabled) { /* 样式 */
+  background: rgba(255, 255, 255, 0.06); /* 样式 */
+  color: rgba(255, 255, 255, 0.9); /* 样式 */
+}
+
+.dark .settings-plugin-button--disabled, /* 样式 */
+.dark .settings-plugin-button:disabled { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.08); /* 样式 */
+  background: rgba(255, 255, 255, 0.04); /* 样式 */
+  color: rgba(255, 255, 255, 0.35); /* 样式 */
+}
+
+.dark .settings-plugin-button--danger {
+  border-color: rgba(220, 38, 38, 0.5);
+  background: #dc2626;
+  color: #fff;
+}
+
+.dark .settings-plugin-button--danger:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.7);
+  background: #c42f2f;
+}
+
+.dark .settings-plugin-input { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  background: rgba(255, 255, 255, 0.05); /* 样式 */
+  color: rgba(255, 255, 255, 0.92); /* 样式 */
+}
+
+.dark .settings-plugin-input:focus { /* 样式 */
+  border-color: rgba(236, 65, 65, 0.4); /* 样式 */
+  box-shadow: 0 0 0 3px rgba(236, 65, 65, 0.14); /* 样式 */
+}
+
+.dark .settings-plugin-inline-panel { /* 样式 */
+  border-top-color: rgba(255, 255, 255, 0.08); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone { /* 样式 */
+  border-color: rgba(255, 255, 255, 0.15); /* 样式 */
+  background: rgba(255, 255, 255, 0.03); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone:hover { /* 样式 */
+  border-color: rgba(236, 65, 65, 0.45); /* 样式 */
+  background: rgba(236, 65, 65, 0.06); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone--active { /* 样式 */
+  border-color: rgba(236, 65, 65, 0.6); /* 样式 */
+  background: rgba(236, 65, 65, 0.1); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone-icon { /* 样式 */
+  background: rgba(236, 65, 65, 0.14); /* 样式 */
+  color: #ff6b6b; /* 样式 */
+}
+
+.dark .settings-plugin-dropzone--active .settings-plugin-dropzone-icon { /* 样式 */
+  background: rgba(236, 65, 65, 0.22); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone-title { /* 样式 */
+  color: rgba(255, 255, 255, 0.9); /* 样式 */
+}
+
+.dark .settings-plugin-dropzone-hint { /* 样式 */
+  color: rgba(255, 255, 255, 0.45); /* 样式 */
+}
+
+.dark .settings-plugin-empty { /* 样式 */
+  color: rgba(255, 255, 255, 0.4); /* 样式 */
+}
+
+.dark .settings-plugin-card { /* 样式 */
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark .settings-plugin-card:hover { /* 样式 */
+  background: rgba(255, 255, 255, 0.05); /* 样式 */
+}
+
+.dark .settings-plugin-tag { /* 样式 */
+  background: rgba(255, 255, 255, 0.08); /* 样式 */
+  color: rgba(255, 255, 255, 0.8); /* 样式 */
+}
+
+.dark .settings-plugin-tag--lx {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+}
+
+.dark .settings-plugin-tag--anime {
+  background: rgba(168, 85, 247, 0.15);
+  color: #d8b4fe;
+}
+
+.dark .settings-plugin-tag--baka {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+
+.dark .settings-plugin-tag--free {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+
+.dark .settings-plugin-tag--musicfree {
+  background: rgba(249, 115, 22, 0.15);
+  color: #fdba74;
+}
+
+.dark .settings-plugin-tag--accent { /* 样式 */
+  background: rgba(236, 65, 65, 0.18); /* 样式 */
+  color: #ff8b8b; /* 样式 */
+}
+
+.dark .settings-plugin-tag--vars {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+.dark .settings-plugin-tag--brand {
+  background: rgba(230, 162, 60, 0.18);
+  color: #f0b25a;
+}
+
+.dark .settings-plugin-icon-button { /* 样式 */
+  color: rgba(255, 255, 255, 0.85); /* 样式 */
+}
+
+.dark .settings-plugin-icon-button:hover { /* 样式 */
+  background: rgba(255, 255, 255, 0.12); /* 样式 */
+  color: rgba(255, 255, 255, 1); /* 样式 */
+}
+
+.dark .settings-plugin-icon-button--danger:hover { /* 样式 */
+  background: rgba(220, 38, 38, 0.18); /* 样式 */
+  color: #ff6b6b; /* 样式 */
+}
+
+.dark .settings-plugin-icon-button--update-available { /* 样式 */
+  background: rgba(236, 65, 65, 0.2); /* 样式 */
+  color: #ff8b8b; /* 样式 */
+}
+
+.dark .settings-plugin-icon-button--update-available:hover { /* 样式 */
+  background: rgba(236, 65, 65, 0.28); /* 样式 */
+  color: #ffa6a6; /* 样式 */
+}
+
+.dark .settings-plugin-import-btn { /* 样式 */
+  border-color: rgba(249, 115, 22, 0.2); /* 样式 */
+  background: rgba(249, 115, 22, 0.1); /* 样式 */
+  color: rgb(251, 146, 60); /* 样式 */
+}
+
+.dark .settings-plugin-import-btn:hover { /* 样式 */
+  border-color: rgba(249, 115, 22, 0.36); /* 样式 */
+  background: rgba(249, 115, 22, 0.16); /* 样式 */
+}
+
+.dark .plugin-detail-card { /* 样式 */
+  background: #262626;
+  color: rgba(255, 255, 255, 0.92); /* 样式 */
+  border-color: rgba(255, 255, 255, 0.08); /* 样式 */
+}
+
+.dark .plugin-detail-header { /* 样式 */
+  border-bottom-color: rgba(255, 255, 255, 0.08); /* 样式 */
+}
+
+.dark .plugin-detail-close { /* 样式 */
+  color: rgba(255, 255, 255, 0.7); /* 样式 */
+}
+
+.dark .plugin-detail-close:hover { /* 样式 */
+  background: rgba(255, 255, 255, 0.08); /* 样式 */
+  color: rgba(255, 255, 255, 0.96); /* 样式 */
+}
+
+.dark .plugin-detail-label { /* 样式 */
+  color: rgba(255, 255, 255, 0.5); /* 样式 */
+}
+
+.dark .plugin-detail-value { /* 样式 */
+  color: rgba(255, 255, 255, 0.88); /* 样式 */
+}
+
+.dark .plugin-detail-link { /* 样式 */
+  background: rgba(236, 65, 65, 0.14); /* 样式 */
+  color: #ff8b8b; /* 样式 */
+}
+
+.dark .plugin-detail-link:hover { /* 样式 */
+  background: rgba(236, 65, 65, 0.22); /* 样式 */
+}
+
+.dark .plugin-detail-user-vars {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark .plugin-detail-var-label {
+  color: rgba(255, 255, 255, 0.8); /* 样式 */
+}
+
+.dark .plugin-detail-var-desc {
+  color: rgba(255, 255, 255, 0.4); /* 样式 */
+}
+
+.dark .plugin-detail-var-input,
+.dark .plugin-detail-var-select {
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  background: rgba(255, 255, 255, 0.05); /* 样式 */
+  color: rgba(255, 255, 255, 0.9); /* 样式 */
+}
+
+.dark .plugin-detail-var-input:focus,
+.dark .plugin-detail-var-select:focus {
+  border-color: rgba(236, 65, 65, 0.5);
+  background: rgba(236, 65, 65, 0.08);
+}
+
+.dark .plugin-detail-var-cancel {
+  border-color: rgba(255, 255, 255, 0.1); /* 样式 */
+  background: rgba(255, 255, 255, 0.06); /* 样式 */
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dark .plugin-detail-var-cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1); /* 样式 */
+}
+
+/* 拖拽排序的 FLIP 补间动画：move class 加在 SortableRow 包装层（TransitionGroup
+   直接子节点）上，需全局规则才能同时带动插件行与网盘行 */
+.plugin-sort-move {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plugin-sort-move {
+    transition: none;
+  }
+}
+
+/* 卡片包进包装层后 :last-child 判定失效（卡片恒为包装层唯一子节点），
+   分隔线改由包装层按行位置控制 */
+.plugin-sortable-row:not(:last-child) .settings-plugin-card {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12); /* 样式 */
+}
