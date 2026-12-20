@@ -9,6 +9,8 @@ import {
   catalogLog,
   retryWithBackoff,
 } from './bakaPluginManagerBase';
+import type { PluginAlbumResult, PluginArtistResult } from './pluginCatalogShared';
+import { pluginErrorText, type PluginRawItem } from './pluginRawData';
 import {
   extractCoverUrls,
   extractArtist,
@@ -40,12 +42,12 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const list = extractResultList(result);
       if (list.length === 0) return [];
 
-      list.forEach((item: any) => {
+      list.forEach((item) => {
         resetMediaItem(item, source.name);
       });
       return toPluginSearchResults(list, source);
-    } catch (e: any) {
-      log(`[searchMusic] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[searchMusic] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
@@ -54,7 +56,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     source: PluginSource,
     keyword: string,
     page: number,
-  ): Promise<any[]> {
+  ): Promise<PluginArtistResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -65,23 +67,24 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const list = extractResultList(result);
       if (list.length === 0) return [];
 
-      return Promise.all(list.map(async (item: any) => {
+      return Promise.all(list.map(async (item: PluginRawItem) => {
         resetMediaItem(item, source.name);
+        const id = String(item.id || item.artistId || item.singerId || '');
         return {
-          id: item.id || item.artistId || item.singerId || '',
+          id,
           name: stripHtmlTags(item.name || item.title || item.artist || ''),
           avatarUrl: await extractArtistAvatarUrl(item),
-          description: item.description || item.desc || '',
-          songCount: item.songCount || item.musicCount || undefined,
-          albumCount: item.albumCount || undefined,
+          description: String(item.description || item.desc || ''),
+          songCount: Number(item.songCount || item.musicCount) || undefined,
+          albumCount: Number(item.albumCount) || undefined,
           platform: item.platform || source.name,
-          platformId: item.id || item.artistId || item.singerId || '',
+          platformId: id,
           pluginId: source.id,
           rawData: item,
         };
       }));
-    } catch (e: any) {
-      log(`[searchArtists] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[searchArtists] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
@@ -90,7 +93,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     source: PluginSource,
     keyword: string,
     page: number,
-  ): Promise<any[]> {
+  ): Promise<PluginAlbumResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -100,24 +103,26 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const result = (await inst.search(keyword, page, 'album')) ?? {};
       const list = extractResultList(result);
       const covers = await extractCoverUrls(list);
-      return list.map((item: any, i: number) => {
+      return list.map((item: PluginRawItem, i: number) => {
         resetMediaItem(item, source.name);
+        const id = String(item.id || item.albumId || '');
+        const rawYear = item.year || item.publishTime;
         return {
-          id: item.id || item.albumId || '',
+          id,
           name: stripHtmlTags(item.title || item.name || item.album || ''),
           artist: extractArtist(item),
           coverUrl: covers[i],
-          description: item.description || item.desc || '',
-          year: item.year || item.publishTime || undefined,
-          songCount: item.songCount || item.musicCount || undefined,
+          description: String(item.description || item.desc || ''),
+          year: rawYear ? String(rawYear) : undefined,
+          songCount: Number(item.songCount || item.musicCount) || undefined,
           platform: item.platform || source.name,
-          platformId: item.id || item.albumId || '',
+          platformId: id,
           pluginId: source.id,
           rawData: item,
         };
       });
-    } catch (e: any) {
-      log(`[searchAlbums] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[searchAlbums] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
@@ -136,30 +141,31 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const result = (await inst.search(keyword, page, 'sheet')) ?? {};
       const list = extractResultList(result);
       const covers = await extractCoverUrls(list);
-      return list.map((item: any, i: number) => {
+      return list.map((item: PluginRawItem, i: number) => {
         resetMediaItem(item, source.name);
+        const id = String(item.id || item.sheetId || '');
         return {
-          id: String(item.id || item.sheetId || ''),
+          id,
           title: stripHtmlTags(item.title || item.name || ''),
           coverUrl: covers[i] || '',
           playCount: item.playCount || item.playcount || undefined,
           trackCount: item.trackCount || item.musicCount || undefined,
           artist: extractArtist(item),
           platform: item.platform || source.name,
-          platformId: String(item.id || item.sheetId || ''),
+          platformId: id,
           pluginId: source.id,
           rawData: item,
         };
       });
-    } catch (e: any) {
-      log(`[searchPlaylists] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[searchPlaylists] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
 
   // ==================== 专辑/歌单/歌手详情 ====================
 
-  async getAlbumSongs(source: PluginSource, albumItem: any, page: number = 1): Promise<PluginSearchResult[]> {
+  async getAlbumSongs(source: PluginSource, albumItem: PluginRawItem, page: number = 1): Promise<PluginSearchResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -167,7 +173,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       if (typeof inst.getAlbumInfo === 'function') {
         const getAlbumInfo = inst.getAlbumInfo;
         const albumLabel = `[${source.name}] getAlbumInfo album="${albumItem?.title || albumItem?.name || albumItem?.album || ''}"`;
-        let list: any[] = [];
+        let list: PluginRawItem[] = [];
         try {
           const result = await retryWithBackoff(
             albumLabel,
@@ -175,31 +181,31 @@ export class BakaPluginCatalog extends BakaPluginMedia {
             (r) => extractResultList(r).length === 0,
           );
           list = extractResultList(result);
-        } catch (e: any) {
-          log(`[getAlbumInfo] ${source.name} 多次尝试仍空/异常: ${e?.message || e}`);
+        } catch (e: unknown) {
+          log(`[getAlbumInfo] ${source.name} 多次尝试仍空/异常: ${pluginErrorText(e)}`);
         }
         if (list.length > 0) {
-          list.forEach((item: any) => {
+          list.forEach((item) => {
             resetMediaItem(item, source.name);
           });
           return toPluginSearchResults(list, source);
         }
       }
       if (page === 1) {
-        const albumName = albumItem.title || albumItem.name || albumItem.album || '';
+        const albumName = String(albumItem.title || albumItem.name || albumItem.album || '');
         if (albumName) {
           catalogLog(`[${source.name}] getAlbumInfo 重试仍为空，回退搜索 "${albumName}"`);
           return this.searchMusic(source, albumName, 1);
         }
       }
       return [];
-    } catch (e: any) {
-      log(`[getAlbumSongs] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getAlbumSongs] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
 
-  async getPlaylistDetail(source: PluginSource, sheetItem: any, page: number = 1): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
+  async getPlaylistDetail(source: PluginSource, sheetItem: PluginRawItem, page: number = 1): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
     const inst = await this._ensureInstance(source);
     if (!inst) return { list: [] };
 
@@ -208,14 +214,14 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       return { list, isEnd: list.length === 0 };
     }
 
-    const fetchDetail = async (): Promise<any> => {
+    const fetchDetail = async (): Promise<unknown> => {
       if (typeof inst.getMusicSheetInfo !== 'function') return {};
       return (await inst.getMusicSheetInfo(sheetItem, page)) ?? {};
     };
 
     const sheetLabel = `[${source.name}] getMusicSheetInfo sheet="${sheetItem?.title || sheetItem?.name || ''}"`;
 
-    let list: any[] = [];
+    let list: PluginRawItem[] = [];
     let isEnd: boolean | undefined;
     try {
       const raw = await retryWithBackoff(
@@ -225,13 +231,13 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       );
       list = extractResultList(raw);
       isEnd = extractIsEnd(raw);
-    } catch (e: any) {
-      log(`[getPlaylistDetail] ${source.name} getMusicSheetInfo 多次尝试仍空/异常: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getPlaylistDetail] ${source.name} getMusicSheetInfo 多次尝试仍空/异常: ${pluginErrorText(e)}`);
       list = [];
     }
 
     if (list.length > 0) {
-      list.forEach((item: any) => { resetMediaItem(item, source.name); });
+      list.forEach((item) => { resetMediaItem(item, source.name); });
       return {
         list: await toPluginSearchResults(list, source),
         isEnd,
@@ -239,7 +245,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     }
 
     if (page === 1) {
-      const sheetName = sheetItem.title || sheetItem.name || '';
+      const sheetName = String(sheetItem.title || sheetItem.name || '');
       if (sheetName) {
         catalogLog(`${sheetLabel} 重试仍为空，回退搜索 "${sheetName}"`);
         return { list: await this.searchMusic(source, sheetName, 1), isEnd: true };
@@ -248,14 +254,14 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     return { list: [], isEnd: true };
   }
 
-  async getBilibiliDetail(source: PluginSource, item: any, page: number = 1): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
+  async getBilibiliDetail(source: PluginSource, item: PluginRawItem, page: number = 1): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
     const inst = await this._ensureInstance(source);
     if (!inst) return { list: [] };
 
     const label = `[${source.name}] BilibiliDetail item="${item?.title || item?.name || ''}"`;
 
-    const mapList = (list: any[]) => {
-      list.forEach((it: any) => { resetMediaItem(it, source.name); });
+    const mapList = (list: PluginRawItem[]) => {
+      list.forEach((it) => { resetMediaItem(it, source.name); });
       return toPluginSearchResults(list, source);
     };
 
@@ -269,8 +275,8 @@ export class BakaPluginCatalog extends BakaPluginMedia {
         );
         const list = extractResultList(result);
         if (list.length > 0) return { list: await mapList(list), isEnd: extractIsEnd(result) };
-      } catch (e: any) {
-        log(`[BilibiliDetail] ${source.name} getAlbumInfo 失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`[BilibiliDetail] ${source.name} getAlbumInfo 失败: ${pluginErrorText(e)}`);
       }
     }
 
@@ -284,13 +290,13 @@ export class BakaPluginCatalog extends BakaPluginMedia {
         );
         const list = extractResultList(result);
         if (list.length > 0) return { list: await mapList(list), isEnd: extractIsEnd(result) };
-      } catch (e: any) {
-        log(`[BilibiliDetail] ${source.name} getMusicSheetInfo 失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`[BilibiliDetail] ${source.name} getMusicSheetInfo 失败: ${pluginErrorText(e)}`);
       }
     }
 
     if (page === 1) {
-      const name = item.title || item.name || item.album || '';
+      const name = String(item.title || item.name || item.album || '');
       if (name) {
         catalogLog(`${label} 按专辑/歌单均空，回退搜索 "${name}"`);
         return { list: await this.searchMusic(source, name, 1), isEnd: true };
@@ -301,7 +307,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
 
   async getBilibiliArtistWorks(
     source: PluginSource,
-    artistItem: any,
+    artistItem: PluginRawItem,
     page: number = 1,
     type: 'music' | 'album' = 'music',
   ): Promise<PluginSearchResult[]> {
@@ -314,19 +320,19 @@ export class BakaPluginCatalog extends BakaPluginMedia {
         const result = await getArtistWorks(artistItem, page, type);
         const list = extractResultList(result);
         if (list.length > 0) {
-          list.forEach((item: any) => {
+          list.forEach((item) => {
             resetMediaItem(item, source.name);
           });
           return toPluginSearchResults(list, source);
         }
         catalogLog(`[${source.name}] BilibiliArtistWorks(${type}) 空间列表为空(疑似风控)`);
-      } catch (e: any) {
-        log(`[BilibiliArtistWorks] ${source.name} 失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`[BilibiliArtistWorks] ${source.name} 失败: ${pluginErrorText(e)}`);
       }
     }
 
     if (type === 'music') {
-      const artistName = artistItem?.name || artistItem?.artist || '';
+      const artistName = String(artistItem?.name || artistItem?.artist || '');
       if (artistName) {
         catalogLog(`[${source.name}] BilibiliArtistWorks 回退搜索 "${artistName}"`);
         return this.searchMusic(source, artistName, page);
@@ -335,7 +341,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     return [];
   }
 
-  async getArtistWorks(source: PluginSource, artistItem: any, page: number = 1, type: string = 'music'): Promise<PluginSearchResult[]> {
+  async getArtistWorks(source: PluginSource, artistItem: PluginRawItem, page: number = 1, type: string = 'music'): Promise<PluginSearchResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -343,7 +349,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       if (typeof inst.getArtistWorks === 'function') {
         const getArtistWorks = inst.getArtistWorks;
         const worksLabel = `[${source.name}] getArtistWorks(${type}) artist="${artistItem?.name || artistItem?.artist || ''}"`;
-        let list: any[] = [];
+        let list: PluginRawItem[] = [];
         try {
           const result = await retryWithBackoff(
             worksLabel,
@@ -351,31 +357,31 @@ export class BakaPluginCatalog extends BakaPluginMedia {
             (r) => extractResultList(r).length === 0,
           );
           list = extractResultList(result);
-        } catch (e: any) {
-          log(`[getArtistWorks] ${source.name} 多次尝试仍空/异常: ${e?.message || e}`);
+        } catch (e: unknown) {
+          log(`[getArtistWorks] ${source.name} 多次尝试仍空/异常: ${pluginErrorText(e)}`);
         }
         if (list.length > 0) {
-          list.forEach((item: any) => {
+          list.forEach((item) => {
             resetMediaItem(item, source.name);
           });
           return toPluginSearchResults(list, source);
         }
       }
       if (page === 1) {
-        const artistName = artistItem.name || artistItem.artist || '';
+        const artistName = String(artistItem.name || artistItem.artist || '');
         if (artistName) {
           catalogLog(`[${source.name}] getArtistWorks 重试仍为空，回退搜索 "${artistName}"`);
           return this.searchMusic(source, artistName, 1);
         }
       }
       return [];
-    } catch (e: any) {
-      log(`[getArtistWorks] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getArtistWorks] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
 
-  async getArtistInfo(source: PluginSource, artistItem: any): Promise<any | null> {
+  async getArtistInfo(source: PluginSource, artistItem: PluginRawItem): Promise<unknown> {
     const inst = await this._ensureInstance(source);
     if (!inst) return null;
 
@@ -398,13 +404,13 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const result = (await inst.getTopLists()) ?? [];
       const topLists = Array.isArray(result) ? result : (result?.data || []);
       return await flattenTopListCategories(topLists, source);
-    } catch (e: any) {
-      log(`[getTopLists] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getTopLists] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
 
-  async getTopListDetail(source: PluginSource, topListItem: any, page: number = 1): Promise<PluginSearchResult[]> {
+  async getTopListDetail(source: PluginSource, topListItem: PluginRawItem, page: number = 1): Promise<PluginSearchResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -413,21 +419,21 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const result = (await inst.getTopListDetail(topListItem, page)) ?? {};
       const list = extractResultList(result);
       if (list.length > 0) {
-        list.forEach((item: any) => {
+        list.forEach((item) => {
           resetMediaItem(item, source.name);
         });
         return toPluginSearchResults(list, source);
       }
       return [];
-    } catch (e: any) {
-      log(`[getTopListDetail] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getTopListDetail] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
 
   // ==================== 推荐歌单 ====================
 
-  async getRecommendSheetTags(source: PluginSource): Promise<any | null> {
+  async getRecommendSheetTags(source: PluginSource): Promise<unknown> {
     const inst = await this._ensureInstance(source);
     if (!inst) return null;
 
@@ -439,7 +445,7 @@ export class BakaPluginCatalog extends BakaPluginMedia {
     }
   }
 
-  async getRecommendSheetsByTag(source: PluginSource, tag: any, page: number = 1): Promise<PluginPlaylistSearchResult[]> {
+  async getRecommendSheetsByTag(source: PluginSource, tag: PluginRawItem | null, page: number = 1): Promise<PluginPlaylistSearchResult[]> {
     const inst = await this._ensureInstance(source);
     if (!inst) return [];
 
@@ -448,22 +454,23 @@ export class BakaPluginCatalog extends BakaPluginMedia {
       const result = (await inst.getRecommendSheetsByTag(tag, page)) ?? {};
       const list = extractResultList(result);
       const covers = await extractCoverUrls(list);
-      return list.map((item: any, i: number) => {
+      return list.map((item: PluginRawItem, i: number) => {
         resetMediaItem(item, source.name);
+        const id = String(item.id || item.sheetId || '');
         return {
-          id: String(item.id || item.sheetId || ''),
+          id,
           title: stripHtmlTags(item.title || item.name || ''),
           coverUrl: covers[i] || '',
           playCount: item.playCount || undefined,
           trackCount: item.trackCount || undefined,
           platform: item.platform || source.name,
-          platformId: String(item.id || item.sheetId || ''),
+          platformId: id,
           pluginId: source.id,
           rawData: item,
         };
       });
-    } catch (e: any) {
-      log(`[getRecommendSheetsByTag] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[getRecommendSheetsByTag] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
@@ -476,14 +483,16 @@ export class BakaPluginCatalog extends BakaPluginMedia {
 
     try {
       if (typeof inst.importMusicSheet !== 'function') return [];
-      const result = (await inst.importMusicSheet(urlLike)) ?? [];
-      const list = Array.isArray(result) ? result : (result?.data || []);
-      list.forEach((item: any) => {
+      const result: unknown = (await inst.importMusicSheet(urlLike)) ?? [];
+      const list: PluginRawItem[] = Array.isArray(result)
+        ? (result as PluginRawItem[])
+        : ((result as { data?: PluginRawItem[] })?.data || []);
+      list.forEach((item) => {
         resetMediaItem(item, source.name);
       });
       return toPluginSearchResults(list, source);
-    } catch (e: any) {
-      log(`[importMusicSheet] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[importMusicSheet] ${source.name} 失败: ${pluginErrorText(e)}`);
       return [];
     }
   }
@@ -494,12 +503,12 @@ export class BakaPluginCatalog extends BakaPluginMedia {
 
     try {
       if (typeof inst.importMusicItem !== 'function') return null;
-      const result = (await inst.importMusicItem(urlLike)) ?? null;
+      const result: unknown = (await inst.importMusicItem(urlLike)) ?? null;
       if (!result) return null;
       resetMediaItem(result, source.name);
       return await toPluginSearchResult(result, source);
-    } catch (e: any) {
-      log(`[importMusicItem] ${source.name} 失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[importMusicItem] ${source.name} 失败: ${pluginErrorText(e)}`);
       return null;
     }
   }

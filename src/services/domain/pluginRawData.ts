@@ -17,6 +17,13 @@ export interface PluginRawItem {
   hash?: string | null;
   audioId?: string | number | null;
   audio_id?: string | number | null;
+  artistId?: string | number | null;
+  singerId?: string | number | null;
+  albumCount?: number | string | null;
+  description?: string | null;
+  desc?: string | null;
+  year?: string | number | null;
+  publishTime?: string | number | null;
   title?: string | null;
   name?: string | null;
   songname?: string | null;
