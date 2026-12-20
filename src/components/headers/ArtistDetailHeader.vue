@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { Song } from '../../types';
+import { asRawRecord, type PluginRawItem } from '../../services/domain/pluginRawData';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useLibraryStore } from '../../features/library/store';
 import { getDisplayCoverUrl } from '../../utils/coverProxy';
@@ -19,12 +21,12 @@ const props = defineProps<{
   isBatchMode: boolean;
   selectedCount?: number;
   totalSongCount?: number;
-  songs?: any[];
+  songs?: Song[];
   readOnly?: boolean;
   hasArtistDetail?: boolean;
   coverUrlOverride?: string;
   description?: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
   tabNameOverrides?: Partial<Record<ArtistTabId, string>>;
   scrollContainerRef?: HTMLElement | null;
 }>();
@@ -62,12 +64,12 @@ const shownCover = computed(() => {
 const bioText = computed(() => {
   const explicit = (props.description || '').trim();
   if (explicit) return explicit;
-  const raw: any = props.rawData;
-  if (raw && typeof raw === 'object') {
+  const raw = asRawRecord(props.rawData);
+  if (raw) {
     const candidate =
       raw.artistDesc || raw.artist_intro || raw.intro || raw.briefDesc
       || raw.description || raw.desc || '';
-    return candidate.trim();
+    return typeof candidate === 'string' ? candidate.trim() : '';
   }
   return '';
 });

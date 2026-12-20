@@ -1,4 +1,5 @@
 import { useToast } from './toast';
+import { errorMessageText } from '../utils/errorMessage';
 import { useSettings } from '../features/settings/useSettings';
 import { useDownloadStore } from '../features/download/store';
 import { downloadSong, downloadSongExtras, isDownloadableOnlineSong } from '../services/domain/downloadService';
@@ -124,8 +125,8 @@ export async function downloadToLocal(
             await pauseSong();
           }
         }
-      } catch (e: any) {
-        console.warn('[Download] 下载完成后切换本地播放源失败:', e?.message);
+      } catch (e: unknown) {
+        console.warn('[Download] 下载完成后切换本地播放源失败:', errorMessageText(e));
       }
     } else {
       const result = await downloadSongExtras(song, {
@@ -147,13 +148,17 @@ export async function downloadToLocal(
     try {
       const { scanLibrary } = useLibraryRuntimeActions();
       void scanLibrary({ trigger: 'manual-rescan', visibility: 'silent' });
-    } catch (e: any) {
-      console.warn('[Download] 下载后刷新本地库失败:', e?.message);
+    } catch (e: unknown) {
+      console.warn('[Download] 下载后刷新本地库失败:', errorMessageText(e));
     }
 
     return true;
-  } catch (e: any) {
-    const msg = typeof e === 'string' ? e : (e?.message || JSON.stringify(e));
+  } catch (e: unknown) {
+    const msg = typeof e === 'string'
+      ? e
+      : e && typeof e === 'object' && 'message' in e
+        ? errorMessageText(e)
+        : JSON.stringify(e);
     console.error('[Download] 下载失败:', e);
     showToast(`下载失败：${msg}`, 'error');
     return false;

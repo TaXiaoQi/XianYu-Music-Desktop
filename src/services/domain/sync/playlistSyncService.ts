@@ -30,6 +30,12 @@ import { buildLibraryMatchIndex, resolveLocalPath } from './libraryMatch';
 import { applyUploadIdMap, buildPlaylistUploadItem } from './playlistSyncUploadPayload';
 import { applySyncOps, type SyncOpsTarget } from './playlistOpsApply';
 import { errorText } from '../../tauri/invoke';
+import { asRawRecord } from '../pluginRawData';
+
+function cloudSongPath(raw: unknown): string | undefined {
+  const value = asRawRecord(raw)?.path;
+  return typeof value === 'string' ? value : undefined;
+}
 
 /**
  * v2 下载协议开关：true 走 file_sync_v2_download_ops（服务端 diff），
@@ -426,7 +432,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       const expandedDeleted = new Set(deletedPaths);
       if (deletedPaths.size > 0) {
         for (const raw of cloudSongs) {
-          const p = (raw as any).path as string | undefined;
+          const p = cloudSongPath(raw);
           if (p && deletedPaths.has(p)) {
             const restored = syncPayloadToSong(raw);
             expandedDeleted.add(resolveLocalPath(matchIndex, restored));
@@ -435,7 +441,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       }
 
       const visibleCloudSongs = cloudSongs.filter(raw => {
-        const p = (raw as any).path as string | undefined;
+        const p = cloudSongPath(raw);
         if (!p) return true;
         if (expandedDeleted.has(p) || songPendingSet.has(p)) return false;
         return songKeepMap[p] === undefined;
@@ -448,7 +454,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
 
       const pathRemapFromCloud = new Map<string, string>();
       visibleCloudSongs.forEach((raw, i) => {
-        const originalPath = (raw as any).path as string | undefined;
+        const originalPath = cloudSongPath(raw);
         const newPath = localSongs[i]?.path;
         if (originalPath && newPath && originalPath !== newPath) {
           pathRemapFromCloud.set(originalPath, newPath);
@@ -567,7 +573,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       const deletedPaths = new Set(cloudPl.deletedSongPaths ?? []);
       const localSongs = (cloudPl.songs ?? [])
         .filter(raw => {
-          const p = (raw as any).path as string | undefined;
+          const p = cloudSongPath(raw);
           return !p || !deletedPaths.has(p);
         })
         .map(raw => {

@@ -1,4 +1,5 @@
 import { httpFetch, type WyTrackMetaPatch } from './playlistImportBase';
+import { asRawRecord } from './pluginRawData';
 
 // 歌单导入内置实现已下沉 Rust（src-tauri music/playlist_fetcher/kw.rs），
 // 本文件仅保留 TrackMeta 富字段补齐链路（fetchKwTrackMetaByIds）。
@@ -13,11 +14,14 @@ async function buildKwSheetIndex(sheetId: string): Promise<Map<string, number>> 
       'GET',
       { Referer: 'https://www.kuwo.cn/' },
     );
-    const body = resp.body as any;
+    const body = asRawRecord(resp.body);
     if (!body || body.result !== 'ok') return index;
-    for (const track of body.musiclist || []) {
+    const musiclist = Array.isArray(body.musiclist) ? body.musiclist : [];
+    for (const trackValue of musiclist) {
+      const track = asRawRecord(trackValue);
+      if (!track) continue;
       const rid = String(track.id ?? '').replace(/^MUSIC_/i, '');
-      const sec = parseInt(track.duration || '0', 10) || 0;
+      const sec = parseInt(String(track.duration || '0'), 10) || 0;
       if (rid && sec > 0) index.set(rid, sec * 1000);
     }
   } catch { /* 失败走逐首兜底 */ }
@@ -37,11 +41,14 @@ async function buildKwArtistIndex(artistId: string): Promise<Map<string, number>
         { Referer: 'https://www.kuwo.cn/' },
       );
       const text = typeof resp.body === 'string' ? resp.body : JSON.stringify(resp.body);
-      const body = JSON.parse(String(text).replace(/'/g, '"'));
-      const list = body?.musiclist || [];
-      for (const track of list) {
+      const parsed: unknown = JSON.parse(String(text).replace(/'/g, '"'));
+      const body = asRawRecord(parsed);
+      const list = Array.isArray(body?.musiclist) ? body.musiclist : [];
+      for (const trackValue of list) {
+        const track = asRawRecord(trackValue);
+        if (!track) continue;
         const rid = String(track.musicrid ?? '').replace(/^MUSIC_/i, '');
-        const sec = parseInt(track.duration || '0', 10) || 0;
+        const sec = parseInt(String(track.duration || '0'), 10) || 0;
         if (rid && sec > 0) index.set(rid, sec * 1000);
       }
       const total = Number(body?.total) || 0;
@@ -89,7 +96,7 @@ export async function fetchKwTrackMetaByIds(
           Referer: 'https://www.kuwo.cn/',
         },
       );
-      const data = (resp.body as any)?.data;
+      const data = asRawRecord(asRawRecord(resp.body)?.data);
       if (!data) return null;
       const durationSec = Number(data.duration) || 0;
       const pic = String(data.pic || data.albumpic || '');
@@ -132,12 +139,14 @@ export async function fetchKwTrackMetaByIds(
             `&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1`;
           const resp = await httpFetch(url, 'GET', { Referer: 'https://www.kuwo.cn/' });
           const text = typeof resp.body === 'string' ? resp.body : JSON.stringify(resp.body);
-          const abslist = JSON.parse(String(text).replace(/'/g, '"'))?.abslist || [];
-          const hit = abslist.find(
-            (entry: any) => String(entry.MUSICRID || '').replace('MUSIC_', '') === item.id,
-          );
+          const parsed: unknown = JSON.parse(String(text).replace(/'/g, '"'));
+          const abslistRaw = asRawRecord(parsed)?.abslist;
+          const abslist = Array.isArray(abslistRaw) ? abslistRaw : [];
+          const hit = abslist
+            .map((entry) => asRawRecord(entry))
+            .find((entry) => String(entry?.MUSICRID || '').replace('MUSIC_', '') === item.id);
           if (hit) {
-            const durationSec = parseInt(hit.DURATION) || 0;
+            const durationSec = parseInt(String(hit.DURATION ?? '0'), 10) || 0;
             if (durationSec > 0) {
               patches.set(item.id, { coverUrl: '', durationMs: durationSec * 1000 });
             }

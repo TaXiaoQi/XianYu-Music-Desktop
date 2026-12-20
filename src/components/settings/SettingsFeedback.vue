@@ -95,7 +95,7 @@ const onFeedbackImageChange = async (event: Event) => {
           break;
         }
         feedbackImages.value.push(dataUrl);
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (!isCurrent()) return;
         showToast(errorText(error) || '附件处理失败', 'error');
       }
@@ -140,7 +140,7 @@ const submitUserFeedback = async () => {
     feedbackContent.value = '';
     feedbackImages.value = [];
     attachAllLogs.value = true;
-  } catch (error: any) {
+  } catch (error: unknown) {
     const msg = errorText(error);
     if (msg.includes('正在审核')) {
       openDoneDialog(msg);
@@ -162,7 +162,7 @@ const openMyFeedback = async () => {
   loadingMyFeedback.value = true;
   try {
     myFeedbackList.value = await getMyFeedback();
-  } catch (error: any) {
+  } catch (error: unknown) {
     showToast(`获取反馈失败：${errorText(error)}`, 'error');
   } finally {
     loadingMyFeedback.value = false;

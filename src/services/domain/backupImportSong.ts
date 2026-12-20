@@ -1,4 +1,5 @@
 import type { Song } from '../../types';
+import { asRawRecord } from './pluginRawData';
 
 
 function decodeFileUrl(url: string): string {
@@ -17,29 +18,31 @@ function decodeFileUrl(url: string): string {
   }
 }
 
-function resolveLocalPath(rawSong: any): string {
-  if (rawSong.localPath && typeof rawSong.localPath === 'string') {
+function resolveLocalPath(rawSong: Record<string, unknown>): string {
+  if (typeof rawSong.localPath === 'string' && rawSong.localPath) {
     return rawSong.localPath;
   }
-  if (rawSong.url && typeof rawSong.url === 'string' && rawSong.url.startsWith('file:')) {
+  if (typeof rawSong.url === 'string' && rawSong.url.startsWith('file:')) {
     return decodeFileUrl(rawSong.url);
   }
-  if (rawSong.qualities && typeof rawSong.qualities === 'object') {
-    for (const quality of Object.values(rawSong.qualities) as any[]) {
-      if (quality?.url && typeof quality.url === 'string' && quality.url.startsWith('file:')) {
-        return decodeFileUrl(quality.url);
+  const qualities = asRawRecord(rawSong.qualities);
+  if (qualities) {
+    for (const quality of Object.values(qualities)) {
+      const q = asRawRecord(quality);
+      if (typeof q?.url === 'string' && q.url.startsWith('file:')) {
+        return decodeFileUrl(q.url);
       }
     }
   }
   return '';
 }
 
-export function convertBackupSong(rawSong: any): Song | null {
-  const title = rawSong.title || rawSong.name || '';
+export function convertBackupSong(rawSong: Record<string, unknown>): Song | null {
+  const title = String(rawSong.title || rawSong.name || '');
   if (!title) return null;
 
-  const artist = rawSong.artist || '未知歌手';
-  const album = rawSong.album || '未知专辑';
+  const artist = String(rawSong.artist || '未知歌手');
+  const album = String(rawSong.album || '未知专辑');
   const duration = Math.floor(Number(rawSong.duration) || 0);
 
   const artistNames = artist

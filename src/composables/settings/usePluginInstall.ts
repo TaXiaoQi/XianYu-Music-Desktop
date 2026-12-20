@@ -14,6 +14,7 @@ import {
 } from '../../services/domain/pluginEngine';
 import { pluginApi } from '../../services/tauri/pluginApi';
 import { useToast } from '../toast';
+import { errorMessageText } from '../../utils/errorMessage';
 import { pluginColorClasses } from '../../components/settings/plugins/pluginStyles';
 
 /** 用户取消在线导入（面板取消按钮/关闭面板）：在请求间隙抛出，静默终止安装流程；
@@ -173,8 +174,8 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
         return;
       }
       await installPluginFromScript(script, filePath);
-    } catch (e: any) {
-      showToast(`安装失败: ${e?.message || e}`, 'error');
+    } catch (e: unknown) {
+      showToast(`安装失败: ${errorMessageText(e)}`, 'error');
     } finally {
       isPluginBusy.value = false;
     }
@@ -193,8 +194,8 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
       });
       if (!selected || typeof selected !== 'string') return;
       await installFromFilePath(selected as string);
-    } catch (e: any) {
-      showToast(`安装失败: ${e?.message || e}`, 'error');
+    } catch (e: unknown) {
+      showToast(`安装失败: ${errorMessageText(e)}`, 'error');
     } finally {
       isPluginBusy.value = false;
     }
@@ -247,12 +248,12 @@ export function usePluginInstall(options: UsePluginInstallOptions) {
       await installPluginFromScript(content, url);
       installUrl.value = '';
       showInstallFromUrlDialog.value = false;
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (e instanceof PluginInstallCancelled) {
         // 用户已取消：面板与进度条均已收起，静默终止，不再弹失败提示
         return;
       }
-      progress.fail(`安装失败: ${e?.message || e}`);
+      progress.fail(`安装失败: ${errorMessageText(e)}`);
     } finally {
       isPluginBusy.value = false;
       // 软失败路径（获取失败/插件加载失败）只弹 toast 不抛异常，进度条在此统一收尾；

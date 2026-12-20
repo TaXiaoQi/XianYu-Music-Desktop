@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { FileDown, FileUp, Loader2, Trash2, UploadCloud, X } from 'lucide-vue-next';
 
 import { useToast } from '../../composables/toast';
+import { errorMessageText } from '../../utils/errorMessage';
 import { useCollectionsStore } from '../../features/collections/store';
 import { useLibraryStore } from '../../features/library/store';
 import { useSettings } from '../../features/settings/useSettings';
@@ -122,8 +123,8 @@ const handleExportAppBackup = async (selection: ExportSelection) => {
       `已导出${parts.join('、')}`,
       'success',
     );
-  } catch (error: any) {
-    showToast(`导出备份失败：${error?.message || error}`, 'error');
+  } catch (error: unknown) {
+    showToast(`导出备份失败：${errorMessageText(error)}`, 'error');
   } finally {
     exportingAppBackup.value = false;
   }
@@ -164,8 +165,8 @@ async function handleImportFilePick() {
     });
     if (typeof selected !== 'string') return;
     await processImportFile(selected);
-  } catch (error: any) {
-    showToast(`导入失败：${error?.message || error}`, 'error');
+  } catch (error: unknown) {
+    showToast(`导入失败：${errorMessageText(error)}`, 'error');
   }
 }
 
@@ -207,8 +208,8 @@ async function confirmBackupPassword() {
     await runAppBackupImport(parseAppBackup(decrypted));
     showImportModal.value = false;
     modalDragInterceptActive.value = false;
-  } catch (error: any) {
-    showToast(`导入失败：密码错误或备份已损坏（${error?.message || error}）`, 'error');
+  } catch (error: unknown) {
+    showToast(`导入失败：密码错误或备份已损坏（${errorMessageText(error)}）`, 'error');
   } finally {
     pendingEncryptedRaw = null;
     backupPassword.value = '';
@@ -290,8 +291,8 @@ async function processImportFile(filePath: string) {
 
     showImportModal.value = false;
     modalDragInterceptActive.value = false;
-  } catch (error: any) {
-    showToast(`导入备份失败：${error?.message || error}`, 'error');
+  } catch (error: unknown) {
+    showToast(`导入备份失败：${errorMessageText(error)}`, 'error');
   } finally {
     importModalBusy.value = false;
     importingAppBackup.value = false;

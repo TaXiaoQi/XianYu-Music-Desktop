@@ -47,20 +47,23 @@ async function fetchWyMusicDetailList(ids: string[]): Promise<PluginSearchResult
         `params=${encodeURIComponent(encrypted.params)}&encSecKey=${encodeURIComponent(encrypted.encSecKey)}`,
       );
 
-      const body = resp.body;
-      if (typeof body === 'object' && body !== null && body.code === 200) {
-        const songs = body.songs || [];
+      const rawBody = resp.body;
+      const body = asRawRecord(rawBody);
+      if (body && body.code === 200) {
+        const songs = Array.isArray(body.songs) ? body.songs : [];
         const list: PluginSearchResult[] = [];
-        for (const track of songs) {
-          const parsed = parseWyTrack(track);
+        for (const trackValue of songs) {
+          const track = asRawRecord(trackValue);
+          if (!track) continue;
+          const parsed = parseWyTrack(track as PluginRawItem);
           if (parsed) list.push(parsed);
         }
         log(`fetchWyMusicDetailList: requested=${ids.length}, parsed=${list.length}, attempt=${attempt + 1}`);
         return list;
       }
 
-      log(`fetchWyMusicDetailList: attempt=${attempt + 1} code=${body?.code}, body=${typeof body === 'string' ? body.substring(0, 200) : JSON.stringify(body).substring(0, 200)}`);
-      lastError = new Error(`code=${body?.code ?? 'unknown'}`);
+      log(`fetchWyMusicDetailList: attempt=${attempt + 1} code=${String(body?.code)}, body=${typeof rawBody === 'string' ? rawBody.substring(0, 200) : String(JSON.stringify(rawBody) ?? '').substring(0, 200)}`);
+      lastError = new Error(`code=${String(body?.code ?? 'unknown')}`);
     } catch (e: unknown) {
       log(`fetchWyMusicDetailList: attempt=${attempt + 1} exception: ${errorMessageText(e)}`);
       lastError = e;
@@ -117,12 +120,12 @@ export async function fetchWySheetAllTracks(playlistId: string): Promise<PluginS
       Cookie: 'MUSIC_A=1',
     },
   );
-  const body = resp.body;
-  const playlist = asRawRecord(asRawRecord(body)?.playlist);
+  const body = asRawRecord(resp.body);
+  const playlist = asRawRecord(body?.playlist);
   const trackIds: unknown[] = Array.isArray(playlist?.trackIds) ? playlist.trackIds : [];
   const ids = trackIds.map(t => String(asRawRecord(t)?.id ?? '')).filter(id => /^\d+$/.test(id));
   if (ids.length === 0) {
-    log(`fetchWySheetAllTracks: playlist ${playlistId} 无 trackIds（code=${body?.code}）`);
+    log(`fetchWySheetAllTracks: playlist ${playlistId} 无 trackIds（code=${String(body?.code)}）`);
     return [];
   }
 

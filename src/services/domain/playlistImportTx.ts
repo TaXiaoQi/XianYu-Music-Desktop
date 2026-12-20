@@ -1,4 +1,6 @@
 import { httpFetch, log, type WyTrackMetaPatch } from './playlistImportBase';
+import { asRawRecord } from './pluginRawData';
+import { errorMessageText } from '../../utils/errorMessage';
 
 // 歌单导入内置实现已下沉 Rust（src-tauri music/playlist_fetcher/tx.rs），
 // 本文件仅保留 TrackMeta 富字段补齐链路（fetchQqTrackMetaByIds）。
@@ -22,13 +24,15 @@ export async function fetchQqTrackMetaByIds(
           Referer: 'https://y.qq.com/',
         },
       );
-      const body = resp.body;
+      const body = asRawRecord(resp.body);
       const list = Array.isArray(body?.data) ? body.data : [];
-      for (const track of list) {
-        const mid = String(track?.mid || '');
+      for (const trackValue of list) {
+        const track = asRawRecord(trackValue);
+        if (!track) continue;
+        const mid = String(track.mid || '');
         if (!mid) continue;
-        const intervalSec = Number(track?.interval) || 0;
-        const albumMid = String(track?.album?.mid || '');
+        const intervalSec = Number(track.interval) || 0;
+        const albumMid = String(asRawRecord(track.album)?.mid || '');
         patches.set(mid, {
           coverUrl: albumMid
             ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`
@@ -36,8 +40,8 @@ export async function fetchQqTrackMetaByIds(
           durationMs: intervalSec > 0 ? intervalSec * 1000 : 0,
         });
       }
-    } catch (e: any) {
-      log(`fetchQqTrackMetaByIds batch failed: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`fetchQqTrackMetaByIds batch failed: ${errorMessageText(e)}`);
     }
   }
 

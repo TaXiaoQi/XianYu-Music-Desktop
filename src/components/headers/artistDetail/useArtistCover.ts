@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue';
+import type { Song } from '../../../types';
 import { artistHeaderCache } from '../../../caches/imageCaches';
 import { useCoverCache } from '../../../composables/useCoverCache';
 
@@ -28,7 +29,7 @@ export function gradientClassFor(name: string): string {
  * 依次尝试内存头部缓存 → 首歌缩略图缓存 → 异步加载，
  * 并用自增票号丢弃过期请求的结果。
  */
-export function useArtistCover(artistName: () => string, songs: () => any[] | undefined) {
+export function useArtistCover(artistName: () => string, songs: () => Song[] | undefined) {
   const coverUrl = ref('');
   const resolving = ref(false);
   const { loadCover, peekCoverUrl } = useCoverCache();

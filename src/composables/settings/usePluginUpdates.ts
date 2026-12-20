@@ -7,6 +7,7 @@ import {
   type PluginUpdateCheckResult,
 } from '../../services/domain/pluginEngine';
 import { useToast } from '../toast';
+import { errorMessageText } from '../../utils/errorMessage';
 
 interface UsePluginUpdatesOptions {
   refreshPluginList: () => void;
@@ -36,8 +37,8 @@ export function usePluginUpdates(options: UsePluginUpdatesOptions) {
         } else {
           showToast(result.message || '更新失败', 'error');
         }
-      } catch (e: any) {
-        showToast(`更新失败: ${e?.message || e}`, 'error');
+      } catch (e: unknown) {
+        showToast(`更新失败: ${errorMessageText(e)}`, 'error');
       } finally {
         updatingPluginId.value = null;
       }
@@ -55,8 +56,8 @@ export function usePluginUpdates(options: UsePluginUpdatesOptions) {
       } else {
         showToast(`${plugin.name} 已是最新版本`, 'info');
       }
-    } catch (e: any) {
-      showToast(`检查更新失败: ${e?.message || e}`, 'error');
+    } catch (e: unknown) {
+      showToast(`检查更新失败: ${errorMessageText(e)}`, 'error');
     } finally {
       updatingPluginId.value = null;
     }
@@ -78,8 +79,8 @@ export function usePluginUpdates(options: UsePluginUpdatesOptions) {
         showToast('所有插件均为最新版本', 'info');
       }
       await refreshPluginList();
-    } catch (e: any) {
-      showToast(`批量检查失败: ${e?.message || e}`, 'error');
+    } catch (e: unknown) {
+      showToast(`批量检查失败: ${errorMessageText(e)}`, 'error');
     } finally {
       checkingUpdates.value = false;
     }

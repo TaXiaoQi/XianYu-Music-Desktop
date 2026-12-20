@@ -29,7 +29,7 @@ interface PlaylistSourceRef {
   /** 来源链接或 ID */
   sourceUrl?: string;
   /** 来源歌单原始数据（插件搜索结果 rawData） */
-  sourceRaw?: any;
+  sourceRaw?: unknown;
 }
 
 export interface PlaylistImportResult {
@@ -84,7 +84,7 @@ export async function httpFetch(
   headers: Record<string, string> = {},
   body?: string,
   form?: Record<string, string>,
-): Promise<{ status: number; body: any; headers: Record<string, string> }> {
+): Promise<{ status: number; body: unknown; headers: Record<string, string> }> {
   const finalHeaders: Record<string, string> = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
     'Accept': 'application/json',
@@ -123,7 +123,7 @@ export async function httpFetch(
     log(`[httpFetch] ERROR body: ${text.substring(0, 500)}`);
   }
 
-  let parsedBody: any = text;
+  let parsedBody: unknown = text;
   try {
     parsedBody = JSON.parse(text);
   } catch { /* 保持字符串 */ }
