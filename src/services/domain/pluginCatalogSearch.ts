@@ -1,3 +1,4 @@
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 import type {
   PluginSource,
   PluginSearchResult,
@@ -101,7 +102,7 @@ export async function pluginMusicSearchWithDiagnostics(
 
     let { result, list } = await callSearch(1);
 
-    if (list.length === 0 && await isQqMusicPluginSource(source, (inst.instance as any)?.platform)) {
+    if (list.length === 0 && await isQqMusicPluginSource(source, inst.instance.platform)) {
       log(`[pluginSearch] ${source.name} 插件搜索为空，走宿主 QQ 兜底链: "${keyword}"`);
       const hostResults = await qqHostSearchFallback(source, keyword, page);
       if (hostResults.length > 0) {
@@ -136,8 +137,8 @@ export async function pluginMusicSearchWithDiagnostics(
     }
 
     if (list.length > 0) {
-      list.forEach((_: any) => {
-        resetMediaItem(_, source.name);
+      list.forEach((item) => {
+        resetMediaItem(item, source.name);
       });
 
       const results = await toPluginSearchResults(list, source);
@@ -160,8 +161,11 @@ export async function pluginMusicSearchWithDiagnostics(
       searchType,
       supportsLyrics: true,
     };
-  } catch (e: any) {
-    const errMsg = e?.message || (typeof e === 'string' ? e : '') || 'Unknown error';
+  } catch (e: unknown) {
+    const message = e && typeof e === 'object' && 'message' in e && typeof (e as { message?: unknown }).message === 'string'
+      ? (e as { message: string }).message
+      : '';
+    const errMsg = message || (typeof e === 'string' ? e : '') || 'Unknown error';
     log(`[${source.name}] 搜索失败: ${errMsg}`);
     return {
       results: [],
@@ -259,7 +263,7 @@ function hostSheetFallbackResult(
       id: keyword,
       title,
       _importedTracks: result.songs.map(s => ({
-        ...(s.rawData as Record<string, any>),
+        ...(asRawRecord(s.rawData) ?? {}),
         _hostFallback: true,
         id: s.id,
         title: s.title,
@@ -296,8 +300,8 @@ async function hostSheetFallback(
       if (!result) continue;
       const wrapped = hostSheetFallbackResult(source, keyword, result);
       if (wrapped) return wrapped;
-    } catch (e: any) {
-      log(`[${source.name}] 宿主 ${platform} 歌单兜底失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[${source.name}] 宿主 ${platform} 歌单兜底失败: ${pluginErrorText(e)}`);
     }
   }
   return null;
@@ -336,8 +340,8 @@ export async function pluginPlaylistSearch(
             rawData: { id: keyword, title, _importedTracks: imp.list },
           }];
         }
-      } catch (e: any) {
-        console.warn(`[${source.name}] importPlaylist 精确导入失败:`, e?.message || e);
+      } catch (e: unknown) {
+        console.warn(`[${source.name}] importPlaylist 精确导入失败:`, pluginErrorText(e));
       }
     }
     if (linkLike && typeof inst.instance.importMusicSheet === 'function') {
@@ -371,8 +375,8 @@ export async function pluginPlaylistSearch(
             rawData: { id: importKeyword, title, _importedTracks: tracks },
           }];
         }
-      } catch (e: any) {
-        console.warn(`[${source.name}] importMusicSheet 精确导入失败:`, e?.message || e);
+      } catch (e: unknown) {
+        console.warn(`[${source.name}] importMusicSheet 精确导入失败:`, pluginErrorText(e));
       }
     }
     if (linkLike) {
@@ -393,18 +397,18 @@ export async function pluginPlaylistSearch(
       list = extractResultList(result);
       if (list.length > 0) {
         const covers = await extractCoverUrls(list);
-        return list.map((item: any, i: number) => {
+        return list.map((item: PluginRawItem, i: number) => {
           resetMediaItem(item, source.name);
-          const id = item.id || item.albumId || item.songId || item.musicId || '';
+          const id = String(item.id || item.albumId || item.songId || item.musicId || '');
           const title = stripHtmlTags(item.title || item.name || item.album || '');
           return {
             id,
             title,
-            coverUrl: covers[i],
-            playCount: item.playCount ?? item.playcount ?? item.play_count,
-            trackCount: item.trackCount ?? item.trackcount ?? item.track_count,
+            coverUrl: covers[i] || '',
+            playCount: item.playCount ?? item.playcount ?? item.play_count ?? undefined,
+            trackCount: item.trackCount ?? item.trackcount ?? item.track_count ?? undefined,
             artist: stripHtmlTags(item.artist || item.author || item.singer || ''),
-            platform: item.platform || source.name,
+            platform: String(item.platform || source.name),
             platformId: id,
             pluginId: source.id,
             rawData: { ...item, _isAlbum: true },
@@ -430,8 +434,8 @@ export async function pluginPlaylistSearch(
               rawData: { id: keyword, title, _importedTracks: imported },
             }];
           }
-        } catch (e: any) {
-          console.warn(`[${source.name}] importMusicSheet 回退失败:`, e?.message || e);
+        } catch (e: unknown) {
+          console.warn(`[${source.name}] importMusicSheet 回退失败:`, pluginErrorText(e));
         }
       }
 
@@ -445,26 +449,26 @@ export async function pluginPlaylistSearch(
     }
 
     const covers = await extractCoverUrls(list);
-    return list.map((item: any, i: number) => {
+    return list.map((item: PluginRawItem, i: number) => {
       resetMediaItem(item, source.name);
-      const id = item.id || item.songId || item.musicId || '';
+      const id = String(item.id || item.songId || item.musicId || '');
       const title = stripHtmlTags(item.title || item.name || '');
       return {
         id,
         title,
-        coverUrl: covers[i],
-        playCount: item.playCount ?? item.playcount ?? item.play_count,
-        trackCount: item.trackCount ?? item.trackcount ?? item.track_count,
+        coverUrl: covers[i] || '',
+        playCount: item.playCount ?? item.playcount ?? item.play_count ?? undefined,
+        trackCount: item.trackCount ?? item.trackcount ?? item.track_count ?? undefined,
         artist: stripHtmlTags(item.artist || item.author || ''),
-        platform: item.platform || source.name,
+        platform: String(item.platform || source.name),
         platformId: id,
         pluginId: source.id,
         rawData: item,
       };
     });
-  } catch (e: any) {
-    console.warn(`[${source.name}] 歌单搜索失败:`, e?.message || e);
-    log(`[${source.name}] 歌单搜索失败: ${e?.message}`);
+  } catch (e: unknown) {
+    console.warn(`[${source.name}] 歌单搜索失败:`, pluginErrorText(e));
+    log(`[${source.name}] 歌单搜索失败: ${pluginErrorText(e)}`);
     return [];
   }
 }
@@ -484,7 +488,7 @@ export async function pluginArtistSearch(
     const doSearch = inst.instance.search;
 
     const artistLabel = `[${source.name}] artistSearch w="${keyword}" p=${page}`;
-    let result: any;
+    let result: unknown;
     try {
       result = await retryOnEmpty(
         artistLabel,
@@ -493,23 +497,23 @@ export async function pluginArtistSearch(
           const list = extractResultList(r);
           if (list.length === 0) return true;
           return list.every(
-            (it: any) => !it?.name && !it?.title && !it?.artist && !it?.singername && !it?.singer,
+            (it) => !it?.name && !it?.title && !it?.artist && !it?.singername && !it?.singer,
           );
         },
         (i) => 800 * i,
         6,
       );
-    } catch (e: any) {
-      catalogLog(`${artistLabel} 多次尝试后仍为空/异常，放弃本次 artist 结果: ${e?.message || e}`);
+    } catch (e: unknown) {
+      catalogLog(`${artistLabel} 多次尝试后仍为空/异常，放弃本次 artist 结果: ${pluginErrorText(e)}`);
       return [];
     }
     const list = extractResultList(result ?? {});
     if (list.length === 0) return [];
     const valid = (
       await Promise.all(
-        list.map(async (item: any) => {
+        list.map(async (item: PluginRawItem) => {
           resetMediaItem(item, source.name);
-          const id = item.id || item.artistId || item.singerId || item.sid || '';
+          const id = String(item.id || item.artistId || item.singerId || item.sid || '');
           const name = stripHtmlTags(item.name || item.title || item.artist || item.singername || item.singer || '');
           if (!name) return null;
           const avatarUrl = await extractArtistAvatarUrl(item);
@@ -518,9 +522,9 @@ export async function pluginArtistSearch(
             name,
             avatarUrl,
             description: extractArtistDescription(item),
-            songCount: item.songCount || item.musicCount || undefined,
-            albumCount: item.albumCount || undefined,
-            platform: item.platform || source.name,
+            songCount: Number(item.songCount || item.musicCount) || undefined,
+            albumCount: Number(item.albumCount) || undefined,
+            platform: String(item.platform || source.name),
             platformId: id,
             pluginId: source.id,
             rawData: item,
@@ -533,8 +537,8 @@ export async function pluginArtistSearch(
       return [];
     }
     return valid;
-  } catch (e: any) {
-    log(`[pluginArtistSearch] ${source.name} 失败: ${e?.message || e}`);
+  } catch (e: unknown) {
+    log(`[pluginArtistSearch] ${source.name} 失败: ${pluginErrorText(e)}`);
     return [];
   }
 }
@@ -556,20 +560,21 @@ export async function pluginAlbumSearch(
     const list = extractResultList(result);
     if (list.length > 0) {
       const covers = await extractCoverUrls(list);
-      return list.map((item: any, i: number) => {
+      return list.map((item: PluginRawItem, i: number) => {
         resetMediaItem(item, source.name);
-        const id = item.id || item.albumId || '';
+        const id = String(item.id || item.albumId || '');
         const name = stripHtmlTags(item.title || item.name || item.album || '');
         const artist = extractArtist(item);
+        const rawYear = item.year || item.publishTime;
         return {
           id,
           name,
           artist,
-          coverUrl: covers[i],
-          description: item.description || item.desc || '',
-          year: item.year || item.publishTime || undefined,
-          songCount: item.songCount || item.musicCount || undefined,
-          platform: item.platform || source.name,
+          coverUrl: covers[i] || '',
+          description: String(item.description || item.desc || ''),
+          year: rawYear ? String(rawYear) : undefined,
+          songCount: Number(item.songCount || item.musicCount) || undefined,
+          platform: String(item.platform || source.name),
           platformId: id,
           pluginId: source.id,
           rawData: item,
@@ -577,7 +582,7 @@ export async function pluginAlbumSearch(
       });
     }
 
-    if (list.length === 0 && page === 1 && await isQqMusicPluginSource(source, (inst.instance as any)?.platform)) {
+    if (list.length === 0 && page === 1 && await isQqMusicPluginSource(source, inst.instance.platform)) {
       log(`[pluginAlbumSearch] ${source.name} 插件专辑搜索为空，走宿主 QQ 专辑兜底: "${keyword}"`);
       const hostAlbums = await qqHostAlbumSearchFallback(source, keyword, page);
       if (hostAlbums.length > 0) {
@@ -619,8 +624,8 @@ export async function pluginAlbumSearch(
     }
 
     return [];
-  } catch (e: any) {
-    log(`[pluginAlbumSearch] ${source.name} 失败: ${e?.message || e}`);
+  } catch (e: unknown) {
+    log(`[pluginAlbumSearch] ${source.name} 失败: ${pluginErrorText(e)}`);
     return [];
   }
 }

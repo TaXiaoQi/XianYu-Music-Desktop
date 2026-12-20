@@ -45,6 +45,7 @@ import {
 } from './pluginCatalogDetails';
 import { fetchPlatformMusicComments } from './platformComments';
 import { extractArtistDescription, catalogLog } from './pluginCatalogShared';
+import type { PluginRawItem } from './pluginRawData';
 
 // 兼容既有消费方：baka 专用直连入口
 export { pluginGetBakaMusicInfo } from './bakaPluginApi';
@@ -110,7 +111,7 @@ export async function pluginGetMusicComments(
   source: PluginSource,
   item: PluginSearchResult,
   page: number = 1,
-): Promise<{ isEnd?: boolean; data?: any[] } | null> {
+): Promise<{ isEnd?: boolean; data?: unknown[] } | null> {
   await ensurePluginInstance(source);
   if (await isBakaPlugin(source)) {
     const result = await bakaGetMusicComments(source, item, page);
@@ -145,7 +146,7 @@ export async function pluginGetRecommendSheets(
 
 async function routePlaylistDetailInner(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number,
 ): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
   // 精确导入的合成歌单（_importedTracks）直接交 mf 路径返回导入曲目，必须先于
@@ -161,7 +162,7 @@ async function routePlaylistDetailInner(
 
 export async function pluginGetPlaylistDetail(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   const { list } = await routePlaylistDetailInner(source, sheetItem, page);
@@ -170,7 +171,7 @@ export async function pluginGetPlaylistDetail(
 
 export async function pluginGetPlaylistDetailWithEnd(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number = 1,
 ): Promise<{ songs: PluginSearchResult[]; isEnd?: boolean }> {
   const { list, isEnd } = await routePlaylistDetailInner(source, sheetItem, page);
@@ -179,7 +180,7 @@ export async function pluginGetPlaylistDetailWithEnd(
 
 export async function pluginGetArtistWorks(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   const list = (await isBakaPlugin(source))
@@ -190,7 +191,7 @@ export async function pluginGetArtistWorks(
 
 export async function pluginGetArtistAlbums(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
 ): Promise<import('./pluginCatalogShared').PluginAlbumResult[]> {
   if (await isBakaPlugin(source)) {
@@ -201,10 +202,10 @@ export async function pluginGetArtistAlbums(
 
 export async function pluginGetArtistInfo(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
 ): Promise<string> {
   if (!source || !artistItem) return '';
-  let info: any = null;
+  let info: unknown = null;
   if (await isBakaPlugin(source)) {
     info = await bakaGetArtistInfo(source, artistItem);
   } else {
@@ -217,7 +218,7 @@ export async function pluginGetArtistInfo(
 
 export async function pluginGetAlbumSongs(
   source: PluginSource,
-  albumItem: any,
+  albumItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   const list = (await isBakaPlugin(source))

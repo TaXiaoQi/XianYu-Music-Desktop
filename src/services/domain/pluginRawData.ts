@@ -22,6 +22,8 @@ export interface PluginRawItem {
   str_media_mid?: string | null;
   artistId?: string | number | null;
   singerId?: string | number | null;
+  sid?: string | number | null;
+  singername?: string | null;
   albumCount?: number | string | null;
   description?: string | null;
   desc?: string | null;
@@ -74,8 +76,10 @@ export interface PluginRawItem {
   intervalSeconds?: number | null;
   playCount?: number | null;
   playcount?: number | null;
+  play_count?: number | null;
   trackCount?: number | null;
   trackcount?: number | null;
+  track_count?: number | null;
   musicCount?: number | null;
   worksNum?: number | null;
   songCount?: number | null;
