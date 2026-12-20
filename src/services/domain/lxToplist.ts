@@ -11,6 +11,7 @@ import {
   lxToplistBoardsViaCore,
   lxToplistBoardSongsViaCore,
 } from '../tauri/coreMusicApi';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
 // ==================== lx_toplist 兜底模块（落雪音源榜单） ====================
 // 上游协议与移动端 rust lx_search 输出同构：歌曲条目为 snake_case LxSearchItem；
@@ -74,6 +75,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 }
 
 const str = (v: unknown): string => (v == null ? '' : String(v));
+const asId = (v: unknown): string | number | null => (typeof v === 'string' || typeof v === 'number' ? v : null);
 
 // 榜单接口无音质字段（wy/kw）：与搜索一致乐观声明全档，由播放时音质回退链
 // 实测过滤，避免可选音质只剩 128k 一档。kg/tx 接口带各档真实数据，
@@ -96,13 +98,14 @@ const declaredTypes = (source: string, hash?: string | null) => {
 // kg 榜单接口各档位 hash 独立（320hash/sqhash/hash_high/hash_super），高档位
 // 解析必须用对应档位的 hash，主 hash 平摊会导致高档位探测全部失败被过滤。
 // hash 或体积缺失的档位不声明（与搜索接口按 filesize 过滤一致）。
-const kgDeclaredTypes = (item: any) => {
+const kgDeclaredTypes = (item: unknown) => {
+  const record = asRawRecord(item) ?? {};
   const tiers = [
-    { type: '128k', hash: str(item?.hash), bytes: Number(item?.filesize) || 0 },
-    { type: '320k', hash: str(item?.['320hash']), bytes: Number(item?.['320filesize']) || 0 },
-    { type: 'flac', hash: str(item?.sqhash), bytes: Number(item?.sqfilesize) || 0 },
-    { type: 'flac24bit', hash: str(item?.hash_high), bytes: Number(item?.filesize_high) || 0 },
-    { type: 'master', hash: str(item?.hash_super), bytes: Number(item?.filesize_super) || 0 },
+    { type: '128k', hash: str(record.hash), bytes: Number(record.filesize) || 0 },
+    { type: '320k', hash: str(record['320hash']), bytes: Number(record['320filesize']) || 0 },
+    { type: 'flac', hash: str(record.sqhash), bytes: Number(record.sqfilesize) || 0 },
+    { type: 'flac24bit', hash: str(record.hash_high), bytes: Number(record.filesize_high) || 0 },
+    { type: 'master', hash: str(record.hash_super), bytes: Number(record.filesize_super) || 0 },
   ].filter((t) => t.hash && t.bytes > 0);
   const types = tiers.map((t) => ({ type: t.type, size: sizeFormate(t.bytes), hash: t.hash }));
   const lxTypes: Record<string, { size?: string | null; hash?: string }> = {};
@@ -119,15 +122,18 @@ async function wyToplists(): Promise<LxToplistEntry[]> {
     'User-Agent': WY_UA,
     'Referer': 'http://music.163.com/',
   });
-  const list: any[] = Array.isArray(data?.list) ? data.list : [];
+  const list: unknown[] = Array.isArray(data?.list) ? data.list : [];
   return list
-    .map((item): LxToplistEntry => ({
-      id: str(item?.id),
-      title: str(item?.name),
-      coverImg: str(item?.coverImgUrl),
-      description: str(item?.updateFrequency),
-      source: 'wy',
-    }))
+    .map((item): LxToplistEntry => {
+      const record = asRawRecord(item);
+      return {
+        id: str(record?.id),
+        title: str(record?.name),
+        coverImg: str(record?.coverImgUrl),
+        description: str(record?.updateFrequency),
+        source: 'wy',
+      };
+    })
     .filter((e) => e.id && e.title);
 }
 
@@ -138,26 +144,27 @@ async function wyToplistDetail(id: string, page: number, limit: number): Promise
     `http://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=${n}&s=0`,
     { 'User-Agent': WY_UA, 'Referer': 'http://music.163.com/' },
   );
-  const tracks: any[] = data?.playlist?.tracks || [];
+  const tracks: unknown[] = data?.playlist?.tracks || [];
   const trackCount = Number(data?.playlist?.trackCount ?? data?.playlist?.track_count ?? tracks.length) || tracks.length;
   const list = tracks
     .slice((page - 1) * limit, page * limit)
     .map((song): LxToplistSongItem => {
-      const ar: any[] = Array.isArray(song?.ar) ? song.ar : [];
-      const al = song?.al || {};
+      const record = asRawRecord(song) ?? {};
+      const ar: unknown[] = Array.isArray(record.ar) ? record.ar : [];
+      const al = asRawRecord(record.al) ?? {};
       const { types, lxTypes } = declaredTypes('wy');
       return {
-        name: str(song?.name),
-        singer: ar.map((s) => str(s?.name)).filter(Boolean).join('、'),
-        album_name: str(al?.name),
-        album_id: al?.id ?? null,
-        songmid: str(song?.id),
+        name: str(record.name),
+        singer: ar.map((s) => str(asRawRecord(s)?.name)).filter(Boolean).join('、'),
+        album_name: str(al.name),
+        album_id: asId(al.id),
+        songmid: str(record.id),
         source: 'wy',
-        interval: formatPlayTime((Number(song?.dt) || 0) / 1000),
-        img: al?.picUrl ? str(al.picUrl) : null,
+        interval: formatPlayTime((Number(record.dt) || 0) / 1000),
+        img: al.picUrl ? str(al.picUrl) : null,
         hash: null,
         str_media_mid: null,
-        song_id: song?.id != null ? str(song.id) : null,
+        song_id: record.id != null ? str(record.id) : null,
         album_mid: null,
         copyright_id: null,
         types,
@@ -178,15 +185,18 @@ const kgCoverUrl = (url: unknown): string | null => {
 
 async function kgToplists(): Promise<LxToplistEntry[]> {
   const data = await httpGetJson('http://mobilecdn.kugou.com/api/v3/rank/list?version=9108&plat=0&showtype=2&parentid=0&apiver=6');
-  const info: any[] = data?.data?.info || [];
+  const info: unknown[] = data?.data?.info || [];
   return info
-    .map((item): LxToplistEntry => ({
-      id: str(item?.rankid),
-      title: str(item?.rankname),
-      coverImg: kgCoverUrl(item?.imgurl) ?? '',
-      description: item?.songcount != null ? `${item.songcount} 首` : '',
-      source: 'kg',
-    }))
+    .map((item): LxToplistEntry => {
+      const record = asRawRecord(item);
+      return {
+        id: str(record?.rankid),
+        title: str(record?.rankname),
+        coverImg: kgCoverUrl(record?.imgurl) ?? '',
+        description: record?.songcount != null ? `${str(record.songcount)} 首` : '',
+        source: 'kg',
+      };
+    })
     .filter((e) => e.id && e.title);
 }
 
@@ -194,24 +204,25 @@ async function kgToplistDetail(id: string, page: number, limit: number): Promise
   const data = await httpGetJson(
     `http://mobilecdn.kugou.com/api/v3/rank/song?version=9108&rankid=${encodeURIComponent(id)}&page=${page}&pagesize=${limit}`,
   );
-  const info: any[] = data?.data?.info || [];
+  const info: unknown[] = data?.data?.info || [];
   const total = Number(data?.data?.total ?? 0) || 0;
   const list = info
     .map((item): LxToplistSongItem => {
-      const authors: string = (Array.isArray(item?.authors) ? item.authors : [])
-        .map((a: any) => str(a?.author_name)).filter(Boolean).join('/');
-      const hash = str(item?.hash) || null;
-      const { types, lxTypes } = kgDeclaredTypes(item);
+      const record = asRawRecord(item) ?? {};
+      const authors: string = (Array.isArray(record.authors) ? record.authors : [])
+        .map((a) => str(asRawRecord(a)?.author_name)).filter(Boolean).join('/');
+      const hash = str(record.hash) || null;
+      const { types, lxTypes } = kgDeclaredTypes(record);
       return {
-        name: str(item?.songname),
-        singer: authors || str(item?.filename),
-        album_name: str(item?.remark),
-        album_id: item?.album_id ?? null,
+        name: str(record.songname),
+        singer: authors || str(record.filename),
+        album_name: str(record.remark),
+        album_id: asId(record.album_id),
         // kg 榜单接口仅提供 hash 作为歌曲标识，songmid 与 url_resolver 的 hash 回退一致
         songmid: hash ?? '',
         source: 'kg',
-        interval: formatPlayTime(Number(item?.duration) || 0),
-        img: kgCoverUrl(item?.trans_param?.union_cover ?? item?.album_sizable_cover),
+        interval: formatPlayTime(Number(record.duration) || 0),
+        img: kgCoverUrl(asRawRecord(record.trans_param)?.union_cover ?? record.album_sizable_cover),
         hash,
         str_media_mid: null,
         song_id: null,
@@ -274,37 +285,44 @@ async function probeToplists<T>(
 
 async function kwToplists(): Promise<LxToplistEntry[]> {
   const data = await httpGetJson('http://wapi.kuwo.cn/api/pc/bang/list');
-  const groups: any[] = Array.isArray(data?.child) ? data.child : [];
+  const groups: unknown[] = Array.isArray(data?.child) ? data.child : [];
   return groups
-    .flatMap((g) => (Array.isArray(g?.child) ? g.child : []))
-    .map((b): LxToplistEntry => ({
-      id: str(b?.sourceid),
-      title: str(b?.name).trim(),
-      coverImg: str(b?.pic5) || str(b?.pic2) || str(b?.pic),
-      description: str(b?.intro),
-      source: 'kw',
-    }))
+    .flatMap((g) => {
+      const child = asRawRecord(g)?.child;
+      return Array.isArray(child) ? child : [];
+    })
+    .map((b): LxToplistEntry => {
+      const record = asRawRecord(b);
+      return {
+        id: str(record?.sourceid),
+        title: str(record?.name).trim(),
+        coverImg: str(record?.pic5) || str(record?.pic2) || str(record?.pic),
+        description: str(record?.intro),
+        source: 'kw',
+      };
+    })
     .filter((e) => e.id && e.title);
 }
 
 async function kwToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
   const data = await httpGetJson(kwBangUrl(id, page, limit));
-  const musiclist: any[] = data?.musiclist || [];
+  const musiclist: unknown[] = data?.musiclist || [];
   const list = musiclist
     .map((m): LxToplistSongItem => {
+      const record = asRawRecord(m) ?? {};
       const { types, lxTypes } = declaredTypes('kw');
       return {
-        name: str(m?.name),
-        singer: str(m?.artist),
-        album_name: str(m?.album),
+        name: str(record.name),
+        singer: str(record.artist),
+        album_name: str(record.album),
         album_id: null,
-        songmid: str(m?.id).replace(/^MUSIC_/i, ''),
+        songmid: str(record.id).replace(/^MUSIC_/i, ''),
         source: 'kw',
-        interval: formatPlayTime(Number(m?.song_duration || m?.duration) || 0),
+        interval: formatPlayTime(Number(record.song_duration || record.duration) || 0),
         img: null,
         hash: null,
         str_media_mid: null,
-        song_id: m?.id != null ? str(m.id).replace(/^MUSIC_/i, '') : null,
+        song_id: record.id != null ? str(record.id).replace(/^MUSIC_/i, '') : null,
         album_mid: null,
         copyright_id: null,
         types,
@@ -356,25 +374,25 @@ async function txToplists(): Promise<LxToplistEntry[]> {
 
 async function txToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
   const data = await httpGetJson(txToplistUrl(id, (page - 1) * limit, limit), TX_HEADERS);
-  const songlist: any[] = data?.songlist || [];
+  const songlist: unknown[] = data?.songlist || [];
   const list = songlist
     .map((entry): LxToplistSongItem => {
-      const d = entry?.data || {};
+      const d = asRawRecord(asRawRecord(entry)?.data) ?? {};
       const { types, lxTypes } = txDeclaredTypes(d);
       return {
-        name: str(d?.songname),
-        singer: (Array.isArray(d?.singer) ? d.singer : []).map((s: any) => str(s?.name)).filter(Boolean).join('/'),
-        album_name: str(d?.albumname),
-        album_id: d?.albumid ?? null,
-        songmid: str(d?.songmid),
+        name: str(d.songname),
+        singer: (Array.isArray(d.singer) ? d.singer : []).map((s) => str(asRawRecord(s)?.name)).filter(Boolean).join('/'),
+        album_name: str(d.albumname),
+        album_id: asId(d.albumid),
+        songmid: str(d.songmid),
         source: 'tx',
-        interval: formatPlayTime(Number(d?.interval) || 0),
-        img: d?.albummid ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${d.albummid}.jpg` : null,
+        interval: formatPlayTime(Number(d.interval) || 0),
+        img: d.albummid ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${str(d.albummid)}.jpg` : null,
         hash: null,
         str_media_mid: null,
         song_id: null,
-        album_mid: d?.albummid ? str(d.albummid) : null,
-        copyright_id: d?.copyrightId != null ? str(d.copyrightId) : null,
+        album_mid: d.albummid ? str(d.albummid) : null,
+        copyright_id: d.copyrightId != null ? str(d.copyrightId) : null,
         types,
         lx_types: lxTypes,
       };
@@ -386,15 +404,16 @@ async function txToplistDetail(id: string, page: number, limit: number): Promise
 // tx 榜单接口自带各档位体积（size128/size320/sizeflac），映射进声明供菜单在
 // 真实体积探测关闭时显示；flac24bit 无体积字段，档位仍乐观声明
 const TX_QUALITIES = ['128k', '320k', 'flac', 'flac24bit'];
-const txDeclaredTypes = (item: any) => {
+const txDeclaredTypes = (item: unknown) => {
+  const record = asRawRecord(item) ?? {};
   const sizeOf = (v: unknown): string | null => {
     const bytes = Number(v);
     return bytes > 0 ? sizeFormate(bytes) : null;
   };
   const sizes: Record<string, string | null> = {
-    '128k': sizeOf(item?.size128),
-    '320k': sizeOf(item?.size320),
-    flac: sizeOf(item?.sizeflac),
+    '128k': sizeOf(record.size128),
+    '320k': sizeOf(record.size320),
+    flac: sizeOf(record.sizeflac),
     flac24bit: null,
   };
   const types = TX_QUALITIES.map((type) => ({ type, size: sizes[type] ?? null, hash: null }));
@@ -443,8 +462,8 @@ async function lxToplistGetTopLists(sources: string[]): Promise<LxToplistGroup[]
     if (!fn) return [];
     try {
       return await withTimeout(fn(), LIST_TIMEOUT_MS);
-    } catch (e: any) {
-      console.warn(`[lxToplist] ${s} 榜单列表获取失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      console.warn(`[lxToplist] ${s} 榜单列表获取失败: ${pluginErrorText(e)}`);
       return [];
     }
   }));
@@ -477,30 +496,34 @@ export async function lxToplistFetchTopLists(sources: string[]): Promise<LxTopli
 }
 
 // snake_case LxSearchItem → 与 lx_search 结果同构的 LxSearchResultItem
-function lxToplistItemToSearchItem(item: any): LxSearchResultItem {
-  const types = (Array.isArray(item?.types) ? item.types : [])
-    .map((t: any) => ({
-      type: str(t?.type),
-      size: t?.size ?? null,
-      hash: t?.hash ?? undefined,
-    }))
-    .filter((t: any) => t.type);
+function lxToplistItemToSearchItem(item: unknown): LxSearchResultItem {
+  const record = asRawRecord(item) ?? {};
+  const types = (Array.isArray(record.types) ? record.types : [])
+    .map((t) => {
+      const entry = asRawRecord(t) ?? {};
+      return {
+        type: str(entry.type),
+        size: typeof entry.size === 'string' ? entry.size : null,
+        hash: typeof entry.hash === 'string' ? entry.hash : undefined,
+      };
+    })
+    .filter((t) => t.type);
   return {
-    name: str(item?.name),
-    singer: str(item?.singer),
-    albumName: str(item?.album_name),
-    albumId: item?.album_id ?? '',
-    songmid: str(item?.songmid),
-    source: item?.source as LxSearchResultItem['source'],
-    interval: str(item?.interval) || '00:00',
-    img: item?.img ?? null,
-    hash: item?.hash ?? undefined,
-    strMediaMid: item?.str_media_mid ?? undefined,
-    songId: item?.song_id ?? undefined,
-    albumMid: item?.album_mid ?? undefined,
-    copyrightId: item?.copyright_id ?? undefined,
+    name: str(record.name),
+    singer: str(record.singer),
+    albumName: str(record.album_name),
+    albumId: asId(record.album_id) ?? '',
+    songmid: str(record.songmid),
+    source: record.source as LxSearchResultItem['source'],
+    interval: str(record.interval) || '00:00',
+    img: typeof record.img === 'string' ? record.img : null,
+    hash: typeof record.hash === 'string' ? record.hash : undefined,
+    strMediaMid: typeof record.str_media_mid === 'string' ? record.str_media_mid : undefined,
+    songId: asId(record.song_id) ?? undefined,
+    albumMid: typeof record.album_mid === 'string' ? record.album_mid : undefined,
+    copyrightId: typeof record.copyright_id === 'string' ? record.copyright_id : undefined,
     types,
-    _types: (item?.lx_types && typeof item.lx_types === 'object') ? item.lx_types : {},
+    _types: (asRawRecord(record.lx_types) ?? {}) as LxSearchResultItem['_types'],
   };
 }
 

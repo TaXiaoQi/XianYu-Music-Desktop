@@ -7,23 +7,26 @@ import { classifySong, classifyPlaylist } from './appBackupTypes';
 import { historyApi } from '../tauri/historyApi';
 import type { AppBackup, AppBackupImportResult, AppBackupSummary, BackupPlaylistEntry } from './appBackupTypes';
 import { APP_BACKUP_SCHEMA, BACKUP_DESKTOP_SETTING_SLOT } from './appBackupTypes';
+import { errorMessageText } from '../../utils/errorMessage';
+import { asRawRecord } from './pluginRawData';
 
 function log(_msg: string) {
 }
 
 export function parseAppBackup(jsonContent: string): AppBackup {
-  let data: any;
+  let data: unknown;
   try {
     data = JSON.parse(jsonContent);
   } catch {
     throw new Error('文件不是有效的 JSON 格式');
   }
 
-  if (data?.schema !== APP_BACKUP_SCHEMA) {
+  const root = asRawRecord(data);
+  if (root?.schema !== APP_BACKUP_SCHEMA) {
     throw new Error('无法识别的备份格式，请选择本应用导出的备份文件');
   }
 
-  if (!data?.data || typeof data.data !== 'object') {
+  if (!root?.data || typeof root.data !== 'object') {
     throw new Error('备份文件数据结构无效');
   }
 
@@ -73,15 +76,20 @@ function getBackupSummary(backup: AppBackup): AppBackupSummary {
  * source/_types/hash）。此处统一归一化为桌面端 Song；桌面端导出的歌曲
  * （snake_case + rawData）原样透传，重复调用无副作用。
  */
-function normalizeBackupSong(raw: any): Song | null {
+function normalizeBackupSong(raw: Record<string, unknown>): Song | null {
   if (!raw || typeof raw !== 'object') return null;
   const path = typeof raw.path === 'string' && raw.path ? raw.path : (typeof raw.localPath === 'string' ? raw.localPath : '');
   if (!path) return null;
 
-  const musicInfo: Record<string, unknown> | undefined = raw.musicInfo && typeof raw.musicInfo === 'object'
-    ? raw.musicInfo
-    : (typeof raw.onlineSongJson === 'string' ? tryParseJson(raw.onlineSongJson) : undefined);
-  const pluginId: string | undefined = raw.plugin_id ?? raw.pluginId ?? (typeof musicInfo?.pluginId === 'string' ? musicInfo.pluginId : undefined);
+  const rawMusicInfo = (raw as Record<string, unknown>).musicInfo;
+  const musicInfo: Record<string, unknown> | undefined = asRawRecord(rawMusicInfo)
+    ?? (typeof (raw as Record<string, unknown>).onlineSongJson === 'string'
+      ? tryParseJson((raw as Record<string, unknown>).onlineSongJson as string)
+      : undefined);
+  const rawPluginId = raw.plugin_id ?? raw.pluginId;
+  const pluginId: string | undefined = typeof rawPluginId === 'string'
+    ? rawPluginId
+    : (typeof musicInfo?.pluginId === 'string' ? musicInfo.pluginId : undefined);
   const isOnlinePath = /^(plugin|lx|remote|cloud):\/\//.test(path) || /^https?:/.test(path);
   const sourceType = raw.source_type === 'local' || raw.source_type === 'remote' || raw.source_type === 'plugin'
     ? raw.source_type
@@ -108,7 +116,7 @@ function normalizeBackupSong(raw: any): Song | null {
     // 的 source/_types/hash 结构供 resolveLxCachedInfo 使用
     rawData: raw.rawData ?? (musicInfo ? { ...musicInfo, ...(pluginId ? { pluginId } : {}) } : undefined),
     path,
-  };
+  } as Song;
 }
 
 function tryParseJson(text: string): Record<string, unknown> | undefined {
@@ -198,8 +206,8 @@ export async function importAppBackup(
           errors.push(`插件 "${entry.source.name}" 加载失败`);
           skippedPlugins++;
         }
-      } catch (e: any) {
-        errors.push(`插件 "${entry.source.name}" 导入失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        errors.push(`插件 "${entry.source.name}" 导入失败: ${errorMessageText(e)}`);
         skippedPlugins++;
       }
     }
@@ -210,7 +218,7 @@ export async function importAppBackup(
   if (includePlaylists) {
     for (const pl of backup.data.playlists ?? []) {
       // 移动端备份歌曲为 camelCase 结构，先归一化为桌面端 Song
-      const songs = (pl.songs ?? []).map(normalizeBackupSong).filter((s): s is Song => !!s);
+      const songs = (pl.songs ?? []).map(song => normalizeBackupSong(song as unknown as Record<string, unknown>)).filter((s): s is Song => !!s);
       if (songs.length === 0) continue;
 
       libraryStore.setExtraSongs(songs);
@@ -227,7 +235,7 @@ export async function importAppBackup(
 
   if (includeFavorites && backup.data.favorites && backup.data.favorites.length > 0) {
     // 移动端收藏为 FavoriteEntry 结构（durationMs / onlineSongJson），归一化为桌面端 Song
-    const favSongs = backup.data.favorites.map(normalizeBackupSong).filter((s): s is Song => !!s);
+    const favSongs = backup.data.favorites.map(song => normalizeBackupSong(song as unknown as Record<string, unknown>)).filter((s): s is Song => !!s);
     libraryStore.setExtraSongs(favSongs);
 
     const savedPaths: string[] = [];
@@ -255,8 +263,8 @@ export async function importAppBackup(
         // 导入是用户主动的本地变更：全部分节打新时间戳，随自动同步推上云端
         markSectionsChanged(Object.keys(selfSettings));
         settingsApplied = true;
-      } catch (e: any) {
-        errors.push(`设置导入失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        errors.push(`设置导入失败: ${errorMessageText(e)}`);
       }
     }
   }
@@ -282,8 +290,8 @@ export async function importAppBackup(
       }));
       await historyApi.importRecentHistory(entries);
       importedRecent = backup.data.recentHistory.length;
-    } catch (e: any) {
-      errors.push(`最近播放导入失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      errors.push(`最近播放导入失败: ${errorMessageText(e)}`);
     }
   }
 

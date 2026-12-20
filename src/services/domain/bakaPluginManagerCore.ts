@@ -13,6 +13,18 @@ import {
   type IBakaPluginInstance,
   type MediaSourceCacheEntry,
 } from './bakaPluginManagerBase';
+import type { PluginRawItem } from './pluginRawData';
+
+type GlobalPluginInstanceEntry = { instance?: PluginRawItem };
+
+function getGlobalPluginInstance(pluginId: string): GlobalPluginInstanceEntry | undefined {
+  const scope = (
+    typeof globalThis !== 'undefined'
+      ? globalThis
+      : (typeof window !== 'undefined' ? window : {})
+  ) as { __pluginInstances?: Map<string, GlobalPluginInstanceEntry> };
+  return scope.__pluginInstances?.get(pluginId);
+}
 
 export class BakaPluginCore {
   protected _bakaPluginCache = new Map<string, boolean>();
@@ -68,13 +80,9 @@ export class BakaPluginCore {
       }
     }
 
-    const _globalThis = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
-    const instances = _globalThis.__pluginInstances as Map<string, any> | undefined;
-    if (instances) {
-      const inst = instances.get(source.id);
-      if (hasCommentApi(inst?.instance) && isBakaSupportedQualities(inst?.instance?.supportedQualities)) {
-        return true;
-      }
+    const inst = getGlobalPluginInstance(source.id);
+    if (inst?.instance && hasCommentApi(inst.instance) && isBakaSupportedQualities(inst.instance.supportedQualities)) {
+      return true;
     }
     return false;
   }
@@ -112,13 +120,9 @@ export class BakaPluginCore {
       return this._createSandboxProxy(source.id);
     }
 
-    const _globalThis = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
-    const instances = _globalThis.__pluginInstances as Map<string, { source: PluginSource; instance: any; script: string }> | undefined;
-    if (instances) {
-      const inst = instances.get(source.id);
-      if (inst?.instance) {
-        return inst.instance as IBakaPluginInstance;
-      }
+    const inst = getGlobalPluginInstance(source.id);
+    if (inst?.instance) {
+      return inst.instance as unknown as IBakaPluginInstance;
     }
 
     log(`插件实例未缓存，需要重新加载: ${source.name} (${source.filePath})`);
@@ -132,30 +136,32 @@ export class BakaPluginCore {
       ? meta._availableMethods
       : [...BAKA_PLUGIN_METHODS];
 
-    const proxy: any = {
-      platform: meta.platform,
-      version: meta.version,
-      appVersion: meta.appVersion,
-      srcUrl: meta.srcUrl,
-      author: meta.author,
-      description: meta.description,
-      cacheControl: meta.cacheControl,
-      primaryKey: meta.primaryKey,
-      defaultSearchType: meta.defaultSearchType,
-      supportedSearchType: meta.supportedSearchType,
-      userVariables: meta.userVariables,
-      hints: meta.hints,
-      supportedQualities: meta.supportedQualities,
+    const proxy: IBakaPluginInstance & Record<string, unknown> = {
+      platform: String(meta.platform ?? ''),
+      version: meta.version || undefined,
+      appVersion: meta.appVersion || undefined,
+      srcUrl: meta.srcUrl || undefined,
+      author: meta.author || undefined,
+      description: meta.description || undefined,
+      cacheControl: meta.cacheControl || undefined,
+      primaryKey: meta.primaryKey ?? undefined,
+      defaultSearchType: meta.defaultSearchType || undefined,
+      supportedSearchType: meta.supportedSearchType ?? undefined,
+      userVariables: Array.isArray(meta.userVariables) ? meta.userVariables : undefined,
+      hints: meta.hints ?? undefined,
+      supportedQualities: Array.isArray(meta.supportedQualities)
+        ? meta.supportedQualities.filter((q): q is string => typeof q === 'string')
+        : undefined,
     };
 
     for (const method of BAKA_PLUGIN_METHODS) {
       if (availableMethods.includes(method)) {
-        proxy[method] = async (...args: any[]) => {
+        proxy[method] = async (...args: unknown[]) => {
           return callSandboxMethod(pluginId, method, args, method === 'getLyric' ? 8000 : 30000);
         };
       }
     }
 
-    return proxy as IBakaPluginInstance;
+    return proxy;
   }
 }

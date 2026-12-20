@@ -11,6 +11,7 @@ import { lxPluginGetMusicUrl } from './lxPluginEngine';
 import { lxPlugins } from './lxPluginEngineBase';
 import { tauriInvoke } from '../tauri/invoke';
 import { getStoredPlugins } from './pluginEngine';
+import { asRawRecord } from './pluginRawData';
 
 // ==================== 协议解析 ====================
 
@@ -68,7 +69,7 @@ export async function planLxPluginsForSource(lxSource: string): Promise<PluginSo
     const plan = typeof planJson === 'string' ? JSON.parse(planJson) : planJson;
     if (!Array.isArray(plan)) return listLxPluginsForSource(lxSource);
     const ids: string[] = plan
-      .map((entry: any) => String(entry?.pluginId ?? ''))
+      .map((entry: unknown) => String(asRawRecord(entry)?.pluginId ?? ''))
       .filter((id: string) => id.length > 0);
     const byId = new Map(getStoredPlugins().filter(p => p.enabled && p.format === 'lx').map(p => [p.id, p]));
     const ordered = ids.map(id => byId.get(id)).filter((p): p is PluginSource => Boolean(p));
@@ -99,6 +100,21 @@ export function getLxPluginDeclaredQualities(lxSource: string): QualityKey[] | n
 
 // ==================== songInfo 构造 ====================
 
+interface LxExtraSongFields {
+  _hash?: string;
+  _types?: LxSearchResultItem['_types'];
+  _copyrightId?: string | null;
+  _strMediaMid?: string;
+  _albumId?: string | number;
+  _albumMid?: string;
+  _songId?: string | number;
+  hash?: string;
+  strMediaMid?: string;
+  copyrightId?: string | null;
+  albumMid?: string;
+  albumId?: string | number;
+}
+
 export function resolveLxCachedInfo(
   song: Song,
   lxSource: string,
@@ -108,24 +124,24 @@ export function resolveLxCachedInfo(
   const cached = getCachedLxSong(lxSource, songmid) ?? persistedInfo;
   if (cached) return cached;
 
-  const anySong = song as any;
-  if (anySong._hash || anySong._types || anySong._copyrightId || anySong._strMediaMid) {
+  const lxSong = song as Song & LxExtraSongFields;
+  if (lxSong._hash || lxSong._types || lxSong._copyrightId || lxSong._strMediaMid) {
     return {
       name: song.name || '',
       singer: song.artist || '',
       albumName: song.album || '',
-      albumId: anySong._albumId,
-      albumMid: anySong._albumMid,
+      albumId: lxSong._albumId ?? '',
+      albumMid: lxSong._albumMid,
       songmid,
-      source: lxSource as any,
+      source: lxSource as LxSearchResultItem['source'],
       interval: '',
       img: null,
       types: [],
-      _types: anySong._types,
-      hash: anySong._hash,
-      copyrightId: anySong._copyrightId,
-      strMediaMid: anySong._strMediaMid,
-      songId: anySong._songId,
+      _types: lxSong._types ?? {},
+      hash: lxSong._hash,
+      copyrightId: lxSong._copyrightId ?? undefined,
+      strMediaMid: lxSong._strMediaMid,
+      songId: lxSong._songId,
     };
   }
   return null;
@@ -137,12 +153,12 @@ export function buildLxSongInfo(
   lxSource: string,
   cachedInfo: LxSearchResultItem | null,
 ): Record<string, unknown> {
-  const anySong = song as any;
-  const normalizedTypes = normalizeLxTypes(cachedInfo?._types ?? anySong._types ?? anySong.rawData?._types);
-  const hash = cachedInfo?.hash || anySong._hash || anySong.hash || anySong.rawData?.hash || (lxSource === 'kg' ? songmid : undefined);
+  const lxSong = song as Song & LxExtraSongFields;
+  const normalizedTypes = normalizeLxTypes(cachedInfo?._types ?? lxSong._types ?? lxSong.rawData?._types);
+  const hash = cachedInfo?.hash || lxSong._hash || lxSong.hash || lxSong.rawData?.hash || (lxSource === 'kg' ? songmid : undefined);
   // kg 源透传分档 hash 原始字段（320hash/sqhash/ResFileHash 等），供分档选 hash 使用
   const kgRawHashes = lxSource === 'kg'
-    ? collectKgRawHashes(cachedInfo, anySong.rawData, anySong)
+    ? collectKgRawHashes(cachedInfo, lxSong.rawData, lxSong)
     : {};
 
   return {
@@ -153,13 +169,13 @@ export function buildLxSongInfo(
     source: lxSource,
     songmid,
     hash,
-    copyrightId: cachedInfo?.copyrightId || anySong._copyrightId || anySong.copyrightId || anySong.rawData?.copyrightId,
-    strMediaMid: cachedInfo?.strMediaMid || anySong._strMediaMid || anySong.strMediaMid || anySong.rawData?.strMediaMid,
-    albumId: cachedInfo?.albumId || anySong._albumId || anySong.albumId || anySong.rawData?.albumId,
-    albumMid: cachedInfo?.albumMid || anySong._albumMid || anySong.albumMid || anySong.rawData?.albumMid,
-    interval: cachedInfo?.interval || anySong.rawData?.interval,
+    copyrightId: cachedInfo?.copyrightId || lxSong._copyrightId || lxSong.copyrightId || lxSong.rawData?.copyrightId,
+    strMediaMid: cachedInfo?.strMediaMid || lxSong._strMediaMid || lxSong.strMediaMid || lxSong.rawData?.strMediaMid,
+    albumId: cachedInfo?.albumId || lxSong._albumId || lxSong.albumId || lxSong.rawData?.albumId,
+    albumMid: cachedInfo?.albumMid || lxSong._albumMid || lxSong.albumMid || lxSong.rawData?.albumMid,
+    interval: cachedInfo?.interval || lxSong.rawData?.interval,
     _types: normalizedTypes,
-    types: cachedInfo?.types || anySong.rawData?.types,
+    types: cachedInfo?.types || lxSong.rawData?.types,
     ...kgRawHashes,
   };
 }

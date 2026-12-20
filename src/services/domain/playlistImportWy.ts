@@ -1,6 +1,8 @@
 import { hostWeapiEncrypt } from '../tauri/hostCryptoApi';
 import { decodeName, formatSingerName } from '../../utils/musicFormat';
 import type { PluginSearchResult } from '../../types';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
+import { errorMessageText } from '../../utils/errorMessage';
 import {
   createSearchResult,
   formatPlayTime,
@@ -14,7 +16,7 @@ import {
 
 // ==================== 加密工具（Rust host_crypto 计算） ====================
 
-function weapiEncrypt(object: Record<string, any>): Promise<{ params: string; encSecKey: string }> {
+function weapiEncrypt(object: Record<string, unknown>): Promise<{ params: string; encSecKey: string }> {
   return hostWeapiEncrypt(JSON.stringify(object));
 }
 
@@ -24,7 +26,7 @@ async function fetchWyMusicDetailList(ids: string[]): Promise<PluginSearchResult
   if (ids.length === 0) return [];
 
   const MAX_RETRY = 2;
-  let lastError: any = null;
+  let lastError: unknown = null;
 
   for (let attempt = 0; attempt <= MAX_RETRY; attempt++) {
     try {
@@ -59,8 +61,8 @@ async function fetchWyMusicDetailList(ids: string[]): Promise<PluginSearchResult
 
       log(`fetchWyMusicDetailList: attempt=${attempt + 1} code=${body?.code}, body=${typeof body === 'string' ? body.substring(0, 200) : JSON.stringify(body).substring(0, 200)}`);
       lastError = new Error(`code=${body?.code ?? 'unknown'}`);
-    } catch (e: any) {
-      log(`fetchWyMusicDetailList: attempt=${attempt + 1} exception: ${e?.message}`);
+    } catch (e: unknown) {
+      log(`fetchWyMusicDetailList: attempt=${attempt + 1} exception: ${errorMessageText(e)}`);
       lastError = e;
     }
 
@@ -69,7 +71,7 @@ async function fetchWyMusicDetailList(ids: string[]): Promise<PluginSearchResult
     }
   }
 
-  throw new Error(`网易云歌曲详情获取失败: ${lastError?.message || 'unknown'}`);
+  throw new Error(`网易云歌曲详情获取失败: ${lastError ? errorMessageText(lastError) : 'unknown'}`);
 }
 
 export async function fetchWyTrackMetaByIds(
@@ -91,8 +93,8 @@ export async function fetchWyTrackMetaByIds(
         });
       }
     }
-  } catch (e: any) {
-    log(`fetchWyTrackMetaByIds failed: ${e?.message || e}`);
+  } catch (e: unknown) {
+    log(`fetchWyTrackMetaByIds failed: ${errorMessageText(e)}`);
   }
 
   return patches;
@@ -116,8 +118,9 @@ export async function fetchWySheetAllTracks(playlistId: string): Promise<PluginS
     },
   );
   const body = resp.body;
-  const trackIds: any[] = body?.playlist?.trackIds || [];
-  const ids = trackIds.map(t => String(t?.id ?? '')).filter(id => /^\d+$/.test(id));
+  const playlist = asRawRecord(asRawRecord(body)?.playlist);
+  const trackIds: unknown[] = Array.isArray(playlist?.trackIds) ? playlist.trackIds : [];
+  const ids = trackIds.map(t => String(asRawRecord(t)?.id ?? '')).filter(id => /^\d+$/.test(id));
   if (ids.length === 0) {
     log(`fetchWySheetAllTracks: playlist ${playlistId} 无 trackIds（code=${body?.code}）`);
     return [];
@@ -132,15 +135,15 @@ export async function fetchWySheetAllTracks(playlistId: string): Promise<PluginS
   return all;
 }
 
-function parseWyTrack(track: any): PluginSearchResult | null {
+function parseWyTrack(track: PluginRawItem): PluginSearchResult | null {
   const id = String(track.id ?? '');
   if (!id || id === '0') return null;
 
   const name = decodeName(track.name || '');
   const ar = track.ar || track.artists || [];
-  const al = track.al || track.album || {};
-  const duration = track.dt || track.duration || 0;
-  const img = al.picUrl || track.album?.picUrl || '';
+  const al = asRawRecord(track.al) ?? asRawRecord(track.album) ?? {};
+  const duration = Number(track.dt || track.duration) || 0;
+  const img = al.picUrl || asRawRecord(track.album)?.picUrl || '';
   const singerName = formatSingerName(ar);
 
   const rawData = {
@@ -155,8 +158,8 @@ function parseWyTrack(track: any): PluginSearchResult | null {
     id,
     title: name,
     artist: singerName,
-    album: decodeName(al.name || ''),
-    coverUrl: img,
+    album: decodeName(String(al.name || '')),
+    coverUrl: typeof img === 'string' ? img : '',
     duration,
     platform: '网易云',
     sourceKey: 'wy',

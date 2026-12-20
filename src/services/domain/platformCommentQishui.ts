@@ -1,5 +1,6 @@
-import { httpJson, PAGE_SIZE } from './platformCommentShared';
+import { httpJson, PAGE_SIZE, commentString } from './platformCommentShared';
 import type { PlatformComment, PlatformCommentResult } from './platformCommentShared';
+import { asRawRecord } from './pluginRawData';
 
 const QISHUI_PC_PARAMS = new URLSearchParams({
   aid: '386088',
@@ -42,25 +43,34 @@ export async function fetchQishuiComments(songId: string, page: number): Promise
     'x-luna-is-background-req': '0',
     'x-luna-is-local-user': '0',
   });
-  if (!data || Number(data.status_code || 0) !== 0) return empty;
+  const dataRecord = asRawRecord(data);
+  if (!dataRecord || Number(dataRecord.status_code || 0) !== 0) return empty;
 
-  const rawComments: any[] = Array.isArray(data.comments) ? data.comments : [];
-  const comments: PlatformComment[] = rawComments.map((raw: any) => {
-    const rawTime = raw?.time_created ? Number(raw.time_created) : 0;
+  const rawComments: unknown[] = Array.isArray(dataRecord.comments) ? dataRecord.comments : [];
+  const comments: PlatformComment[] = rawComments.map((value) => {
+    const raw = asRawRecord(value) ?? {};
+    const timeCreated = raw.time_created;
+    const rawTime = timeCreated ? Number(timeCreated) : 0;
     const createAt = rawTime > 0 && rawTime < 1000000000000 ? rawTime * 1000 : rawTime;
-    const avatar = raw?.user?.medium_avatar_url;
+    const user = asRawRecord(raw.user);
+    const avatarValue = user?.medium_avatar_url;
+    const avatarRecord = asRawRecord(avatarValue);
+    const avatarUrls = avatarRecord && Array.isArray(avatarRecord.urls) ? avatarRecord.urls : [];
+    const avatarUrl = typeof avatarValue === 'string'
+      ? avatarValue
+      : (typeof avatarUrls[0] === 'string' ? avatarUrls[0] : (typeof avatarRecord?.uri === 'string' ? avatarRecord.uri : undefined));
     return {
-      id: raw?.id?.toString(),
-      nickName: raw?.user?.nickname || '',
-      avatar: typeof avatar === 'string' ? avatar : (avatar?.urls?.[0] || avatar?.uri),
-      comment: raw?.content || '',
-      like: raw?.count_digged,
+      id: commentString(raw.id),
+      nickName: String(user?.nickname || ''),
+      avatar: avatarUrl,
+      comment: String(raw.content || ''),
+      like: typeof raw.count_digged === 'number' ? raw.count_digged : undefined,
       createAt: createAt || null,
       replies: [],
     };
   });
   return {
-    isEnd: data.has_more === false || comments.length < PAGE_SIZE,
+    isEnd: dataRecord.has_more === false || comments.length < PAGE_SIZE,
     data: comments,
   };
 }

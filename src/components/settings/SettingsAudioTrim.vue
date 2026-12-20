@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { errorMessageText } from '../../utils/errorMessage';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { listen } from '@tauri-apps/api/event';
@@ -96,9 +97,9 @@ async function togglePreview() {
     audio.src = previewSrc.value;
     await audio.play();
     previewPlaying.value = true;
-  } catch (e: any) {
+  } catch (e: unknown) {
     previewPlaying.value = false;
-    toast.showToast(`试听失败: ${e?.message || e}`, 'error');
+    toast.showToast(`试听失败: ${errorMessageText(e)}`, 'error');
   }
 }
 
@@ -122,8 +123,8 @@ async function checkFfmpeg() {
   checking.value = true;
   try {
     ffmpeg.value = await audioConvertApi.detectFfmpeg(ffmpegPath.value || undefined);
-  } catch (e: any) {
-    ffmpeg.value = { available: false, path: ffmpegPath.value || null, version: null, error: String(e?.message || e) };
+  } catch (e: unknown) {
+    ffmpeg.value = { available: false, path: ffmpegPath.value || null, version: null, error: String(errorMessageText(e)) };
   } finally {
     checking.value = false;
   }
@@ -141,8 +142,8 @@ const pickFfmpeg = async () => {
       localStorage.setItem(FFMPEG_PATH_KEY, selected);
       await checkFfmpeg();
     }
-  } catch (e: any) {
-    toast.showToast(`选择 ffmpeg 失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择 ffmpeg 失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -182,15 +183,15 @@ const pickInput = async () => {
       totalDuration.value = d;
       startSecs.value = 0;
       endSecs.value = d;
-    } catch (e: any) {
-      error.value = String(e?.message || e);
+    } catch (e: unknown) {
+      error.value = String(errorMessageText(e));
       toast.showToast(`探测时长失败: ${error.value}`, 'error');
       totalDuration.value = 0;
     } finally {
       probing.value = false;
     }
-  } catch (e: any) {
-    toast.showToast(`选择文件失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择文件失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -202,8 +203,8 @@ const pickOutputDir = async () => {
       title: toEnglishWhenEnglish('选择裁剪输出目录'),
     });
     if (selected && typeof selected === 'string') outputDir.value = selected;
-  } catch (e: any) {
-    toast.showToast(`选择目录失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择目录失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -239,8 +240,8 @@ const startTrim = async () => {
     } else {
       toast.showToast(`裁剪失败：${res.error || '未知错误'}`, 'error');
     }
-  } catch (e: any) {
-    error.value = String(e?.message || e);
+  } catch (e: unknown) {
+    error.value = String(errorMessageText(e));
     toast.showToast(`裁剪失败: ${error.value}`, 'error');
   } finally {
     trimming.value = false;

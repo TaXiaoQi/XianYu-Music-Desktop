@@ -16,6 +16,7 @@ import {
 import { usePlaybackStore } from "../features/playback/store";
 import { useSettings } from "../features/settings/useSettings";
 import type { PluginSearchResult, Song } from "../types";
+import { asRawRecord } from "../services/domain/pluginRawData";
 
 const videoUrl = ref("");
 const sourceSongPath = ref("");
@@ -316,22 +317,54 @@ function extractBilibiliIdentity(song: Song): {
     };
 }
 
-function parseBilibiliResponse(
+interface BilibiliViewData {
+    cid?: string | number;
+    pages?: Array<{ cid?: string | number }>;
+}
+
+interface BilibiliDashVideo {
+    id?: number;
+    codecs?: string;
+    baseUrl?: string;
+    base_url?: string;
+    backupUrl?: unknown;
+    backup_url?: unknown;
+    mimeType?: string;
+    mime_type?: string;
+    width?: number;
+    height?: number;
+}
+
+interface BilibiliDurlEntry {
+    url?: string;
+    backup_url?: unknown;
+}
+
+interface BilibiliPlayData {
+    quality?: number;
+    dash?: { video?: BilibiliDashVideo[] };
+    durl?: BilibiliDurlEntry[];
+}
+
+function parseBilibiliResponse<T = Record<string, unknown>>(
     responseBody: string,
     label: string,
-): Record<string, any> {
-    let payload: Record<string, any>;
+): T {
+    let payload: Record<string, unknown>;
     try {
-        payload = JSON.parse(responseBody) as Record<string, any>;
+        const parsed: unknown = JSON.parse(responseBody);
+        const record = asRawRecord(parsed);
+        if (!record) throw new Error(`${label}返回了无效数据`);
+        payload = record;
     } catch {
         throw new Error(`${label}返回了无效数据`);
     }
     if (Number(payload.code) !== 0 || !payload.data) {
         throw new Error(
-            `${label}失败${payload.message ? `：${payload.message}` : ""}`,
+            `${label}失败${payload.message ? `：${String(payload.message)}` : ""}`,
         );
     }
-    return payload.data as Record<string, any>;
+    return payload.data as T;
 }
 
 function bilibiliQualityId(quality: string): number {
@@ -358,7 +391,7 @@ async function resolveBilibiliVideoSource(
             `https://api.bilibili.com/x/web-interface/view?${identityQuery}`,
             { Referer: "https://www.bilibili.com/" },
         );
-        const viewData = parseBilibiliResponse(
+        const viewData = parseBilibiliResponse<BilibiliViewData>(
             viewResponse.body,
             "Bilibili 视频信息解析",
         );
@@ -367,7 +400,7 @@ async function resolveBilibiliVideoSource(
     if (!cid) throw new Error("Bilibili 视频信息中缺少 CID");
 
     const qn = bilibiliQualityId(quality);
-    let playData: any;
+    let playData: BilibiliPlayData;
     try {
         const playResponse = await pluginApi.pluginHttpRequest(
             "GET",
@@ -376,7 +409,7 @@ async function resolveBilibiliVideoSource(
                 Referer: `https://www.bilibili.com/video/${identity.bvid || `av${identity.aid}`}`,
             },
         );
-        playData = parseBilibiliResponse(
+        playData = parseBilibiliResponse<BilibiliPlayData>(
             playResponse.body,
             "Bilibili 视频流解析",
         );
@@ -417,17 +450,17 @@ async function resolveBilibiliVideoSource(
         };
     }
 
-    const isAvc = (candidate: any) =>
+    const isAvc = (candidate: BilibiliDashVideo) =>
         String(candidate?.codecs || "").startsWith("avc1");
-    const qualityId = (candidate: any) => Number(candidate?.id) || 0;
+    const qualityId = (candidate: BilibiliDashVideo) => Number(candidate?.id) || 0;
     const compatibleVideos = dashVideos
-        .filter((candidate: any) => qualityId(candidate) <= qn)
-        .sort((left: any, right: any) => qualityId(right) - qualityId(left));
+        .filter((candidate) => qualityId(candidate) <= qn)
+        .sort((left, right) => qualityId(right) - qualityId(left));
     const video =
         dashVideos.find(
-            (candidate: any) => qualityId(candidate) === qn && isAvc(candidate),
+            (candidate) => qualityId(candidate) === qn && isAvc(candidate),
         ) ||
-        dashVideos.find((candidate: any) => qualityId(candidate) === qn) ||
+        dashVideos.find((candidate) => qualityId(candidate) === qn) ||
         compatibleVideos.find(isAvc) ||
         compatibleVideos[0] ||
         dashVideos.find(isAvc) ||
@@ -476,7 +509,7 @@ async function resolveBilibiliHtml5Merged(
             `https://api.bilibili.com/x/player/playurl?${identityQuery}&cid=${encodeURIComponent(cid)}&qn=${qn}&platform=html5&high_quality=1&try_look=1`,
             { Referer: "https://www.bilibili.com/" },
         );
-        const playData = parseBilibiliResponse(
+        const playData = parseBilibiliResponse<BilibiliPlayData>(
             response.body,
             "Bilibili html5 视频流解析",
         );
@@ -484,10 +517,14 @@ async function resolveBilibiliHtml5Merged(
         if (!/^https?:\/\//i.test(mergedUrl)) return null;
         return {
             url: mergedUrl,
-            backupUrls: (playData.durl?.[0]?.backup_url || []).filter(
-                (value: unknown): value is string =>
-                    typeof value === "string" && /^https?:\/\//i.test(value),
-            ),
+            backupUrls: (() => {
+                const backupRaw = playData.durl?.[0]?.backup_url;
+                const list = Array.isArray(backupRaw) ? backupRaw : [];
+                return list.filter(
+                    (value: unknown): value is string =>
+                        typeof value === "string" && /^https?:\/\//i.test(value),
+                );
+            })(),
             headers: { Referer: "https://www.bilibili.com/" },
             videoQuality:
                 BILIBILI_QUALITY_ID_LABELS[Number(playData.quality)] || quality,
@@ -568,19 +605,33 @@ function extractKugouMvHash(song: Song): string {
     return /^[a-f\d]{32}$/i.test(hash) ? hash.toLowerCase() : "";
 }
 
+interface KugouMvStream {
+    downurl?: string;
+    filesize?: unknown;
+    fileSize?: unknown;
+    size?: unknown;
+    backupdownurl?: unknown;
+    backupDownUrl?: unknown;
+    backupurl?: unknown;
+    timelength?: unknown;
+    codec?: unknown;
+    codecs?: unknown;
+    bitrate?: unknown;
+}
+
 interface KugouMvEntry {
     level: (typeof KUGOU_MV_LEVELS)[number];
-    stream: Record<string, any>;
+    stream: KugouMvStream;
 }
 
 function getKugouMvStreams(mvdata: unknown): KugouMvEntry[] {
-    if (!mvdata || typeof mvdata !== "object") return [];
-    const data = mvdata as Record<string, any>;
-    const streamSize = (stream: Record<string, any>) =>
+    const data = asRawRecord(mvdata);
+    if (!data) return [];
+    const streamSize = (stream: KugouMvStream) =>
         Number(stream.filesize || stream.fileSize || stream.size || 0);
     const byQuality = new Map<string, KugouMvEntry>();
     for (const level of KUGOU_MV_LEVELS) {
-        const stream = data[level.key];
+        const stream = asRawRecord(data[level.key]) as KugouMvStream | null;
         if (!stream?.downurl) continue;
         const previous = byQuality.get(level.quality);
         if (!previous || streamSize(stream) >= streamSize(previous.stream)) {
@@ -617,9 +668,12 @@ async function resolveKugouMvSource(
         20000,
     );
     if (response.status < 200 || response.status >= 300) return null;
-    let payload: Record<string, any>;
+    let payload: Record<string, unknown>;
     try {
-        payload = JSON.parse(response.body) as Record<string, any>;
+        const parsed: unknown = JSON.parse(response.body);
+        const record = asRawRecord(parsed);
+        if (!record) return null;
+        payload = record;
     } catch {
         return null;
     }

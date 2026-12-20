@@ -1,26 +1,34 @@
-import { httpJson, PAGE_SIZE } from './platformCommentShared';
+import { httpJson, PAGE_SIZE, commentString } from './platformCommentShared';
 import type { PlatformComment, PlatformCommentResult } from './platformCommentShared';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
-function mapTxComment(raw: any): PlatformComment {
+function mapTxComment(raw: unknown): PlatformComment {
+  const record = asRawRecord(raw) ?? {};
+  const subComments = Array.isArray(record.SubComments) ? record.SubComments : [];
+  const pubTime = record.PubTime;
   return {
-    id: raw?.CmId?.toString(),
-    nickName: raw?.Nick || '',
-    avatar: raw?.Avatar,
-    comment: raw?.Content || '',
-    like: raw?.PraiseNum || 0,
-    createAt: raw?.PubTime ? parseInt(`${raw.PubTime}000`, 10) : null,
-    replies: (raw?.SubComments || []).map((c: any) => ({
-      id: c?.CmId?.toString(),
-      nickName: c?.Nick || '',
-      avatar: c?.Avatar || '',
-      comment: c?.Content || '',
-      like: c?.PraiseNum || 0,
-      createAt: c?.PubTime ? parseInt(`${c.PubTime}000`, 10) : null,
-    })),
+    id: commentString(record.CmId),
+    nickName: String(record.Nick || ''),
+    avatar: typeof record.Avatar === 'string' ? record.Avatar : undefined,
+    comment: String(record.Content || ''),
+    like: typeof record.PraiseNum === 'number' ? record.PraiseNum : 0,
+    createAt: pubTime ? parseInt(`${String(pubTime)}000`, 10) : null,
+    replies: subComments.map((c) => {
+      const reply = asRawRecord(c) ?? {};
+      const replyTime = reply.PubTime;
+      return {
+        id: commentString(reply.CmId),
+        nickName: String(reply.Nick || ''),
+        avatar: typeof reply.Avatar === 'string' ? reply.Avatar : '',
+        comment: String(reply.Content || ''),
+        like: typeof reply.PraiseNum === 'number' ? reply.PraiseNum : 0,
+        createAt: replyTime ? parseInt(`${String(replyTime)}000`, 10) : null,
+      };
+    }),
   };
 }
 
-async function resolveTxSongId(mediaItem: any): Promise<string | null> {
+async function resolveTxSongId(mediaItem: PluginRawItem | null): Promise<string | null> {
   const rawId = mediaItem?.id;
   const idStr = rawId != null ? String(rawId) : '';
   if (/^\d+$/.test(idStr) && Number(idStr) > 0) return idStr;
@@ -41,11 +49,14 @@ async function resolveTxSongId(mediaItem: any): Promise<string | null> {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     'Content-Type': 'application/json; charset=utf-8',
   }, body);
-  const trackId = data?.req?.data?.tracks?.[0]?.id;
+  const req = asRawRecord(asRawRecord(data)?.req);
+  const reqData = asRawRecord(req?.data);
+  const tracks = Array.isArray(reqData?.tracks) ? reqData.tracks : [];
+  const trackId = asRawRecord(tracks[0])?.id;
   return trackId != null ? String(trackId) : null;
 }
 
-export async function fetchTxComments(mediaItem: any, page: number): Promise<PlatformCommentResult> {
+export async function fetchTxComments(mediaItem: PluginRawItem | null, page: number): Promise<PlatformCommentResult> {
   const empty = { isEnd: true, data: [] };
   const songId = await resolveTxSongId(mediaItem);
   if (!songId) return empty;
@@ -85,9 +96,13 @@ export async function fetchTxComments(mediaItem: any, page: number): Promise<Pla
     'content-type': 'application/json; charset=utf-8',
   }, body);
 
-  if (!data || data.code !== 0 || !data.req || data.req.code !== 0) return empty;
+  const dataRecord = asRawRecord(data);
+  const req = asRawRecord(dataRecord?.req);
+  if (!dataRecord || dataRecord.code !== 0 || !req || req.code !== 0) return empty;
 
-  const commentList = data.req.data?.CommentList?.Comments || [];
+  const reqData = asRawRecord(req.data);
+  const commentListRaw = asRawRecord(reqData?.CommentList)?.Comments;
+  const commentList = Array.isArray(commentListRaw) ? commentListRaw : [];
   return {
     isEnd: commentList.length < PAGE_SIZE,
     data: commentList.map(mapTxComment),

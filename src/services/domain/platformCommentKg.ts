@@ -1,6 +1,7 @@
 import { hostKugouRequestKey, hostKugouSign } from '../tauri/hostCryptoApi';
-import { httpJson, PAGE_SIZE } from './platformCommentShared';
+import { httpJson, PAGE_SIZE, commentString } from './platformCommentShared';
 import type { PlatformComment, PlatformCommentResult } from './platformCommentShared';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
 function kugouSignature(params: string): Promise<string> {
   return hostKugouSign(params, 'android');
@@ -30,10 +31,16 @@ async function resolveKgMixsongId(hash: string): Promise<string | null> {
     'x-router': 'kmr.service.kugou.com',
     'Content-Type': 'application/json',
   }, body);
-  return data?.data?.[0]?.[0]?.classification?.[0]?.res_id?.toString() || null;
+  const dataList = asRawRecord(data)?.data;
+  const firstGroupRaw = Array.isArray(dataList) ? dataList[0] : null;
+  const firstGroup = Array.isArray(firstGroupRaw) ? firstGroupRaw : [];
+  const firstEntry = asRawRecord(firstGroup[0]);
+  const classifications = firstEntry?.classification;
+  const firstClassification = Array.isArray(classifications) ? asRawRecord(classifications[0]) : null;
+  return firstClassification?.res_id != null ? String(firstClassification.res_id) : null;
 }
 
-export async function fetchKgComments(mediaItem: any, page: number): Promise<PlatformCommentResult> {
+export async function fetchKgComments(mediaItem: PluginRawItem | null, page: number): Promise<PlatformCommentResult> {
   const empty = { isEnd: true, data: [] };
   const hash = mediaItem?.hash || mediaItem?.id;
   if (!hash) return empty;
@@ -63,18 +70,24 @@ export async function fetchKgComments(mediaItem: any, page: number): Promise<Pla
     accept: 'application/json',
     'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.24',
   });
-  if (!data || !Array.isArray(data.list)) return empty;
+  const dataRecord = asRawRecord(data);
+  if (!dataRecord || !Array.isArray(dataRecord.list)) return empty;
 
-  const comments: PlatformComment[] = data.list.map((item: any) => ({
-    id: item?.id?.toString(),
-    nickName: item?.user_name || '',
-    avatar: item?.user_pic,
-    comment: item?.content || '',
-    like: item?.like?.likenum || 0,
-    createAt: item?.addtime ? new Date(item.addtime).getTime() : null,
-    location: item?.location,
-    replies: [],
-  }));
+  const comments: PlatformComment[] = dataRecord.list.map((value) => {
+    const item = asRawRecord(value) ?? {};
+    const like = asRawRecord(item.like);
+    const addtime = item.addtime;
+    return {
+      id: commentString(item.id),
+      nickName: String(item.user_name || ''),
+      avatar: typeof item.user_pic === 'string' ? item.user_pic : undefined,
+      comment: String(item.content || ''),
+      like: typeof like?.likenum === 'number' ? like.likenum : 0,
+      createAt: addtime ? new Date(String(addtime)).getTime() : null,
+      location: typeof item.location === 'string' ? item.location : undefined,
+      replies: [],
+    };
+  });
   return {
     isEnd: comments.length < PAGE_SIZE,
     data: comments,

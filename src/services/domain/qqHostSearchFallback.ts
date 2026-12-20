@@ -6,6 +6,7 @@ import type { LxSearchResult, LxSearchResultItem } from './lxMusicSdk';
 import { resetMediaItem, toPluginSearchResults } from './pluginResultMappers';
 import type { PluginAlbumResult } from './pluginEngine';
 import type { PluginSearchResult, PluginSource } from '../../types';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
 const QQ_PLATFORM_PATTERN = /qq/i;
 
@@ -16,7 +17,7 @@ export function isQqMusicPluginSource(source: PluginSource, platform?: string): 
 
 const QQ_PLUGIN_QUALITY_KEYS = ['128k', '320k', 'flac', 'hires'] as const;
 
-export function lxItemToQqMusicFreeItem(item: LxSearchResultItem): Record<string, any> {
+export function lxItemToQqMusicFreeItem(item: LxSearchResultItem): PluginRawItem {
   const qualities: Record<string, { size?: string }> = {};
   for (const key of QQ_PLUGIN_QUALITY_KEYS) {
     const type = item._types?.[key];
@@ -29,7 +30,7 @@ export function lxItemToQqMusicFreeItem(item: LxSearchResultItem): Record<string
     artist: item.singer,
     album: item.albumName,
     albumid: item.albumId,
-    albummid: item.albumMid || item.albumId,
+    albummid: item.albumMid != null ? String(item.albumMid) : (item.albumId != null ? String(item.albumId) : undefined),
     artwork: item.img || undefined,
     interval: item.interval,
     qualities,
@@ -66,18 +67,26 @@ async function qqHostSearchFallbackBuiltin(
   }
 }
 
-export function qqRawAlbumToMusicFreeItem(album: Record<string, any>): Record<string, any> {
-  const albumMid = album.albumMID || album.album_mid || '';
+export function qqRawAlbumToMusicFreeItem(album: unknown): PluginRawItem {
+  const record = asRawRecord(album) ?? {};
+  const albumMidValue = record.albumMID || record.album_mid || '';
+  const albumMid = typeof albumMidValue === 'string' ? albumMidValue : '';
+  const rawId = record.albumID ?? record.albumid;
+  const rawDate = record.publicTime ?? record.pub_time;
+  const rawSingerId = record.singerID ?? record.singer_id;
+  const rawSingerMid = record.singerMID ?? record.singer_mid;
   return {
-    id: album.albumID || album.albumid,
-    albumMID: albumMid,
-    title: album.albumName || album.album_name,
-    artwork: album.albumPic || (albumMid ? `https://y.gtimg.cn/music/photo_new/T002R800x800M000${albumMid}.jpg` : undefined),
-    date: album.publicTime || album.pub_time,
-    singerID: album.singerID || album.singer_id,
-    artist: album.singerName || album.singer_name,
-    singerMID: album.singerMID || album.singer_mid,
-    description: album.desc,
+    id: typeof rawId === 'string' || typeof rawId === 'number' ? rawId : undefined,
+    albumMID: albumMid || undefined,
+    title: String(record.albumName || record.album_name || ''),
+    artwork: typeof record.albumPic === 'string' && record.albumPic
+      ? record.albumPic
+      : (albumMid ? `https://y.gtimg.cn/music/photo_new/T002R800x800M000${albumMid}.jpg` : undefined),
+    date: typeof rawDate === 'string' || typeof rawDate === 'number' ? rawDate : undefined,
+    singerID: typeof rawSingerId === 'string' || typeof rawSingerId === 'number' ? rawSingerId : undefined,
+    artist: String(record.singerName || record.singer_name || ''),
+    singerMID: typeof rawSingerMid === 'string' || typeof rawSingerMid === 'number' ? rawSingerMid : undefined,
+    description: typeof record.desc === 'string' ? record.desc : undefined,
   };
 }
 
@@ -197,7 +206,7 @@ function txPlayFileCandidates(quality?: string): TxPlayFileCandidate[] {
   ];
 }
 
-async function txSignedPost(body: unknown): Promise<any> {
+async function txSignedPost(body: unknown): Promise<unknown> {
   const text = JSON.stringify(body);
   const sign = await zzcSign(text);
   return httpPostJson(`https://u.y.qq.com/cgi-bin/musics.fcg?sign=${sign}`, text, TX_HOST_REQUEST_HEADERS);
@@ -209,9 +218,12 @@ async function txFetchTrackFileInfo(songId: number): Promise<{ songmid: string; 
       comm: { ct: 24, cv: 0, uin: '0' },
       req: { module: 'music.pf_song_detail_svr', method: 'get_song_detail', param: { song_id: songId } },
     });
-    const info = res?.req?.data?.track_info;
+    const req = asRawRecord(asRawRecord(res)?.req);
+    const data = asRawRecord(req?.data);
+    const info = asRawRecord(data?.track_info);
     if (!info?.mid) return null;
-    return { songmid: String(info.mid), mediaMid: String(info?.file?.media_mid || info.mid) };
+    const file = asRawRecord(info.file);
+    return { songmid: String(info.mid), mediaMid: String(file?.media_mid || info.mid) };
   } catch {
     return null;
   }
@@ -235,10 +247,13 @@ async function txRequestVkey(songmid: string, mediaMid: string, file: TxPlayFile
       },
       comm: { uin: '0', format: 'json', ct: 24, cv: 0 },
     });
-    const data = res?.req_0?.data;
-    const purl = String(data?.midurlinfo?.[0]?.purl || '');
+    const req0 = asRawRecord(asRawRecord(res)?.req_0);
+    const data = asRawRecord(req0?.data);
+    const midUrlInfo = Array.isArray(data?.midurlinfo) ? data.midurlinfo : [];
+    const purl = String(asRawRecord(midUrlInfo[0])?.purl || '');
     if (!purl) return null;
-    const host = String(data?.sip?.[0] || 'https://aqqmusic.tc.qq.com/');
+    const sip = Array.isArray(data?.sip) ? data.sip : [];
+    const host = String(sip[0] || 'https://aqqmusic.tc.qq.com/');
     return `${host.replace(/^http:\/\//i, 'https://')}${purl}`;
   } catch {
     return null;

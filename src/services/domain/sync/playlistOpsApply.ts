@@ -3,6 +3,7 @@ import { syncPayloadToSong } from '../playlistSyncSong';
 import type { SyncOp, SyncSongPayload } from '../playlistSyncTypes';
 import { resolveLocalPath, type LibraryMatchIndex } from './libraryMatch';
 import { tauriInvoke } from '../../tauri/invoke';
+import { asRawRecord } from '../pluginRawData';
 
 // ==================== v2 ops 应用（纯函数，PR-3 启用） ====================
 // 与 v1 下载合并（playlistSyncService.downloadPlaylists）同构：
@@ -107,7 +108,7 @@ function visibleLocalSongs(
   const expandedDeleted = new Set(deletedPaths);
   if (deletedPaths.size > 0) {
     for (const raw of cloudSongs) {
-      const p = (raw as any).path as string | undefined;
+      const p = typeof raw.path === 'string' ? raw.path : undefined;
       if (p && deletedPaths.has(p)) {
         const restored = syncPayloadToSong(raw);
         expandedDeleted.add(resolveLocalPath(target.matchIndex, restored));
@@ -116,7 +117,7 @@ function visibleLocalSongs(
   }
 
   const visible = cloudSongs.filter(raw => {
-    const p = (raw as any).path as string | undefined;
+    const p = typeof raw.path === 'string' ? raw.path : undefined;
     if (!p) return true;
     if (expandedDeleted.has(p) || target.isSongPendingDeleted(cloudId, p)) return false;
     return !target.isSongKept(cloudId, p);
@@ -125,7 +126,7 @@ function visibleLocalSongs(
   const localSongs = toLocalSongs(visible, target.matchIndex);
   const pathRemap = new Map<string, string>();
   visible.forEach((raw, i) => {
-    const originalPath = (raw as any).path as string | undefined;
+    const originalPath = typeof raw.path === 'string' ? raw.path : undefined;
     const newPath = localSongs[i]?.path;
     if (originalPath && newPath && originalPath !== newPath) {
       pathRemap.set(originalPath, newPath);
@@ -197,7 +198,7 @@ function buildNewPlaylist(cloudPl: {
   createdAt?: string;
   sourcePluginId?: string;
   sourceUrl?: string;
-  sourceRaw?: any;
+  sourceRaw?: unknown;
   renamedAt?: number;
 }, localSongs: Song[]): Playlist {
   return {
@@ -254,9 +255,14 @@ async function applySyncOpsViaCore(ops: SyncOp[], target: SyncOpsTarget): Promis
 
   // 标注原始路径：Core 会把 plugin:// 载荷转成 lx:// 并做曲库路径解析，
   // 写回时需还原 TS syncPayloadToSong 的完整歌曲对象（lxExtra 等附加字段）。
-  const annotatedOps = JSON.parse(JSON.stringify(ops)) as Array<Record<string, any>>;
+  interface AnnotatedOp {
+    type?: string;
+    playlist?: { songs?: Array<Record<string, unknown>> };
+    songs?: Array<Record<string, unknown>>;
+  }
+  const annotatedOps = JSON.parse(JSON.stringify(ops)) as AnnotatedOp[];
   for (const op of annotatedOps) {
-    const payloads: Array<Record<string, any>> =
+    const payloads: Array<Record<string, unknown>> =
       op?.type === 'create_playlist' ? op.playlist?.songs ?? [] : op?.type === 'add_songs' ? op.songs ?? [] : [];
     for (const p of payloads) {
       if (p && typeof p === 'object' && typeof p.path === 'string') p._lx_orig_path = p.path;
@@ -284,12 +290,12 @@ async function applySyncOpsViaCore(ops: SyncOp[], target: SyncOpsTarget): Promis
 
 /** Core 产物歌曲（payload 克隆 + 关键字段覆写 + 路径已解析）→ TS 完整 Song 对象。 */
 function coreSongToSong(raw: unknown): Song {
-  const coreSong = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const coreSong = asRawRecord(raw) ?? {};
   const origPath = typeof coreSong._lx_orig_path === 'string' && coreSong._lx_orig_path
     ? coreSong._lx_orig_path
     : coreSong.path;
   const { _lx_orig_path: _omit, ...payloadRest } = coreSong;
-  const restored = syncPayloadToSong({ ...payloadRest, path: origPath } as SyncSongPayload);
+  const restored = syncPayloadToSong({ ...payloadRest, path: origPath } as unknown as SyncSongPayload);
   // 路径以 Core 解析结果为准（songPaths 与歌曲元数据保持一致；Core 与桌面
   // resolveLocalPath 同语义，测试锁定）
   const resolved = typeof coreSong.path === 'string' ? coreSong.path : restored.path;
@@ -401,7 +407,7 @@ export function applySyncOpsLocal(ops: SyncOp[], target: SyncOpsTarget): SyncOps
         if (!existing) break;
         const cloudId = existing.cloudId || op.cloudId;
         const visible = (op.songs ?? []).filter(raw => {
-          const p = (raw as any).path as string | undefined;
+          const p = typeof raw.path === 'string' ? raw.path : undefined;
           if (!p) return true;
           if (target.isSongPendingDeleted(cloudId, p)) return false;
           return !target.isSongKept(cloudId, p);

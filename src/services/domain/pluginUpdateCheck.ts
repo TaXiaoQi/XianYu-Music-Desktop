@@ -8,6 +8,8 @@ import {
   extractMusicFreeSrcUrlCoreFirst,
 } from './pluginUpdateVersion';
 import type { PluginUpdateCheckResult, PluginUpdateServiceDeps } from './pluginUpdateTypes';
+import { asRawRecord } from './pluginRawData';
+import { errorMessageText } from '../../utils/errorMessage';
 
 export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
   const {
@@ -33,20 +35,24 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
 
   const parseSubscriptionItems = (content: string, subUrl?: string): Array<{ url: string; version?: string; name?: string; apiVersion?: number }> => {
     try {
-      const json = JSON.parse(content);
-      const list = Array.isArray(json) ? json : (json.plugins || json.plugin || json.packages || json.items || json.providers || json.platforms || json.sources || []);
+      const json: unknown = JSON.parse(content);
+      const root = asRawRecord(json);
+      const list = Array.isArray(json)
+        ? json
+        : (root && [root.plugins, root.plugin, root.packages, root.items, root.providers, root.platforms, root.sources].find(Array.isArray) || []);
       if (!Array.isArray(list)) return [];
       const isBakav2Url = !!subUrl && /\/bakav2(\?|$)/i.test(subUrl.trim());
       const joinP = (p: string): string => {
         const base = (subUrl || '').trim();
         return base + (base.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(p);
       };
-      const readApiVersion = (it: any): number | undefined => (
-        typeof it?.apiVersion === 'number' ? it.apiVersion : undefined
+      const readApiVersion = (it: Record<string, unknown>): number | undefined => (
+        typeof it.apiVersion === 'number' ? it.apiVersion : undefined
       );
       const out: Array<{ url: string; version?: string; name?: string; apiVersion?: number }> = [];
-      for (const it of list) {
-        if (!it || typeof it !== 'object') continue;
+      for (const value of list) {
+        const it = asRawRecord(value);
+        if (!it) continue;
         const p = String(it.p ?? it.platform ?? it.platformKey ?? it.package ?? '').trim();
         if (p && !it.url && isBakav2Url) {
           out.push({
@@ -165,7 +171,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
 
     if (source.format === 'musicfree' || source.format === 'baka') {
       const inst = await ensurePluginInstance(source);
-      const instanceSrcUrl = (inst?.instance as any)?.srcUrl as string | undefined;
+      const instanceSrcUrl = typeof inst?.instance?.srcUrl === 'string' ? inst.instance.srcUrl : undefined;
 
       if (instanceSrcUrl) {
         updateUrl = instanceSrcUrl;
@@ -306,8 +312,8 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           }
         }
       }
-    } catch (e: any) {
-      log(`[checkAllPluginUpdates] 服务端批量更新检查失败，回退本地实现: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[checkAllPluginUpdates] 服务端批量更新检查失败，回退本地实现: ${errorMessageText(e)}`);
       return false;
     }
 
@@ -350,8 +356,8 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           results.set(source.id, result);
           updatePluginSource(source.id, { updateAvailable: result.hasUpdate });
         }
-      } catch (e: any) {
-        log(`[checkAllPluginUpdates] ${source.name} 本地回退检查失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`[checkAllPluginUpdates] ${source.name} 本地回退检查失败: ${errorMessageText(e)}`);
       }
     }));
     return true;
@@ -373,8 +379,8 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           results.set(source.id, result);
           updatePluginSource(source.id, { updateAvailable: result.hasUpdate });
         }
-      } catch (e: any) {
-        log(`[checkAllPluginUpdates] ${source.name} 检查失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`[checkAllPluginUpdates] ${source.name} 检查失败: ${errorMessageText(e)}`);
       }
     }));
 

@@ -169,9 +169,10 @@ export function useSearchQuery(options: {
           const results = await lxCatalogSearch(source.lxSourceId, query, 'artist', 1) as LxArtistSearchResult[];
           if (activeController.signal.aborted) return;
           for (const item of results) {
-            (item as any).platform = source.lxSourceId!;
-            (item as any).platformId = item.id;
-            (item as any).pluginId = pluginId;
+            const extended = item as LxArtistSearchResult & { platform: string; platformId: string; pluginId: string };
+            extended.platform = source.lxSourceId!;
+            extended.platformId = item.id;
+            extended.pluginId = pluginId;
           }
           pluginArtistResults.value = results as unknown as PluginArtistResult[];
           watchCatalogCoverBackfill(
@@ -185,9 +186,10 @@ export function useSearchQuery(options: {
           const results = await lxCatalogSearch(source.lxSourceId, query, 'album', 1) as LxAlbumSearchResult[];
           if (activeController.signal.aborted) return;
           for (const item of results) {
-            (item as any).platform = source.lxSourceId!;
-            (item as any).platformId = item.id;
-            (item as any).pluginId = pluginId;
+            const extended = item as LxAlbumSearchResult & { platform: string; platformId: string; pluginId: string };
+            extended.platform = source.lxSourceId!;
+            extended.platformId = item.id;
+            extended.pluginId = pluginId;
           }
           pluginAlbumResults.value = results as unknown as PluginAlbumResult[];
           watchCatalogCoverBackfill(

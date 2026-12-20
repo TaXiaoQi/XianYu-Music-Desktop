@@ -2,18 +2,20 @@ import type { Song } from '../../types';
 import { convertBackupSong, createSongFromPath } from './backupImportSong';
 import { type BackupFormat, type ImportedPlaylist } from './backupImportTypes';
 import { coreAudioExtensions } from '../tauri/coreAudioFormats';
+import { asRawRecord } from './pluginRawData';
 
 
 // ==================== 格式检测 ====================
 
-function detectFormat(data: any): BackupFormat {
-  if (data?.schema === 'bakamusic.music-sheet-backup') {
+function detectFormat(data: unknown): BackupFormat {
+  const root = asRawRecord(data);
+  if (root?.schema === 'bakamusic.music-sheet-backup') {
     return 'bakamusic';
   }
-  if (data?.data?.musicSheets && Array.isArray(data.data.musicSheets)) {
+  if (Array.isArray(asRawRecord(root?.data)?.musicSheets)) {
     return 'bakamusic';
   }
-  if (data?.musicSheets && Array.isArray(data.musicSheets)) {
+  if (Array.isArray(root?.musicSheets)) {
     return 'musicfree';
   }
   return 'unknown';
@@ -21,12 +23,16 @@ function detectFormat(data: any): BackupFormat {
 
 // ==================== JSON 备份解析 ====================
 
-function parseSheets(sheets: any[]): ImportedPlaylist[] {
+function parseSheets(sheets: unknown[]): ImportedPlaylist[] {
   const playlists: ImportedPlaylist[] = [];
 
-  for (const sheet of sheets) {
-    const name = sheet.title || sheet.name || '未命名歌单';
-    const rawSongs = sheet.musicList || [];
+  for (const sheetValue of sheets) {
+    const sheet = asRawRecord(sheetValue);
+    if (!sheet) continue;
+    const title = typeof sheet.title === 'string' ? sheet.title : '';
+    const fallbackName = typeof sheet.name === 'string' ? sheet.name : '';
+    const name = title || fallbackName || '未命名歌单';
+    const rawSongs = sheet.musicList;
     if (!Array.isArray(rawSongs)) continue;
 
     const songs: Song[] = [];
@@ -43,14 +49,16 @@ function parseSheets(sheets: any[]): ImportedPlaylist[] {
   return playlists;
 }
 
-function parseBakaMusic(data: any): ImportedPlaylist[] {
-  const sheets = data?.data?.musicSheets || [];
+function parseBakaMusic(data: unknown): ImportedPlaylist[] {
+  const root = asRawRecord(data);
+  const sheets = asRawRecord(root?.data)?.musicSheets || [];
   if (!Array.isArray(sheets)) return [];
   return parseSheets(sheets);
 }
 
-function parseMusicFree(data: any): ImportedPlaylist[] {
-  const sheets = data?.musicSheets || [];
+function parseMusicFree(data: unknown): ImportedPlaylist[] {
+  const root = asRawRecord(data);
+  const sheets = root?.musicSheets || [];
   if (!Array.isArray(sheets)) return [];
   return parseSheets(sheets);
 }
@@ -146,7 +154,7 @@ export function parseSaltPlayerContent(content: string, filePath: string): Impor
 }
 
 export function parseBackupContent(jsonContent: string): ImportedPlaylist[] {
-  let data: any;
+  let data: unknown;
   try {
     data = JSON.parse(jsonContent);
   } catch {

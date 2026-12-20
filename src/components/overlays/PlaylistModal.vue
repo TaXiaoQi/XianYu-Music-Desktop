@@ -24,6 +24,7 @@ import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStor
 import { listAllCloudAudio } from '../../services/cloud/cloudScopedQuery';
 import { cloudFileToSong } from '../../features/library/cloudFolderTree';
 import { toEnglishWhenEnglish } from '../../features/i18n';
+import { errorMessageText } from '../../utils/errorMessage';
 
 type TabType = 'create' | 'networkImport' | 'localFolderImport' | 'backupImport';
 
@@ -90,15 +91,15 @@ const hasCloudAccount = ref(false);
 let unsubCloudCreds: (() => void) | null = null;
 
 const refreshCloudBound = async () => {
-  let any = false;
+  let hasBoundAccount = false;
   for (const p of cloudProviders) {
     const accs = await CloudCredentialsStore.instance.accountsFor(p.id);
     if (accs.length > 0) {
-      any = true;
+      hasBoundAccount = true;
       break;
     }
   }
-  hasCloudAccount.value = any;
+  hasCloudAccount.value = hasBoundAccount;
 };
 
 const cloudPickedLabel = computed(() => {
@@ -344,8 +345,8 @@ const handleChooseLocalFolder = async () => {
       cloudPicked.value = null; // 与网盘文件夹互斥
       localImportError.value = '';
     }
-  } catch (e: any) {
-    localImportError.value = `选择文件夹失败: ${e?.message || e}`;
+  } catch (e: unknown) {
+    localImportError.value = `选择文件夹失败: ${errorMessageText(e)}`;
   }
 };
 
@@ -367,8 +368,8 @@ const handleChooseBackupFile = async () => {
     if (typeof selected === 'string') {
       await loadBackupFile(selected);
     }
-  } catch (e: any) {
-    backupImportError.value = `选择文件失败: ${e?.message || e}`;
+  } catch (e: unknown) {
+    backupImportError.value = `选择文件失败: ${errorMessageText(e)}`;
   }
 };
 
@@ -398,8 +399,8 @@ async function loadBackupFile(filePath: string) {
       const totalSongs = playlists.reduce((sum, p) => sum + p.songs.length, 0);
       backupDetectedFormat.value = `${playlists.length} 个歌单 · ${totalSongs} 首歌曲`;
     }
-  } catch (e: any) {
-    backupImportError.value = `解析失败: ${e?.message || e}`;
+  } catch (e: unknown) {
+    backupImportError.value = `解析失败: ${errorMessageText(e)}`;
     backupFilePath.value = '';
     backupFileName.value = '';
     backupPluginResult.value = null;
@@ -450,8 +451,8 @@ const handleConfirm = async () => {
         } else {
           importPreview.value = result;
         }
-      } catch (e: any) {
-        importError.value = `解析失败: ${e?.message || e}`;
+      } catch (e: unknown) {
+        importError.value = `解析失败: ${errorMessageText(e)}`;
       } finally {
         importing.value = false;
       }
@@ -496,9 +497,9 @@ const handleConfirm = async () => {
         emit('update:visible', false);
         isClosing.value = false;
       }, 200);
-    } catch (e: any) {
-      localImportError.value = `读取文件夹失败: ${e?.message || e}`;
-      showToast(`读取文件夹失败: ${e?.message || e}`, 'error');
+    } catch (e: unknown) {
+      localImportError.value = `读取文件夹失败: ${errorMessageText(e)}`;
+      showToast(`读取文件夹失败: ${errorMessageText(e)}`, 'error');
     } finally {
       importing.value = false;
     }
@@ -572,9 +573,9 @@ const importFromCloudFolder = async (name: string, picked: CloudFolderPick) => {
       emit('update:visible', false);
       isClosing.value = false;
     }, 200);
-  } catch (e: any) {
-    localImportError.value = `读取网盘文件夹失败: ${e?.message || e}`;
-    showToast(`读取网盘文件夹失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    localImportError.value = `读取网盘文件夹失败: ${errorMessageText(e)}`;
+    showToast(`读取网盘文件夹失败: ${errorMessageText(e)}`, 'error');
   } finally {
     importing.value = false;
   }

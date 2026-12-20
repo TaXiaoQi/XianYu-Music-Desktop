@@ -1,24 +1,40 @@
-import { httpJson, PAGE_SIZE } from './platformCommentShared';
+import { httpJson, PAGE_SIZE, commentString } from './platformCommentShared';
 import type { PlatformComment, PlatformCommentResult } from './platformCommentShared';
+import { asRawRecord } from './pluginRawData';
 
-function mapWyComment(raw: any): PlatformComment {
+function mapWyReply(reply: unknown): PlatformComment {
+  const record = asRawRecord(reply) ?? {};
+  const user = asRawRecord(record.user);
   return {
-    id: raw?.commentId?.toString(),
-    nickName: raw?.user?.nickname || '',
-    avatar: raw?.user?.avatarUrl,
-    comment: raw?.content || '',
-    like: raw?.likedCount ?? 0,
-    createAt: raw?.time ?? null,
-    location: raw?.ipLocation?.location,
-    replies: (raw?.beReplied || []).map((reply: any) => ({
-      id: reply?.beRepliedCommentId?.toString(),
-      nickName: reply?.user?.nickname || '',
-      avatar: reply?.user?.avatarUrl,
-      comment: reply?.content || '',
-      like: null,
-      createAt: null,
-      location: reply?.ipLocation?.location,
-    })),
+    id: commentString(record.beRepliedCommentId),
+    nickName: String(user?.nickname || ''),
+    avatar: typeof user?.avatarUrl === 'string' ? user.avatarUrl : undefined,
+    comment: String(record.content || ''),
+    like: null,
+    createAt: null,
+    location: typeof asRawRecord(record.ipLocation)?.location === 'string'
+      ? asRawRecord(record.ipLocation)?.location as string
+      : undefined,
+  };
+}
+
+function mapWyComment(raw: unknown): PlatformComment {
+  const record = asRawRecord(raw) ?? {};
+  const user = asRawRecord(record.user);
+  const repliesRaw = record.beReplied;
+  const likedCount = record.likedCount;
+  const time = record.time;
+  return {
+    id: commentString(record.commentId),
+    nickName: String(user?.nickname || ''),
+    avatar: typeof user?.avatarUrl === 'string' ? user.avatarUrl : undefined,
+    comment: String(record.content || ''),
+    like: typeof likedCount === 'number' ? likedCount : (likedCount == null ? 0 : Number(likedCount) || 0),
+    createAt: typeof time === 'number' || typeof time === 'string' ? time : null,
+    location: typeof asRawRecord(record.ipLocation)?.location === 'string'
+      ? asRawRecord(record.ipLocation)?.location as string
+      : undefined,
+    replies: (Array.isArray(repliesRaw) ? repliesRaw : []).map(mapWyReply),
   };
 }
 
@@ -34,14 +50,16 @@ export async function fetchWyComments(songId: string, page: number): Promise<Pla
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     },
   );
-  if (!data || data.code !== 200) return empty;
+  const dataRecord = asRawRecord(data);
+  if (!dataRecord || dataRecord.code !== 200) return empty;
 
-  const rawComments: any[] = Array.isArray(data.comments) ? data.comments : [];
-  let merged: any[];
-  if (page === 1 && Array.isArray(data.hotComments) && data.hotComments.length > 0) {
+  const rawComments: unknown[] = Array.isArray(dataRecord.comments) ? dataRecord.comments : [];
+  let merged: unknown[];
+  const hotComments = Array.isArray(dataRecord.hotComments) ? dataRecord.hotComments : [];
+  if (page === 1 && hotComments.length > 0) {
     const seen = new Set<string>();
-    merged = [...data.hotComments, ...rawComments].filter((c) => {
-      const key = String(c?.commentId ?? '');
+    merged = [...hotComments, ...rawComments].filter((c) => {
+      const key = String(asRawRecord(c)?.commentId ?? '');
       if (key && seen.has(key)) return false;
       if (key) seen.add(key);
       return true;
@@ -51,7 +69,7 @@ export async function fetchWyComments(songId: string, page: number): Promise<Pla
   }
 
   return {
-    isEnd: data.more !== true,
+    isEnd: dataRecord.more !== true,
     data: merged.map(mapWyComment),
   };
 }

@@ -1,7 +1,21 @@
 import { httpFetch, type WyTrackMetaPatch } from './playlistImportBase';
+import { asRawRecord } from './pluginRawData';
 
 // 歌单导入内置实现已下沉 Rust（src-tauri music/playlist_fetcher/kg.rs），
 // 本文件仅保留 TrackMeta 富字段补齐链路（fetchKgTrackMetaByIds）。
+
+interface KgTrackInfo {
+  hash?: unknown;
+  audio_id?: unknown;
+  album_audio_id?: unknown;
+  mixsongid?: unknown;
+  duration?: unknown;
+  FileHash?: unknown;
+  MixSongID?: unknown;
+  Audioid?: unknown;
+  AudioId?: unknown;
+  Duration?: unknown;
+}
 
 export async function fetchKgTrackMetaByIds(
   items: { id: string; title?: string; artist?: string }[],
@@ -12,7 +26,7 @@ export async function fetchKgTrackMetaByIds(
 
   const hashIndex = new Map<string, { durationMs: number; coverUrl: string }>();
   const numIndex = new Map<string, { durationMs: number; coverUrl: string }>();
-  const register = (hash: any, nums: any[], durationSec: number, coverUrl: string) => {
+  const register = (hash: unknown, nums: unknown[], durationSec: number, coverUrl: string) => {
     if (durationSec <= 0) return;
     const entry = { durationMs: durationSec * 1000, coverUrl: coverUrl || '' };
     const h = String(hash || '').trim().toLowerCase();
@@ -32,7 +46,9 @@ export async function fetchKgTrackMetaByIds(
         'GET',
         { Referer: 'https://www.kugou.com/' },
       );
-      const info = ((resp.body as any)?.data?.info || []) as any[];
+      const root = asRawRecord(resp.body);
+      const data = asRawRecord(root?.data);
+      const info = (Array.isArray(data?.info) ? data.info : []) as KgTrackInfo[];
       for (const track of info) {
         register(track.hash, [track.audio_id, track.album_audio_id, track.mixsongid], Number(track.duration) || 0, '');
       }
@@ -55,7 +71,9 @@ export async function fetchKgTrackMetaByIds(
         'GET',
         { Referer: 'https://www.kugou.com/' },
       );
-      const lists = ((resp.body as any)?.data?.lists || []) as any[];
+      const root = asRawRecord(resp.body);
+      const data = asRawRecord(root?.data);
+      const lists = (Array.isArray(data?.lists) ? data.lists : []) as KgTrackInfo[];
       for (const track of lists) {
         register(track.FileHash, [track.MixSongID, track.Audioid, track.AudioId], Number(track.Duration) || 0, '');
         const m = lookup(item.id);

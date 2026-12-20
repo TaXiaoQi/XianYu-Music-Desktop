@@ -1,6 +1,7 @@
 import type { QualityKey, Song } from '../../types';
 import { normalizeQualityKey } from '../../types';
 import { downloadApi } from '../tauri/downloadApi';
+import { errorMessageText } from '../../utils/errorMessage';
 
 function parseQualitySizeText(size: unknown): number | null {
   if (typeof size === 'number') return size > 0 ? Math.floor(size) : null;
@@ -37,17 +38,19 @@ function readQualitySizeFromMeta(song: Song, quality: QualityKey): number | null
     }
     return null;
   };
-  const rawData = (song as any).rawData;
-  if (rawData && typeof rawData === 'object') {
-    const r = scan((rawData as any).qualities);
+  const songRecord = song as Song & { qualities?: unknown; _types?: unknown };
+  const rawData = song.rawData;
+  const rawRecord = rawData && typeof rawData === 'object' ? rawData as Record<string, unknown> : null;
+  if (rawRecord) {
+    const r = scan(rawRecord.qualities);
     if (r != null) return r;
   }
-  const direct = scan((song as any).qualities);
+  const direct = scan(songRecord.qualities);
   if (direct != null) return direct;
-  const lx = scan((song as any)._types);
+  const lx = scan(songRecord._types);
   if (lx != null) return lx;
-  if (rawData && typeof rawData === 'object') {
-    return scan((rawData as any)._types);
+  if (rawRecord) {
+    return scan(rawRecord._types);
   }
   return null;
 }
@@ -70,8 +73,8 @@ export async function probeSizesForKeys(
           sized.add(q);
           return;
         }
-      } catch (e: any) {
-        console.warn(`[QualitySize] ${q} 体积探测失败:`, e?.message || e);
+      } catch (e: unknown) {
+        console.warn(`[QualitySize] ${q} 体积探测失败:`, errorMessageText(e));
       }
     }
     const meta = readQualitySizeFromMeta(song, q);

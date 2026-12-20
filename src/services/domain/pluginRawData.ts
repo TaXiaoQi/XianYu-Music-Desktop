@@ -26,12 +26,15 @@ export interface PluginRawItem {
   str_media_mid?: string | null;
   artistId?: string | number | null;
   singerId?: string | number | null;
+  singerID?: string | number | null;
+  singerMID?: string | number | null;
   sid?: string | number | null;
   singername?: string | null;
   albumCount?: number | string | null;
   description?: string | null;
   desc?: string | null;
   year?: string | number | null;
+  date?: string | number | null;
   publishTime?: string | number | null;
   title?: string | null;
   name?: string | null;
@@ -46,6 +49,7 @@ export interface PluginRawItem {
   filePath?: string | null;
   album_id?: string | number | null;
   copyrightId?: string | null;
+  copyright_id?: string | null;
   artists?: Array<string | { name?: string }>;
   ar?: Array<{ name?: string }>;
   album?:
@@ -104,6 +108,7 @@ export interface PluginRawItem {
   _isAlbum?: boolean;
   _importedTracks?: PluginRawItem[];
   _hostFallback?: boolean;
+  _hostQqFallback?: boolean;
   _trackIds?: unknown[];
   _availableMethods?: string[];
   _bakaV2?: boolean;
@@ -141,6 +146,10 @@ export interface PluginRawItem {
   eslrc?: string | null;
   ttml?: string | null;
   quality?: string | number | null;
+  pluginId?: string | null;
+  rid?: string | number | null;
+  item_id?: string | number | null;
+  track_id?: string | number | null;
   /** 酷狗/QQ 多档 hash 字段（readQualityHash 读取） */
   qualities?: Record<string, unknown> | null;
   '320hash'?: string | null;

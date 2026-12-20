@@ -1,5 +1,6 @@
 import { pluginHttpRequest } from '../tauri/pluginApi';
 import type { PluginSearchResult, PluginSource } from '../../types';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
 export type CommentPlatform = 'wy' | 'tx' | 'kg' | 'kw' | 'mg' | 'qishui';
 
@@ -42,9 +43,11 @@ export function detectCommentPlatform(
   return null;
 }
 
-export function extractMediaItem(item: PluginSearchResult): any {
-  const inner = (item as any)?.rawData;
-  if (inner?.pluginId && inner?.rawData) return inner.rawData;
+export function extractMediaItem(item: PluginSearchResult): PluginRawItem {
+  const inner = asRawRecord(item.rawData) as PluginRawItem | null;
+  if (inner?.pluginId && inner.rawData) {
+    return (asRawRecord(inner.rawData) as PluginRawItem | null) ?? inner;
+  }
   return inner ?? item;
 }
 
@@ -54,7 +57,7 @@ export async function httpJson(
   headers?: Record<string, string>,
   body?: string,
   timeoutSec = 15,
-): Promise<any | null> {
+): Promise<unknown | null> {
   try {
     const resp = await pluginHttpRequest(method, url, headers, body, timeoutSec, 10);
     if (resp.status < 200 || resp.status >= 400) return null;
@@ -62,4 +65,9 @@ export async function httpJson(
   } catch {
     return null;
   }
+}
+
+/** 评论条目字段统一取值（id/时间等可能为数字或字符串） */
+export function commentString(value: unknown): string | undefined {
+  return value == null ? undefined : String(value);
 }

@@ -1,18 +1,24 @@
-import { httpJson, PAGE_SIZE } from './platformCommentShared';
+import { httpJson, PAGE_SIZE, commentString } from './platformCommentShared';
 import type { PlatformComment, PlatformCommentResult } from './platformCommentShared';
+import { asRawRecord } from './pluginRawData';
 
-function mapMgComment(raw: any): PlatformComment {
-  const normalizeAvatar = (avatar: any): string | undefined => (
-    typeof avatar === 'string' && avatar.startsWith('//') ? `http:${avatar}` : avatar
-  );
+function mapMgComment(raw: unknown): PlatformComment {
+  const record = asRawRecord(raw) ?? {};
+  const author = asRawRecord(record.author);
+  const normalizeAvatar = (avatar: unknown): string | undefined => {
+    if (typeof avatar !== 'string') return undefined;
+    return avatar.startsWith('//') ? `http:${avatar}` : avatar;
+  };
+  const createTime = record.createTime;
+  const replies = Array.isArray(record.replyCommentList) ? record.replyCommentList : [];
   return {
-    id: raw?.commentId?.toString(),
-    nickName: raw?.author?.name || '',
-    avatar: normalizeAvatar(raw?.author?.avatar),
-    comment: raw?.body || '',
-    like: raw?.praiseCount,
-    createAt: raw?.createTime ? new Date(raw.createTime).getTime() : null,
-    replies: (raw?.replyCommentList || []).map(mapMgComment),
+    id: commentString(record.commentId),
+    nickName: String(author?.name || ''),
+    avatar: normalizeAvatar(author?.avatar),
+    comment: String(record.body || ''),
+    like: typeof record.praiseCount === 'number' ? record.praiseCount : undefined,
+    createAt: createTime ? new Date(String(createTime)).getTime() : null,
+    replies: replies.map(mapMgComment),
   };
 }
 
@@ -26,10 +32,12 @@ export async function fetchMgComments(songId: string, page: number): Promise<Pla
       Referer: 'https://music.migu.cn',
     },
   );
-  if (!data || data.returnCode !== '000000') return empty;
+  const dataRecord = asRawRecord(data);
+  if (!dataRecord || dataRecord.returnCode !== '000000') return empty;
 
-  const items: any[] = Array.isArray(data.data?.items) ? data.data.items : [];
-  const total = Number(data.data?.itemTotal || 0);
+  const payload = asRawRecord(dataRecord.data);
+  const items: unknown[] = payload && Array.isArray(payload.items) ? payload.items : [];
+  const total = Number(payload?.itemTotal || 0);
   return {
     isEnd: page * PAGE_SIZE >= total || items.length === 0,
     data: items.map(mapMgComment),

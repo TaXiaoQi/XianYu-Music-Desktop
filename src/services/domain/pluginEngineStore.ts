@@ -1,4 +1,5 @@
 import type { PluginSource } from '../../types';
+import { errorMessageText } from '../../utils/errorMessage';
 import {
   BUILTIN_PLUGINS,
   _sandboxedPlugins,
@@ -213,16 +214,16 @@ export async function loadPlugins(lazyLoad: boolean = false): Promise<void> {
       }
       try {
         await initLxPlugin(source);
-      } catch (e: any) {
-        log(`LX 插件 ${source.name} 初始化失败: ${e?.message || e}`);
+      } catch (e: unknown) {
+        log(`LX 插件 ${source.name} 初始化失败: ${errorMessageText(e)}`);
       }
       return;
     }
 
     try {
       await ensurePluginInstance(source);
-    } catch (e: any) {
-      log(`插件 ${source.name} 加载失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`插件 ${source.name} 加载失败: ${errorMessageText(e)}`);
     }
   }));
 }
@@ -308,8 +309,8 @@ export async function persistPluginScriptToDataDir(
   try {
     const savedPath = await pluginApi.savePluginScript(source.id, script);
     return savedPath;
-  } catch (e: any) {
-    log(`保存插件脚本到数据目录失败 ${source.name}: ${e?.message || e}`);
+  } catch (e: unknown) {
+    log(`保存插件脚本到数据目录失败 ${source.name}: ${errorMessageText(e)}`);
     return null;
   }
 }
@@ -392,8 +393,8 @@ export async function restorePluginFromSync(
     }
 
     return true;
-  } catch (e: any) {
-    log(`restorePluginFromSync: 恢复失败 ${source.name} - ${e?.message || e}`);
+  } catch (e: unknown) {
+    log(`restorePluginFromSync: 恢复失败 ${source.name} - ${errorMessageText(e)}`);
     return false;
   }
 }
@@ -443,8 +444,8 @@ export async function migrateHttpPluginsToLocal(): Promise<number> {
       removeCachedHttpScript(p.id);
       migrated++;
       log(`[migrate] URL 型插件已转正本地: ${p.name}`);
-    } catch (e: any) {
-      log(`[migrate] URL 型插件转正失败 ${p.name}: ${e?.message || e}`);
+    } catch (e: unknown) {
+      log(`[migrate] URL 型插件转正失败 ${p.name}: ${errorMessageText(e)}`);
     }
   }
   if (migrated > 0) {

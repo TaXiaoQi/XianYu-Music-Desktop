@@ -1,4 +1,5 @@
 import type { Song } from '../../types';
+import { errorMessageText } from '../../utils/errorMessage';
 import { getStoredPlugins } from './pluginEngine';
 import { ensureLxPluginInstance, lxPluginGetLyric } from './lxPluginEngine';
 import { lyricsApi } from '../tauri/lyricsApi';
@@ -82,8 +83,8 @@ async function fetchLxLyricBuiltin(
     const normalizedSongInfo = normalizeLxSongInfo(songInfo);
     const result = await lyricsApi.fetchLyricFromSource(source, normalizedSongInfo);
     return result;
-  } catch (e: any) {
-    console.warn(`[lxLyricFetcher] 获取 ${source} 歌词失败:`, e?.message || e);
+  } catch (e: unknown) {
+    console.warn(`[lxLyricFetcher] 获取 ${source} 歌词失败:`, errorMessageText(e));
     return null;
   }
 }
@@ -131,12 +132,12 @@ export async function fetchLxSongLyricsRaw(song: Song): Promise<string> {
   };
 
   try {
-    const lxPlugins = getStoredPlugins().filter((p: any) => p.enabled && p.format === 'lx');
-    let matchedPlugin = lxPlugins.find((p: any) => p.sources.includes(source));
+    const lxPlugins = getStoredPlugins().filter((p) => p.enabled && p.format === 'lx');
+    let matchedPlugin = lxPlugins.find((p) => p.sources.includes(source));
     if (!matchedPlugin && lxPlugins.length > 0) matchedPlugin = lxPlugins[0];
     if (matchedPlugin) {
       await ensureLxPluginInstance(matchedPlugin);
-      const pluginLyrics = await lxPluginGetLyric(matchedPlugin, source, songInfo as any);
+      const pluginLyrics = await lxPluginGetLyric(matchedPlugin, source, songInfo);
       if (pluginLyrics && (pluginLyrics.lyric || pluginLyrics.lxlyric || pluginLyrics.yrc || pluginLyrics.qrc || pluginLyrics.eslrc)) {
         const result = await buildLxLyricsRawCoreFirst(pluginLyrics);
         if (result && result.trim()) {

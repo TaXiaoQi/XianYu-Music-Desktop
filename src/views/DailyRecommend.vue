@@ -168,6 +168,8 @@ import { parseIntervalToSeconds } from '../utils/remoteSong';
 import { CloudFile } from '../services/cloud/cloudTypes';
 import { cloudFileToSong } from '../features/library/cloudFolderTree';
 import type { PluginSearchResult, PluginSource, Song } from '../types';
+import { asRawRecord } from '../services/domain/pluginRawData';
+import { errorMessageText } from '../utils/errorMessage';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
 const DragGhost = defineAsyncComponent(() => import('../components/common/DragGhost.vue'));
@@ -192,7 +194,7 @@ const batch = ref(0);
 
 const isBatchMode = ref(false);
 const selectedPaths = ref<Set<string>>(new Set());
-const songTableRef = ref<any>(null);
+const songTableRef = ref<{ containerRef: HTMLElement | null } | null>(null);
 
 // lx 音源插件（format='lx'）与 musicfree 插件均可参与日推
 const hasPlugin = () =>
@@ -363,7 +365,7 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
       cover_thumb_path: s.coverUrl || '',
       source_type: 'local',
       rawData: s,
-    } as any;
+    };
   }
 
   // 网盘条目：解析 cloudCtx 载荷构造 cloud:// Song（与网盘浏览页 cloudFileToSong 同链路）
@@ -413,7 +415,7 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
       _albumMid: lx.albumMid,
       _albumId: lx.albumId,
       rawData: lx,
-    } as any;
+    } as unknown as Song;
   }
 
   const result: PluginSearchResult = item.song;
@@ -422,9 +424,16 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
     : ['未知歌手'];
 
   let album = result.album || '';
-  if (!album && (result.rawData as any)) {
-    const raw = result.rawData as any;
-    album = raw.al?.name || raw.album?.name || raw.albumName || '';
+  if (!album) {
+    const raw = asRawRecord(result.rawData);
+    if (raw) {
+      const al = asRawRecord(raw.al);
+      const rawAlbum = asRawRecord(raw.album);
+      album = (typeof al?.name === 'string' ? al.name : '')
+        || (typeof rawAlbum?.name === 'string' ? rawAlbum.name : '')
+        || (typeof raw.albumName === 'string' ? raw.albumName : '')
+        || '';
+    }
   }
   album = album || '未知专辑';
 
@@ -450,7 +459,7 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
     source_type: 'plugin',
     remote_source_id: `plugin://${result.platform}/${result.id}`,
     rawData: result,
-  } as any;
+  } as unknown as Song;
 }
 
 const songList = computed<Song[]>(() => items.value.map(recommendItemToSong));
@@ -486,8 +495,8 @@ async function handlePlayAll() {
     await clearQueue();
     addSongsToQueue(songs);
     await playSong(firstSong, { preserveQueue: true });
-  } catch (e: any) {
-    showToast(`播放失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    showToast(`播放失败: ${errorMessageText(e)}`, 'error');
   }
 }
 

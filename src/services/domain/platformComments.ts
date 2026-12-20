@@ -1,12 +1,9 @@
-
-export type {
-  PlatformCommentResult,
-} from './platformCommentShared';
-export { detectCommentPlatform } from './platformCommentShared';
-
 import type { PluginSearchResult, PluginSource } from '../../types';
-import { detectCommentPlatform, extractMediaItem } from './platformCommentShared';
-import type { PlatformCommentResult } from './platformCommentShared';
+import {
+  detectCommentPlatform,
+  extractMediaItem,
+  type PlatformCommentResult,
+} from './platformCommentShared';
 import { fetchWyComments } from './platformCommentWy';
 import { fetchTxComments } from './platformCommentTx';
 import { fetchKgComments } from './platformCommentKg';
@@ -14,19 +11,24 @@ import { fetchKwComments } from './platformCommentKw';
 import { fetchMgComments } from './platformCommentMg';
 import { fetchQishuiComments } from './platformCommentQishui';
 
+export type {
+  PlatformCommentResult,
+} from './platformCommentShared';
+export { detectCommentPlatform } from './platformCommentShared';
+
 export async function fetchPlatformMusicComments(
   source: PluginSource,
   item: PluginSearchResult,
   page: number = 1,
 ): Promise<PlatformCommentResult | null> {
   const mediaItem = extractMediaItem(item);
-  const platform = detectCommentPlatform(source, mediaItem?.platform || (item as any)?.platform || source.name);
+  const platform = detectCommentPlatform(source, mediaItem?.platform || item.platform || source.name);
   if (!platform) return null;
 
   try {
     switch (platform) {
       case 'wy': {
-        const songId = mediaItem?.id || (item as any)?.id;
+        const songId = mediaItem?.id || item.id;
         if (!songId) return null;
         return await fetchWyComments(String(songId), page);
       }
@@ -35,17 +37,17 @@ export async function fetchPlatformMusicComments(
       case 'kg':
         return await fetchKgComments(mediaItem, page);
       case 'kw': {
-        const songId = mediaItem?.id || mediaItem?.rid || (item as any)?.id;
+        const songId = mediaItem?.id || mediaItem?.rid || item.id;
         if (!songId) return null;
         return await fetchKwComments(String(songId), page);
       }
       case 'mg': {
-        const songId = mediaItem?.id || mediaItem?.copyrightId || mediaItem?.copyright_id || (item as any)?.id;
+        const songId = mediaItem?.id || mediaItem?.copyrightId || mediaItem?.copyright_id || item.id;
         if (!songId) return null;
         return await fetchMgComments(String(songId), page);
       }
       case 'qishui': {
-        const songId = mediaItem?.id || mediaItem?.item_id || mediaItem?.track_id || (item as any)?.id;
+        const songId = mediaItem?.id || mediaItem?.item_id || mediaItem?.track_id || item.id;
         if (!songId) return null;
         return await fetchQishuiComments(String(songId), page);
       }

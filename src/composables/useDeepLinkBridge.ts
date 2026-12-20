@@ -84,7 +84,7 @@ function lxResultToSong(item: LxSearchResultItem): Song {
     _albumMid: item.albumMid,
     _albumId: item.albumId,
     rawData: item,
-  } as any;
+  } as unknown as Song;
 }
 
 function pluginResultToSong(item: PluginSearchResult): Song {
@@ -110,7 +110,7 @@ function pluginResultToSong(item: PluginSearchResult): Song {
     source_type: 'plugin',
     remote_source_id: `plugin://${item.platform}/${item.id}`,
     rawData: item,
-  } as any;
+  } as unknown as Song;
 }
 
 function bestMatchIndex(
@@ -293,9 +293,9 @@ async function searchShareSongOnline(name: string, artist: string): Promise<Song
   return lxResultToSong(result.list[idx] ?? first);
 }
 
-function resolveShareSourceAbility(source: string): { specified: boolean; any: boolean } {
+function resolveShareSourceAbility(source: string): { specified: boolean; anySource: boolean } {
   const plugins = getStoredPlugins();
-  if (plugins.length === 0) return { specified: false, any: false };
+  if (plugins.length === 0) return { specified: false, anySource: false };
   const specified = source
     ? plugins.some(
         (p) =>
@@ -304,7 +304,7 @@ function resolveShareSourceAbility(source: string): { specified: boolean; any: b
           (Array.isArray(p.sources) && p.sources.includes(source)),
       )
     : false;
-  return { specified, any: true };
+  return { specified, anySource: true };
 }
 
 async function handleSongLink(raw: string) {
@@ -397,7 +397,7 @@ async function handleSongLink(raw: string) {
     return;
   }
 
-  if (ability.any) {
+  if (ability.anySource) {
     const { showToast } = useToast();
     const action = await showShareLinkDialog({
       name,

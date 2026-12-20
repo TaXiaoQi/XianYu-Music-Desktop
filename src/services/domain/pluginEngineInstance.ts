@@ -21,6 +21,7 @@ import {
   loadMusicFreeInSandbox,
 } from './pluginSandboxManager';
 import { isLxPluginScript, loadLxPluginFromScript } from './lxPluginEngine';
+import { errorMessageText } from '../../utils/errorMessage';
 import { isAnimePluginScript, loadAnimePluginFromScript } from './animePluginEngine';
 import { hostSha256Hex } from '../tauri/hostCryptoApi';
 import { pluginApi } from '../tauri/pluginApi';
@@ -119,14 +120,14 @@ export async function loadPluginFromScript(
 
         log(`=== 插件沙箱加载成功: "${metadata.platform}" ===`);
         return source;
-      } catch (e: any) {
-        log(`[loadPluginFromScript] 沙箱加载失败，已阻止回退到主线程直接执行: ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[loadPluginFromScript] 沙箱加载失败，已阻止回退到主线程直接执行: ${errorMessageText(e)}`);
         throw e;
       }
     }
 
     throw new Error('插件沙箱未启用，已拒绝在主线程直接执行插件源码');
-  } catch (e: any) {
+  } catch (e: unknown) {
     lastPluginLoadError = errorText(e);
     log(`[loadPluginFromScript] 插件加载失败 (uri=${uri}): ${lastPluginLoadError}`);
     return null;
@@ -221,8 +222,9 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         const entry = pluginInstances.get(loadedSource.id);
         if (entry) {
           linkSandboxAlias(source.id, loadedSource.id);
+          const instanceRecord = entry.instance as unknown as Record<string, unknown>;
           const availableMethods = Object.keys(entry.instance)
-            .filter(key => typeof (entry.instance as any)[key] === 'function');
+            .filter(key => typeof instanceRecord[key] === 'function');
           const sourceProxy = createSandboxProxy(source.id, {
             ...entry.instance,
             _availableMethods: availableMethods,
@@ -241,8 +243,9 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         for (const [key, entry] of pluginInstances) {
           if (entry.source.filePath === source.filePath && key !== source.id) {
             linkSandboxAlias(source.id, key);
+            const instanceRecord = entry.instance as unknown as Record<string, unknown>;
             const availableMethods = Object.keys(entry.instance)
-              .filter(methodName => typeof (entry.instance as any)[methodName] === 'function');
+              .filter(methodName => typeof instanceRecord[methodName] === 'function');
             const sourceProxy = createSandboxProxy(source.id, {
               ...entry.instance,
               _availableMethods: availableMethods,
