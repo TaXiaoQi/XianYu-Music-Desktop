@@ -1,0 +1,146 @@
+@keyframes fadeInUp { /* 样式 */
+  from {
+    opacity: 0;
+    transform: translateY(20px); /* 样式 */
+    filter: blur(4px); /* 样式 */
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0); /* 样式 */
+    filter: blur(0); /* 样式 */
+  }
+}
+
+.animate-fade-in-up { /* 样式 */
+  opacity: 0;
+  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; /* 样式 */
+}
+
+/* ==================== 内联排行榜（经典扁平档）：全局块 ====================
+   逐字取自 LeaderboardPage.vue 的全局块；带 .dark 前缀的规则需保持全局作用域。 */
+.animate-rank-pop {
+  animation: rankPop 0.4s cubic-bezier(0.34, 1.15, 0.64, 1) forwards;
+}
+
+/* 排行榜行入场：与榜单/歌手/专辑页同一套曲线（自下浮入 + 轻缩放）。 */
+.leaderboard-row-enter { animation: leaderboard-row-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+@keyframes leaderboard-row-in {
+  from { opacity: 0; transform: translateY(30px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes rankPop {
+  from {
+    transform: scale(0.4);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) { /* 样式 */
+  .animate-fade-in-up { /* 样式 */
+    animation: none; /* 样式 */
+    opacity: 1;
+    transform: none; /* 样式 */
+    filter: none; /* 样式 */
+  }
+
+  .animate-rank-pop {
+    animation: none;
+  }
+
+  .leaderboard-row-enter {
+    animation: none;
+  }
+}
+
+/* ==================== 听歌排行榜深色模式适配 ==================== */
+.dark .leaderboard-row {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.dark .leaderboard-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .leaderboard-row.is-top-3 {
+  background: rgba(236, 65, 65, 0.08);
+}
+
+.dark .leaderboard-row.is-me {
+  background: rgba(236, 65, 65, 0.12);
+  border-color: rgba(236, 65, 65, 0.35);
+}
+
+.dark .leaderboard-row.is-sticky {
+  background: rgba(30, 30, 30, 0.92);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.dark .leaderboard-row.is-sticky.leaderboard-row--glass-on-custom-background {
+  background: rgba(30, 30, 30, 0.58);
+}
+
+.dark .leaderboard-rank.rank-normal {
+  color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dark .leaderboard-avatar {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ==================== 排行榜周期切换 ==================== */
+.leaderboard-period-tabs {
+  display: flex;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.dark .leaderboard-period-tabs {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.leaderboard-period-tab {
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.5);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.dark .leaderboard-period-tab {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.leaderboard-period-tab:hover:not(.active):not(:disabled) {
+  color: rgba(0, 0, 0, 0.7);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.dark .leaderboard-period-tab:hover:not(.active):not(:disabled) {
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.leaderboard-period-tab.active {
+  color: #fff;
+  background: #EC4141;
+  box-shadow: 0 1px 4px rgba(236, 65, 65, 0.3);
+}
+
+.leaderboard-period-tab:disabled {
+  opacity: 0.5;
+  cursor: pointer;
+}

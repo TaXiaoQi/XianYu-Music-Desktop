@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import source from './StatisticsPage.vue?raw';
 import settingsSource from '../settings/SettingsTheme.vue?raw';
+import leaderboardSource from './useStatisticsLeaderboard.ts?raw';
 import homeTabsSource from '../home/HomeDiscoverTabs.vue?raw';
 import homeAreaSource from '../home/panels/HomeDiscoverArea.vue?raw';
 import { condense, expectSourceContains, expectSourceNotContains } from '../../testing/sourceText';
@@ -276,8 +277,9 @@ describe('flat look folds the leaderboard in, glass look keeps it standalone', (
   });
 
   it('loads the inline leaderboard only in the flat look', () => {
-    // 同一组件两档共用：内联排行榜的数据加载在玻璃档直接短路，玻璃档与本页改造前一致
-    expectSourceContains(source, 'if (isGlass.value) return;');
+    // 同一组件两档共用：内联排行榜的数据加载在玻璃档直接短路，玻璃档与本页改造前一致。
+    // 加载逻辑已拆分到 useStatisticsLeaderboard composable，短路断言随代码迁移。
+    expectSourceContains(leaderboardSource, 'if (isGlass()) return;');
     expectSourceContains(source, 'void loadLeaderboard();');
     expectSourceContains(source, 'await loadLeaderboard(true);');
   });

@@ -5,9 +5,8 @@
  *   排行榜走独立的 LeaderboardPage（首页「排行榜」子标签），本页不内联它。
  * 经典扁平档（useGlassSwitch=false）：八项指标 + 内联排行榜，逐字还原 04cacc5c^（排行榜拆分前）的统计页。
  */
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { useRoute, useRouter } from 'vue-router';
 import { Calendar, Clock, Database, Disc3, Headphones, Music, Play, TrendingUp } from 'lucide-vue-next';
 
 import { useStatisticsStore, type TimeRangeType } from '../../features/statistics/store';
@@ -16,24 +15,17 @@ import { useLibraryBrowse } from '../../features/library/useLibraryBrowse';
 import { useI18n, type I18nKey } from '../../features/i18n';
 import { useSettings } from '../../features/settings/useSettings';
 import { useSettingsStore } from '../../features/settings/store';
-import { openOnlineDetail } from '../../features/onlineDetail/store';
-import {
-  fetchAllLeaderboards,
-  getListenStatsDisplay,
-  type LeaderboardData,
-  type LeaderboardEntry,
-  type LeaderboardPeriod,
-} from '../../services/domain/leaderboardService';
+import { getListenStatsDisplay } from '../../services/domain/leaderboardService';
 import { formatLeaderboardDuration } from '../../services/domain/leaderboardFormat';
-import { errorText } from '../../services/tauri/invoke';
-import { normalizePath } from '../../utils/path';
 import { formatFileSize } from '../../utils/format';
 import SongContextMenu from '../overlays/SongContextMenu.vue';
 import StatsTrendChart from './StatsTrendChart.vue';
 import StatsHourChart from './StatsHourChart.vue';
 import StatsTopBars from './StatsTopBars.vue';
 import StatsCompositionRing from './StatsCompositionRing.vue';
-import { recentDayOfMonth } from './statsCharts';
+import { useStatisticsOverview } from './useStatisticsOverview';
+import { useStatisticsLeaderboard } from './useStatisticsLeaderboard';
+import './statisticsGlobalStyles.css';
 
 const { t, isEnglish } = useI18n();
 
@@ -106,6 +98,7 @@ const TEXT = computed(() => isEnglish.value ? {
 const HOME_CARD_CLASS = 'glass-card rounded-xl border border-white/30 bg-white/14 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.50),inset_0_0_0_1px_rgba(255,255,255,0.12),inset_0_-1px_1px_rgba(15,23,42,0.06),0_1px_2px_rgba(15,23,42,0.06),0_10px_30px_rgba(15,23,42,0.16)] backdrop-blur-lg backdrop-saturate-150 transition-transform duration-300 ease-out hover:scale-[1.02] dark:border-white/15 dark:bg-white/4 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_0_0_1px_rgba(255,255,255,0.07),inset_0_-1px_1px_rgba(0,0,0,0.32),0_1px_2px_rgba(0,0,0,0.35),0_14px_36px_rgba(0,0,0,0.50)]';
 const FLAT_CARD_CLASS = 'rounded-2xl border border-gray-200/40 bg-white/20 px-4 py-3 dark:border-gray-800/40 dark:bg-black/10';
 
+
 // 读取设置里的「玻璃样式」开关；store 的 theme 是响应式 computed，切换无需重载
 const settingsStore = useSettingsStore();
 const isGlass = computed(() => settingsStore.theme.useGlassSwitch);
@@ -113,8 +106,6 @@ const isGlass = computed(() => settingsStore.theme.useGlassSwitch);
 // 两档共用：主题（排行榜显示开关 + 自定义背景）、登录态与路由——供内联排行榜（经典扁平档）使用
 const { theme } = useSettings();
 const authStore = useAuthStore();
-const router = useRouter();
-const route = useRoute();
 
 // 自定义背景时，内联排行榜「我的名次」吸底行改用半透明玻璃底
 const hasCustomBackground = computed(() => (
@@ -122,8 +113,6 @@ const hasCustomBackground = computed(() => (
 ));
 
 const ACCENT = '#EC4141';
-const HIRES_COLOR = '#F0A020';
-const OTHER_COLOR = '#9CA3AF';
 
 const RANGES: { value: TimeRangeType; key: I18nKey }[] = [
   { value: 'All', key: 'stats.rangeAll' },
@@ -158,6 +147,54 @@ const {
 } = storeToRefs(statisticsStore);
 
 const { canonicalSongs } = useLibraryBrowse();
+
+const overview = useStatisticsOverview({
+  stats,
+  behaviorStats,
+  canonicalSongs,
+  t,
+  unknownSong: () => TEXT.value.unknownSong,
+  unknownArtist: () => TEXT.value.unknownArtist,
+  deletedSong: () => TEXT.value.deletedSong,
+});
+const {
+  losslessRatio,
+  longestPlayed,
+  trendValues,
+  trendLabels,
+  trendTotal,
+  hourValues,
+  topSongs,
+  topArtists,
+  topAlbums,
+  compositionSegments,
+  compositionTotal,
+} = overview;
+
+const {
+  leaderboardLoading,
+  leaderboardError,
+  currentPeriod,
+  showContextMenu,
+  contextMenuX,
+  contextMenuY,
+  contextMenuTargetEntry,
+  handleLeaderboardContextMenu,
+  handleViewLeaderboardUser,
+  leaderboardSwitchKey,
+  periodLabel,
+  loadLeaderboard,
+  switchPeriod,
+  PERIOD_OPTIONS,
+  leaderboardDisplay,
+  isLeaderboardReady,
+  openLoginPage,
+} = useStatisticsLeaderboard({
+  isGlass: () => isGlass.value,
+  refreshListenDisplay,
+  statisticsStore,
+});
+
 
 // 时间范围：页面挂载时重置为「全部」，且不持久化
 const selectedRange = ref<TimeRangeType>('All');
@@ -252,274 +289,6 @@ async function handleRefresh() {
     // Store state already carries the error. 
   }
 }
-
-// —— 概览 ——
-const losslessRatio = computed(() => {
-  const current = stats.value;
-  if (!current || current.total_songs <= 0) return 0;
-  return Math.round((current.lossless_count / current.total_songs) * 100);
-});
-
-// —— 扁平档「常听歌曲」：取播放次数最高的一首，逐字取自 58c03b25^（= 04cacc5c）——
-const longestPlayed = computed(() => {
-  const top = behaviorStats.value?.top_songs?.[0];
-  if (!top) {
-    return null;
-  }
-
-  const normalizedPath = normalizePath(top.song_path);
-  const song = canonicalSongs.value.find(item => normalizePath(item.path) === normalizedPath);
-
-  if (song) {
-    return {
-      title: song.title || song.name || TEXT.value.unknownSong,
-      artist: song.artist || TEXT.value.unknownArtist,
-      playCount: top.play_count,
-    };
-  }
-
-  const fileName = top.song_path.split(/[/\\]/).pop() || TEXT.value.deletedSong;
-  return {
-    title: fileName,
-    artist: TEXT.value.unknownArtist,
-    playCount: top.play_count,
-  };
-});
-
-// —— 趋势（近 7 天，单位：秒）——
-const trendValues = computed(() => behaviorStats.value?.recent_activity ?? []);
-const trendLabels = computed(() => recentDayOfMonth(trendValues.value.length || 7).map(String));
-const trendTotal = computed(() => trendValues.value.reduce((sum, value) => (
-  sum + (Number.isFinite(value) && value > 0 ? value : 0)
-), 0));
-
-// —— 时段分布（24 小时，单位：播放次数）——
-const hourValues = computed(() => behaviorStats.value?.hour_distribution ?? []);
-
-// —— Top 榜（各取前 5，条长表达占比，数值用播放次数）——
-function resolveSongLabel(songPath: string): { title: string; artist: string } {
-  const normalized = normalizePath(songPath);
-  const song = canonicalSongs.value.find(item => normalizePath(item.path) === normalized);
-  if (song) {
-    return {
-      title: song.title || song.name || t('stats.unknownSong'),
-      artist: song.artist || t('stats.unknownArtist'),
-    };
-  }
-  const fileName = songPath.split(/[/\\]/).pop() || t('stats.deletedSong');
-  return { title: fileName, artist: t('stats.unknownArtist') };
-}
-
-const topSongs = computed(() => (behaviorStats.value?.top_songs ?? []).slice(0, 5).map(song => {
-  const resolved = resolveSongLabel(song.song_path);
-  return { label: resolved.title, sublabel: resolved.artist, value: song.play_count };
-}));
-
-const topArtists = computed(() => (behaviorStats.value?.top_artists ?? []).slice(0, 5).map(artist => ({
-  label: artist.artist || t('stats.unknownArtist'),
-  value: artist.play_count,
-})));
-
-const topAlbums = computed(() => (behaviorStats.value?.top_albums ?? []).slice(0, 5).map(album => ({
-  label: album.album || '—',
-  value: album.play_count,
-})));
-
-// —— 曲库构成（无损 / 高解析 / 其它）——
-const compositionSegments = computed(() => {
-  const current = stats.value;
-  const lossless = current?.lossless_count ?? 0;
-  const hires = current?.hires_count ?? 0;
-  const total = current?.total_songs ?? 0;
-  const other = Math.max(total - lossless - hires, 0);
-  return [
-    { label: t('stats.compLossless'), value: lossless, color: ACCENT },
-    { label: t('stats.compHires'), value: hires, color: HIRES_COLOR },
-    { label: t('stats.compOther'), value: other, color: OTHER_COLOR },
-  ];
-});
-const compositionTotal = computed(() => stats.value?.total_songs ?? 0);
-
-// —— 内联排行榜（经典扁平档）——
-// 逐字取自 04cacc5c^（排行榜拆成独立 tab 之前）的统计页脚本。玻璃档下排行榜走独立的
-// LeaderboardPage，本页不内联它：loadLeaderboard 在玻璃档直接返回，因此下面的循环刷新、
-// 激活刷新与登录/路由 watch 在玻璃档都不产生额外请求，玻璃档行为与本页改造前一致。
-const leaderboard = ref<LeaderboardEntry[]>([]);
-const leaderboardLoading = ref(true);
-const leaderboardError = ref<string | null>(null);
-const currentPeriod = ref<LeaderboardPeriod>('daily');
-let leaderboardRequestId = 0;
-
-const showContextMenu = ref(false);
-const contextMenuX = ref(0);
-const contextMenuY = ref(0);
-const contextMenuTargetEntry = ref<LeaderboardEntry | null>(null);
-
-function handleLeaderboardContextMenu(e: MouseEvent, item: LeaderboardEntry) {
-  e.preventDefault();
-  contextMenuTargetEntry.value = item;
-  contextMenuX.value = e.clientX;
-  contextMenuY.value = e.clientY;
-  showContextMenu.value = true;
-}
-
-function handleViewLeaderboardUser() {
-  const entry = contextMenuTargetEntry.value;
-  if (!entry) return;
-  openOnlineDetail({
-    type: 'user',
-    title: entry.nickname || entry.username,
-    subtitle: `@${entry.username}`,
-    coverUrl: entry.avatar || '',
-    rawData: { username: entry.ciyuanxi_id || entry.username, ciyuanxi_id: entry.ciyuanxi_id },
-    platformId: entry.ciyuanxi_id || entry.username,
-    engineType: 'musicfree',
-  });
-  showContextMenu.value = false;
-}
-
-const lbTrace: string[] = [];
-const lbDebug = (msg: string) => {
-  try {
-    lbTrace.push(`${new Date().toISOString().slice(11, 23)} ${msg}`);
-    if (lbTrace.length > 40) lbTrace.shift();
-    (window as any).__lbTrace = lbTrace;
-  } catch { /* 诊断埋点绝不能影响业务 */ }
-};
-lbDebug(`init period=${currentPeriod.value} loading=${leaderboardLoading.value}`);
-
-const leaderboardCache = new Map<LeaderboardPeriod, { list: LeaderboardEntry[]; fetchedAt: number }>();
-
-const leaderboardSwitchKey = ref(0);
-
-const periodLabel = computed(() => {
-  switch (currentPeriod.value) {
-    case 'daily': return isEnglish.value ? 'Daily listening time' : '单日听歌时长排行';
-    case 'weekly': return isEnglish.value ? 'Weekly listening time' : '本周听歌时长排行';
-    default: return isEnglish.value ? 'All-time listening time' : '累计听歌时长排行';
-  }
-});
-
-async function loadLeaderboard(silent = false, period: LeaderboardPeriod = currentPeriod.value) {
-  // 玻璃档的排行榜由独立 LeaderboardPage 加载，本页不重复请求
-  if (isGlass.value) return;
-  const requestId = ++leaderboardRequestId;
-  lbDebug(`load req=${requestId} silent=${silent} period=${period} len=${leaderboard.value.length} loading=${leaderboardLoading.value} hasCache=${leaderboardCache.has(period)}`);
-  const cached = leaderboardCache.get(period);
-  if (cached && leaderboard.value.length === 0) {
-    lbDebug(`show-cache req=${requestId} len=${cached.list.length}`);
-    leaderboard.value = cached.list;
-  }
-  if (!silent && !cached) {
-    lbDebug(`show-skeleton req=${requestId}`);
-    leaderboard.value = [];
-    leaderboardLoading.value = true;
-    leaderboardError.value = null;
-  }
-  try {
-    const all = await fetchAllLeaderboards(15);
-    if (requestId !== leaderboardRequestId) return;
-    const resetApplied = Boolean(all.resetApplied);
-    await refreshListenDisplay();
-    const results: Record<LeaderboardPeriod, LeaderboardData> = {
-      daily: all.daily,
-      weekly: all.weekly,
-      total: all.total,
-    };
-    for (const p of (['daily', 'weekly', 'total'] as LeaderboardPeriod[])) {
-      const data = results[p];
-      const list = [...data.leaderboard];
-      if (data.me && !list.some(u => u.isMe)) {
-        list.push(data.me);
-      }
-      leaderboardCache.set(p, { list, fetchedAt: Date.now() });
-    }
-    leaderboard.value = leaderboardCache.get(period)?.list ?? [];
-    lbDebug(`data-applied req=${requestId} period=${period} len=${leaderboard.value.length} silent=${silent} prevLen=${leaderboardDisplay.value.top.length}`);
-    if (resetApplied) {
-      await statisticsStore.refreshBehaviorOnly('All');
-    }
-    if (silent) leaderboardError.value = null;
-  } catch (e) {
-    if (requestId !== leaderboardRequestId) return;
-    if (!silent || leaderboard.value.length === 0) {
-      const msg = errorText(e);
-      lbDebug(`error req=${requestId} silent=${silent} msg=${msg.slice(0, 60)}`);
-      leaderboardError.value = msg;
-      leaderboard.value = [];
-    }
-  } finally {
-    if (requestId === leaderboardRequestId) {
-      lbDebug(`loading-off req=${requestId} len=${leaderboard.value.length}`);
-      leaderboardLoading.value = false;
-    }
-  }
-}
-
-function switchPeriod(period: LeaderboardPeriod) {
-  if (currentPeriod.value === period) return;
-  lbDebug(`switch ${currentPeriod.value}->${period} len=${leaderboard.value.length}`);
-  currentPeriod.value = period;
-  leaderboardRequestId++;
-  leaderboardSwitchKey.value++;
-  const cached = leaderboardCache.get(period);
-  if (cached) {
-    lbDebug(`switch-cache len=${cached.list.length}`);
-    leaderboard.value = cached.list;
-    leaderboardLoading.value = false;
-    leaderboardError.value = null;
-  } else {
-    void loadLeaderboard(false, period);
-  }
-}
-
-const PERIOD_OPTIONS = computed<{ value: LeaderboardPeriod; label: string }[]>(() => isEnglish.value ? [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'total', label: 'All Time' },
-] : [
-  { value: 'daily', label: '日榜' },
-  { value: 'weekly', label: '周榜' },
-  { value: 'total', label: '总榜' },
-]);
-
-const leaderboardDisplay = computed(() => {
-  const top15 = leaderboard.value.slice(0, 15);
-  const me = leaderboard.value.find(u => u.isMe);
-  return { top: top15, me };
-});
-
-
-const isLeaderboardReady = ref(false);
-const openLoginPage = () => {
-  void router.push('/auth');
-};
-
-watch(() => route.path, (newPath, oldPath) => {
-  if (newPath === '/' && oldPath && oldPath !== '/') {
-    void loadLeaderboard();
-  }
-});
-
-watch(() => authStore.isLoggedIn, (isLoggedIn, wasLoggedIn) => {
-  if (isLoggedIn !== wasLoggedIn && isLeaderboardReady.value) {
-    void loadLeaderboard();
-  }
-});
-
-watch(() => authStore.user?.username, () => {
-  if (isLeaderboardReady.value) {
-    void loadLeaderboard();
-  }
-});
-
-// 玻璃↔扁平运行时切换：默认档是扁平，但用户可能先停在玻璃档——切进扁平档时立即拉一次内联
-// 排行榜；切回玻璃档无需处理，定时器里的 loadLeaderboard 会自行短路。
-watch(isGlass, (glass) => {
-  if (!glass) {
-    void loadLeaderboard();
-  }
-});
 </script>
 
 <template>
@@ -1154,154 +923,5 @@ watch(isGlass, (glass) => {
   padding: 4px 0;
   font-size: 0.75rem;
   letter-spacing: 2px;
-}
-</style>
-
-<style>
-@keyframes fadeInUp { /* 样式 */
-  from {
-    opacity: 0;
-    transform: translateY(20px); /* 样式 */
-    filter: blur(4px); /* 样式 */
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0); /* 样式 */
-    filter: blur(0); /* 样式 */
-  }
-}
-
-.animate-fade-in-up { /* 样式 */
-  opacity: 0;
-  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; /* 样式 */
-}
-
-/* ==================== 内联排行榜（经典扁平档）：全局块 ====================
-   逐字取自 LeaderboardPage.vue 的全局块；带 .dark 前缀的规则需保持全局作用域。 */
-.animate-rank-pop {
-  animation: rankPop 0.4s cubic-bezier(0.34, 1.15, 0.64, 1) forwards;
-}
-
-/* 排行榜行入场：与榜单/歌手/专辑页同一套曲线（自下浮入 + 轻缩放）。 */
-.leaderboard-row-enter { animation: leaderboard-row-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-
-@keyframes leaderboard-row-in {
-  from { opacity: 0; transform: translateY(30px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes rankPop {
-  from {
-    transform: scale(0.4);
-  }
-
-  to {
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) { /* 样式 */
-  .animate-fade-in-up { /* 样式 */
-    animation: none; /* 样式 */
-    opacity: 1;
-    transform: none; /* 样式 */
-    filter: none; /* 样式 */
-  }
-
-  .animate-rank-pop {
-    animation: none;
-  }
-
-  .leaderboard-row-enter {
-    animation: none;
-  }
-}
-
-/* ==================== 听歌排行榜深色模式适配 ==================== */
-.dark .leaderboard-row {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.dark .leaderboard-row:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.dark .leaderboard-row.is-top-3 {
-  background: rgba(236, 65, 65, 0.08);
-}
-
-.dark .leaderboard-row.is-me {
-  background: rgba(236, 65, 65, 0.12);
-  border-color: rgba(236, 65, 65, 0.35);
-}
-
-.dark .leaderboard-row.is-sticky {
-  background: rgba(30, 30, 30, 0.92);
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3);
-}
-
-.dark .leaderboard-row.is-sticky.leaderboard-row--glass-on-custom-background {
-  background: rgba(30, 30, 30, 0.58);
-}
-
-.dark .leaderboard-rank.rank-normal {
-  color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.dark .leaderboard-avatar {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* ==================== 排行榜周期切换 ==================== */
-.leaderboard-period-tabs {
-  display: flex;
-  gap: 4px;
-  background: rgba(0, 0, 0, 0.04);
-  border-radius: 10px;
-  padding: 3px;
-}
-
-.dark .leaderboard-period-tabs {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.leaderboard-period-tab {
-  padding: 4px 12px;
-  border-radius: 8px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: rgba(0, 0, 0, 0.5);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.dark .leaderboard-period-tab {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.leaderboard-period-tab:hover:not(.active):not(:disabled) {
-  color: rgba(0, 0, 0, 0.7);
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.dark .leaderboard-period-tab:hover:not(.active):not(:disabled) {
-  color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.leaderboard-period-tab.active {
-  color: #fff;
-  background: #EC4141;
-  box-shadow: 0 1px 4px rgba(236, 65, 65, 0.3);
-}
-
-.leaderboard-period-tab:disabled {
-  opacity: 0.5;
-  cursor: pointer;
 }
 </style>
