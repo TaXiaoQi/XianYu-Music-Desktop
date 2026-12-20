@@ -1,9 +1,9 @@
 import type { Playlist, Song } from '../../../types';
-import { syncPayloadToSong } from '../playlistSyncSong';
+import { syncPayloadToSong, toSyncSongPayload } from '../playlistSyncSong';
 import type { SyncOp, SyncSongPayload } from '../playlistSyncTypes';
 import { resolveLocalPath, type LibraryMatchIndex } from './libraryMatch';
 import { tauriInvoke } from '../../tauri/invoke';
-import { asRawRecord } from '../pluginRawData';
+import { asRawRecord, toPluginRawItem } from '../pluginRawData';
 
 // ==================== v2 ops 应用（纯函数，PR-3 启用） ====================
 // 与 v1 下载合并（playlistSyncService.downloadPlaylists）同构：
@@ -295,7 +295,7 @@ function coreSongToSong(raw: unknown): Song {
     ? coreSong._lx_orig_path
     : coreSong.path;
   const { _lx_orig_path: _omit, ...payloadRest } = coreSong;
-  const restored = syncPayloadToSong({ ...payloadRest, path: origPath } as unknown as SyncSongPayload);
+  const restored = syncPayloadToSong(toSyncSongPayload({ ...payloadRest, path: origPath }));
   // 路径以 Core 解析结果为准（songPaths 与歌曲元数据保持一致；Core 与桌面
   // resolveLocalPath 同语义，测试锁定）
   const resolved = typeof coreSong.path === 'string' ? coreSong.path : restored.path;
@@ -308,6 +308,39 @@ const CORE_META_FIELDS = [
 
 function sameJsonish(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+function corePlaylistToPlaylist(
+  record: Record<string, unknown>,
+  songPaths: string[],
+  songs: Song[] | undefined,
+): Playlist {
+  const text = (v: unknown): string | undefined => typeof v === 'string' ? v : undefined;
+  const id = text(record.id) ?? '';
+  const name = text(record.name) ?? '';
+  const createdAt = text(record.createdAt);
+  const coverPath = text(record.coverPath);
+  const cloudId = text(record.cloudId);
+  const cloudCoverUrl = text(record.cloudCoverUrl);
+  const sourcePluginId = text(record.sourcePluginId);
+  const sourceUrl = text(record.sourceUrl);
+  const sourceRaw = toPluginRawItem(record.sourceRaw);
+  return {
+    id,
+    name,
+    songPaths,
+    ...(songs ? { songs } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
+    ...(coverPath !== undefined ? { coverPath } : {}),
+    ...(cloudId !== undefined ? { cloudId } : {}),
+    ...(typeof record.isCloud === 'boolean' ? { isCloud: record.isCloud } : {}),
+    ...(cloudCoverUrl !== undefined ? { cloudCoverUrl } : {}),
+    ...(typeof record.isFavorite === 'boolean' ? { isFavorite: record.isFavorite } : {}),
+    ...(sourcePluginId !== undefined ? { sourcePluginId } : {}),
+    ...(sourceUrl !== undefined ? { sourceUrl } : {}),
+    ...(sourceRaw !== undefined ? { sourceRaw } : {}),
+    ...(typeof record.renamedAt === 'number' ? { renamedAt: record.renamedAt } : {}),
+  };
 }
 
 /** 把 Core 新状态 diff 成逐歌单写回（新歌单 createPlaylist、既有歌单 writePlaylist）。 */
@@ -324,9 +357,13 @@ function commitCoreNewState(
 
   for (const np of newState.playlists ?? []) {
     const plId = typeof np.id === 'string' ? np.id : '';
-    const newPaths = Array.isArray(np.songPaths) ? (np.songPaths as string[]) : [];
+    const newPaths = Array.isArray(np.songPaths)
+      ? np.songPaths.filter((p): p is string => typeof p === 'string')
+      : [];
     const orig = plId ? origById.get(plId) : undefined;
-    const newSongsRaw = Array.isArray(np.songs) ? (np.songs as Array<Record<string, unknown>>) : undefined;
+    const newSongsRaw = Array.isArray(np.songs)
+      ? np.songs.filter((song): song is Record<string, unknown> => !!asRawRecord(song))
+      : undefined;
     const newSongs = newSongsRaw?.map(s => coreSongToSong(s));
 
     if (orig && plId) {
@@ -351,10 +388,7 @@ function commitCoreNewState(
         });
       }
     } else {
-      target.createPlaylist({
-        ...(np as unknown as Playlist),
-        ...(newSongsRaw ? { songs: newSongs } : {}),
-      });
+      target.createPlaylist(corePlaylistToPlaylist(np, newPaths, newSongs));
       outPlaylists.push(np as SyncOpsStateSnapshot['playlists'][number]);
     }
   }

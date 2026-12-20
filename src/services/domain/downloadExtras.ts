@@ -1,5 +1,5 @@
 import type { Song, DownloadLyricsStyle } from '../../types';
-import type { PluginSearchResult } from '../../types';
+import { asPluginSearchResult } from './pluginRawData';
 import { usePlaybackStore } from '../../features/playback/store';
 import {
   getStoredPlugins,
@@ -98,7 +98,7 @@ async function fetchPluginLyricText(
     const pluginSource = plugins.find(p => p.id === pluginId && p.enabled);
     if (!pluginSource) return null;
 
-    const result = await pluginGetLyric(pluginSource, pluginSearchResult as unknown as PluginSearchResult);
+    const result = await pluginGetLyric(pluginSource, asPluginSearchResult(pluginSearchResult));
 
     const preferWordByWord = lyricsStyle === 'word-by-word';
     const wordLyric = result?.lyricsRaw || result?.lxlyric;
@@ -155,7 +155,7 @@ export async function resolveCoverUrl(song: Song): Promise<string | null> {
     const plugins = getStoredPlugins();
     const pluginSource = plugins.find(p => p.id === pluginId && p.enabled);
     if (!pluginSource) return null;
-    const cover = await pluginGetCover(pluginSource, rawData as unknown as PluginSearchResult);
+    const cover = await pluginGetCover(pluginSource, asPluginSearchResult(rawData));
     return cover && /^https?:\/\//.test(cover) ? cover : null;
   } catch {
     return null;

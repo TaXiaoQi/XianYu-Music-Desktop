@@ -34,7 +34,9 @@ export function createThemeFieldBinding<K extends DirectPatchableThemeKey>(
   return computed<ThemeSettings[K]>({
     get: () => (readSnapshot()[key] ?? absentValue) as ThemeSettings[K],
     set: (incoming: ThemeSettings[K]) => {
-      submitPatch({ [key]: incoming } as unknown as ThemeSettingsPatch);
+      const patch: Partial<ThemeSettings> = {};
+      patch[key] = incoming;
+      submitPatch(patch);
     },
   });
 }

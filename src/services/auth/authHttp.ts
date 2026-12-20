@@ -6,6 +6,19 @@ import {
 } from './authSession';
 import type { ApiEnvelope, SignedRequestOptions } from './authTypes';
 import { errorText } from '../tauri/invoke';
+import { asRawRecord } from '../domain/pluginRawData';
+
+function parseApiEnvelope<T>(raw: unknown): ApiEnvelope<T> {
+  const record = asRawRecord(raw);
+  if (!record) throw new Error('无效的接口响应');
+  const rawCode = record.code;
+  const code = typeof rawCode === 'number' ? rawCode : Number(rawCode);
+  return {
+    code: Number.isFinite(code) ? code : 0,
+    msg: typeof record.msg === 'string' ? record.msg : '',
+    data: record.data as T,
+  };
+}
 
 
 const DEFAULT_OUTER_TIMEOUT_MS = 30_000;
@@ -27,11 +40,13 @@ export async function requestEnvelope<T>(
   if (!skipToken && cachedToken && !('token' in finalBody)) {
     finalBody.token = cachedToken;
   }
-  const payload = await authApi.authedRequest(action, finalBody, fetchTimeoutMs);
+  const payload = parseApiEnvelope<T>(
+    await authApi.authedRequest(action, finalBody, fetchTimeoutMs),
+  );
   if (!skipToken && isSessionExpiredEnvelope(payload)) {
     triggerAccountExpired();
   }
-  return payload as unknown as ApiEnvelope<T>;
+  return payload;
 }
 
 export async function requestAction<T>(

@@ -19,7 +19,7 @@ const _g = (
   typeof globalThis !== 'undefined'
     ? globalThis
     : (typeof window !== 'undefined' ? window : {})
-) as unknown as LxBaseGlobalScope;
+) as typeof globalThis & LxBaseGlobalScope;
 if (!_g.__lxSandboxedPlugins) {
   _g.__lxSandboxedPlugins = new Set<string>();
 }

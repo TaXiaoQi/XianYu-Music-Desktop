@@ -153,19 +153,16 @@ const browserEnv = (): WindowResizeCoordinatorEnv => ({
         window.addEventListener("resize", listener);
         return () => window.removeEventListener("resize", listener);
     },
-    root:
-        typeof document === "undefined"
-            ? undefined
-            : (document.documentElement as unknown as WindowResizeCoordinatorEnv["root"]),
+    root: typeof document === "undefined" ? undefined : document.documentElement,
     raf: (callback) =>
         typeof requestAnimationFrame === "function"
             ? requestAnimationFrame(callback)
-            : (setTimeout(callback, 16) as unknown as number),
+            : (typeof window !== "undefined" ? window.setTimeout(callback, 16) : 0),
     caf: (handle) => {
         if (typeof cancelAnimationFrame === "function") {
             cancelAnimationFrame(handle);
-        } else {
-            clearTimeout(handle as unknown as ReturnType<typeof setTimeout>);
+        } else if (typeof window !== "undefined") {
+            window.clearTimeout(handle);
         }
     },
     timeout: (callback, ms) => setTimeout(callback, ms),

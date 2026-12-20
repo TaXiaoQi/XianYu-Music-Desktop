@@ -509,7 +509,22 @@ async function kwSheetPageNewApi(playlistId: string, pn: number, rn: number): Pr
   if (!record || record.errcode !== 0 || !Array.isArray(info?.musiclist)) {
     throw new Error(`pl3_getlist errcode=${String(record?.errcode)}`);
   }
-  return record as unknown as KwSheetPageResponse;
+  const musiclist = Array.isArray(record.musiclist) ? record.musiclist as KwSongItem[] : undefined;
+  const infoMusiclist = Array.isArray(info?.musiclist) ? info.musiclist as KwSongItem[] : undefined;
+  const total = record.total;
+  const infoTotal = info?.total;
+  return {
+    errcode: typeof record.errcode === 'number' ? record.errcode : undefined,
+    result: typeof record.result === 'string' ? record.result : undefined,
+    musiclist,
+    total: typeof total === 'string' || typeof total === 'number' ? total : undefined,
+    info: info
+      ? {
+        musiclist: infoMusiclist,
+        total: typeof infoTotal === 'string' || typeof infoTotal === 'number' ? infoTotal : undefined,
+      }
+      : undefined,
+  };
 }
 
 async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Promise<KwSheetPageResponse> {
@@ -522,7 +537,13 @@ async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Pr
   if (!record || record.result !== 'ok' || !Array.isArray(record?.musiclist)) {
     throw new Error(`getlistinfo result=${String(record?.result)}`);
   }
-  return record as unknown as KwSheetPageResponse;
+  const total = record.total;
+  return {
+    errcode: typeof record.errcode === 'number' ? record.errcode : undefined,
+    result: typeof record.result === 'string' ? record.result : undefined,
+    musiclist: record.musiclist as KwSongItem[],
+    total: typeof total === 'string' || typeof total === 'number' ? total : undefined,
+  };
 }
 
 function kwSheetItemToLx(m: KwSongItem): LxSearchResultItem {

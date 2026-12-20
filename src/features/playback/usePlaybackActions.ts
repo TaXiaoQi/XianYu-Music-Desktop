@@ -1,4 +1,5 @@
 import type { Ref } from "vue";
+import type { VolumeInputEvent } from "./playerUiShell";
 
 import type { Song } from "../../types";
 import { useLibraryStore } from "../library/store";
@@ -46,7 +47,7 @@ interface QueueBridge {
 }
 
 interface UiShellBridge {
-    handleVolume(event: Event): Promise<unknown>;
+    handleVolume(event: Event | VolumeInputEvent): Promise<unknown>;
     handleVolumeWheel(event: WheelEvent): Promise<unknown>;
     toggleMute(): Promise<unknown>;
     togglePlaylist(): void;
@@ -147,7 +148,7 @@ export function usePlaybackActions(wiring: PlaybackActionWiring) {
         return getPlayerQueue().clearQueue();
     }
 
-    function handleVolume(event: Event) {
+    function handleVolume(event: Event | VolumeInputEvent) {
         return playerUiShell.handleVolume(event);
     }
     function handleVolumeWheel(event: WheelEvent) {

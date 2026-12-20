@@ -163,7 +163,7 @@ export interface UserBehaviorReport {
   action: 'play' | 'switch' | 'complete' | 'next';
   listen_duration: number;
   play_count: number;
-  ciyuanxi_id?: string;
+  ciyuanxi_id?: string | number | null;
   user_id?: number;
 }
 

@@ -42,6 +42,17 @@ interface SongCore {
   comment?: string;
   lyrics_raw?: string;
   rawData?: PluginRawItem;
+  /** LX 在线条目携带的播放扩展字段 */
+  _hash?: string;
+  _types?: Record<string, { size?: string | null; hash?: string }>;
+  _copyrightId?: string;
+  _songmid?: string;
+  _source?: string;
+  _songId?: string | number;
+  _strMediaMid?: string;
+  _albumMid?: string;
+  _albumId?: string | number;
+  coverUrl?: string;
   remote_headers?: Record<string, string>;
   remote_ekey?: string;
   remote_cek?: string;

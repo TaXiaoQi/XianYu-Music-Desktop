@@ -36,9 +36,9 @@ function buildSongFromRustResult(
         source_type: "remote",
         remote_source_id: `lx://${result.source}/${result.songmid}`,
     };
-    song._hash = result.hash;
+    song._hash = result.hash ?? undefined;
     song._types = result.lxTypes;
-    song._copyrightId = result.copyrightId;
+    song._copyrightId = result.copyrightId ?? undefined;
     song._songmid = result.songmid;
     song._source = result.source;
     return song;

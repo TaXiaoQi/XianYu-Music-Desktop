@@ -35,16 +35,7 @@ export interface FailureLedgerPolicy {
   ttlVectors: { class: string; consecutiveFailures: number; expected: number }[];
 }
 
-const raw = policyJson as unknown as {
-  classification: {
-    order: string[];
-    fallback_class: string;
-    patterns: Record<'deterministic' | 'capability' | 'auth', string[]>;
-  };
-  ttl: Record<'deterministic' | 'capability' | 'auth' | 'transient', FailureTtlRule>;
-  classify_vectors: { message: string; expected: string }[];
-  ttl_vectors: { class: string; consecutive_failures: number; expected: number }[];
-};
+const raw = policyJson;
 
 export const pluginFailurePolicy: FailureLedgerPolicy = {
   classification: {

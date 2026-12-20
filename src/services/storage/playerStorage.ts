@@ -198,7 +198,7 @@ export const playerStorage = {
     // （键 = 字段名，与移动端/腕上端 settings_kv 同键空间）。失败静默——
     // localStorage 仍是桌面端事实源，镜像仅用于后端汇聚/跨端 phase 2
     void tauriInvoke('settings_kv_set', {
-      entriesJson: JSON.stringify(settings as unknown as Record<string, unknown>),
+      entriesJson: JSON.stringify(settings),
     }).catch(() => {});
   },
 

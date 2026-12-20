@@ -17,6 +17,16 @@ interface CreatePlayerUiShellDeps {
 
 const clampVolumePercent = (volume: number) => Math.max(0, Math.min(100, Math.round(volume)));
 
+export interface VolumeInputEvent {
+  target: { value: string };
+}
+
+function volumeInputValue(event: Event | VolumeInputEvent): string {
+  const target = event.target;
+  if (!target || typeof target !== 'object' || !('value' in target)) return '';
+  return target.value == null ? '' : String(target.value);
+}
+
 export const getNextWheelVolume = (currentVolume: number, deltaY: number) => {
   if (deltaY === 0) {
     return clampVolumePercent(currentVolume);
@@ -47,8 +57,8 @@ export const createPlayerUiShell = ({
     }
   };
 
-  const handleVolume = async (event: Event) => {
-    const volume = clampVolumePercent(parseInt((event.target as HTMLInputElement).value, 10));
+  const handleVolume = async (event: Event | VolumeInputEvent) => {
+    const volume = clampVolumePercent(parseInt(volumeInputValue(event), 10));
     playbackStore.volume = volume;
     await applyVolume(volume);
   };

@@ -1,5 +1,5 @@
 import type { AppSettings } from '../../../types';
-import { mergeAppSettings, createDefaultAppSettings, type DeprecatedAppSettingsPatch } from '../../../features/settings/store';
+import { mergeAppSettings, createDefaultAppSettings } from '../../../features/settings/store';
 import { playerStorage } from '../../storage/playerStorage';
 import {
   areSettingsEqual,
@@ -64,7 +64,7 @@ function applyCloudSettingsLocally(
   cloudSettings: AppSettings,
 ): AppSettings {
   const currentSettings = ports.getSettings();
-  const merged = mergeAppSettings(createDefaultAppSettings(), cloudSettings as unknown as DeprecatedAppSettingsPatch);
+  const merged = mergeAppSettings(createDefaultAppSettings(), cloudSettings);
   merged.download.downloadPath = currentSettings.download.downloadPath;
   merged.upload = currentSettings.upload;
   merged.organizeRoot = currentSettings.organizeRoot;

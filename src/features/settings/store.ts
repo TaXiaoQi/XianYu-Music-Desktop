@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import { computed, ref } from 'vue';
 
 import type {
@@ -666,7 +667,7 @@ const resolveOnlineFailureBehavior = (
   if (ONLINE_FAILURE_OPTIONS.includes(incoming as AudioSettings['onlineFailureBehavior'])) {
     return incoming as AudioSettings['onlineFailureBehavior'];
   }
-  const legacyAutoSwitch = (current as unknown as Record<string, unknown>).autoSwitchSourceOnFailure;
+  const legacyAutoSwitch = asRawRecord(current)?.autoSwitchSourceOnFailure;
   return legacyAutoSwitch === true ? 'autoswitch' : current.onlineFailureBehavior ?? 'stop';
 };
 

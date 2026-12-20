@@ -602,19 +602,18 @@ const onCustomDrop = () => {
     }
 
     const dragData = dragSession.data;
-    const fallbackSong = dragData && typeof dragData.path === 'string'
-        ? [dragData as unknown as Song]
-        : [];
-    const droppedSongs =
+    const droppedPaths =
         dragSession.songs && dragSession.songs.length > 0
-            ? dragSession.songs
-            : fallbackSong;
+            ? dragSession.songs.map((song) => song.path)
+            : dragData && typeof dragData.path === 'string'
+              ? [dragData.path]
+              : [];
 
-    if (droppedSongs.length === 0) {
+    if (droppedPaths.length === 0) {
         return;
     }
 
-    moveCandidatePaths.value = droppedSongs.map((song) => song.path);
+    moveCandidatePaths.value = droppedPaths;
     moveTargetFolder.value = { ...dropFolder };
     moveModalOpen.value = true;
 };

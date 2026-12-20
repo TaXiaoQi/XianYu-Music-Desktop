@@ -18,8 +18,7 @@ import {
   pluginPlaylistSearch,
   pluginSupportsSearchType,
 } from '../../services/domain/pluginEngine';
-import type { PluginArtistResult, PluginAlbumResult } from '../../services/domain/pluginEngine';
-import type { PluginPlaylistSearchResult } from '../../types';
+import { toPluginRawItem } from '../../services/domain/pluginRawData';
 import { reportSearch, reportInputStats } from '../../services/domain/usageStats';
 import { cloudProviderById } from '../../services/cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';
@@ -169,13 +168,16 @@ export function useSearchQuery(options: {
           lxSearchResults.value = [];
           const results = await lxCatalogSearch(source.lxSourceId, query, 'artist', 1) as LxArtistSearchResult[];
           if (activeController.signal.aborted) return;
-          for (const item of results) {
-            const extended = item as LxArtistSearchResult & { platform: string; platformId: string; pluginId: string };
-            extended.platform = source.lxSourceId!;
-            extended.platformId = item.id;
-            extended.pluginId = pluginId;
-          }
-          pluginArtistResults.value = results as unknown as PluginArtistResult[];
+          pluginArtistResults.value = results.map(item => ({
+            id: item.id,
+            name: item.name,
+            avatarUrl: item.avatarUrl,
+            ...(typeof item.songCount === 'number' ? { songCount: item.songCount } : {}),
+            platform: source.lxSourceId!,
+            platformId: item.id,
+            pluginId,
+            rawData: toPluginRawItem(item.rawData),
+          }));
           watchCatalogCoverBackfill(
             () => pluginArtistResults.value,
             i => i.avatarUrl,
@@ -186,13 +188,17 @@ export function useSearchQuery(options: {
           lxSearchResults.value = [];
           const results = await lxCatalogSearch(source.lxSourceId, query, 'album', 1) as LxAlbumSearchResult[];
           if (activeController.signal.aborted) return;
-          for (const item of results) {
-            const extended = item as LxAlbumSearchResult & { platform: string; platformId: string; pluginId: string };
-            extended.platform = source.lxSourceId!;
-            extended.platformId = item.id;
-            extended.pluginId = pluginId;
-          }
-          pluginAlbumResults.value = results as unknown as PluginAlbumResult[];
+          pluginAlbumResults.value = results.map(item => ({
+            id: item.id,
+            name: item.name,
+            artist: item.artist,
+            coverUrl: item.coverUrl,
+            ...(typeof item.songCount === 'number' ? { songCount: item.songCount } : {}),
+            platform: source.lxSourceId!,
+            platformId: item.id,
+            pluginId,
+            rawData: toPluginRawItem(item.rawData),
+          }));
           watchCatalogCoverBackfill(
             () => pluginAlbumResults.value,
             i => i.coverUrl,
@@ -205,7 +211,7 @@ export function useSearchQuery(options: {
           if (activeController.signal.aborted) return;
           pluginPlaylistResults.value = results.map(item => ({
             ...item,
-            rawData: item.rawData as PluginPlaylistSearchResult['rawData'],
+            rawData: toPluginRawItem(item.rawData),
             platform: source.lxSourceId!,
             platformId: item.id,
             pluginId,

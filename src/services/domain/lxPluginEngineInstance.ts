@@ -26,7 +26,7 @@ const _g = (
   typeof globalThis !== 'undefined'
     ? globalThis
     : (typeof window !== 'undefined' ? window : {})
-) as unknown as LxInstanceGlobalScope;
+) as typeof globalThis & LxInstanceGlobalScope;
 if (!_g.__lxScriptCache) {
   _g.__lxScriptCache = new Map<string, string>();
 }

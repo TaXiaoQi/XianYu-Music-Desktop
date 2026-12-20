@@ -174,7 +174,7 @@ export function useSearchResults(options: {
       source_type: 'plugin',
       remote_source_id: `plugin://${item.platform}/${item.id}`,
       rawData: item,
-    } as unknown as Song;
+    };
   }
 
   function lxResultToSong(item: LxSearchResultItem): Song {
@@ -207,7 +207,7 @@ export function useSearchResults(options: {
       _albumMid: item.albumMid,
       _albumId: item.albumId,
       rawData: item,
-    } as unknown as Song;
+    };
   }
 
   const onlineTrackSongs = computed<Song[]>(() => {

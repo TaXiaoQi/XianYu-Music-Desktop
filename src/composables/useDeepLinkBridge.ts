@@ -84,7 +84,7 @@ function lxResultToSong(item: LxSearchResultItem): Song {
     _albumMid: item.albumMid,
     _albumId: item.albumId,
     rawData: item,
-  } as unknown as Song;
+  };
 }
 
 function pluginResultToSong(item: PluginSearchResult): Song {
@@ -110,7 +110,7 @@ function pluginResultToSong(item: PluginSearchResult): Song {
     source_type: 'plugin',
     remote_source_id: `plugin://${item.platform}/${item.id}`,
     rawData: item,
-  } as unknown as Song;
+  };
 }
 
 function bestMatchIndex(

@@ -99,7 +99,7 @@ export function useKeyboardShortcuts() {
 
         await handleVolume({
             target: { value: clampedVolume.toString() },
-        } as unknown as Event);
+        });
     };
 
     const actionHandlers: Record<ShortcutActionId, () => void | Promise<void>> =

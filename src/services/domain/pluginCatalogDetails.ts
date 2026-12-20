@@ -29,7 +29,7 @@ import {
 } from './pluginCatalogShared';
 import { hostPlaylistDetailOrNull } from './playlistImportBase';
 import type { PlaylistImportResult } from './playlistImportBase';
-import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
+import { asPluginSearchResultList, asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 import type {
   PluginAlbumResult,
 } from './pluginCatalogShared';
@@ -213,7 +213,7 @@ export async function mfPlaylistDetailInner(
       try {
         const tracks = await lxToplistFetchTracks(String(lxSource), toplistId, page);
         // LX 榜单条目与 lx_search 同构，由调用方按引擎区分消费；与既有插件条目共用列表返回通道
-        return { list: tracks.list as unknown as PluginSearchResult[], isEnd: tracks.isEnd };
+        return { list: asPluginSearchResultList(tracks.list), isEnd: tracks.isEnd };
       } catch (e: unknown) {
         log(`[${source.name}] lx_toplist getTopListDetail 调用失败: ${pluginErrorText(e)}`);
       }

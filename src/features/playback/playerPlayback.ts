@@ -111,11 +111,11 @@ export const createPlayerPlayback = ({
   });
   const { clearPendingGapless, maybePrepareNextTrack } = gaplessQueue;
 
-  let playbackRuntimeController = undefined as unknown as ReturnType<typeof createPlaybackRuntime>;
-  let playbackVolumeController = undefined as unknown as ReturnType<typeof createPlaybackVolumeController>;
-  let playbackStatisticsController = undefined as unknown as ReturnType<typeof createPlaybackStatistics>;
-  let onlineLyricsLoader = undefined as unknown as ReturnType<typeof createOnlineLyricsLoader>;
-  let onlinePlaybackFailureController = undefined as unknown as ReturnType<typeof createOnlinePlaybackFailureController>;
+  let playbackRuntimeController!: ReturnType<typeof createPlaybackRuntime>;
+  let playbackVolumeController!: ReturnType<typeof createPlaybackVolumeController>;
+  let playbackStatisticsController!: ReturnType<typeof createPlaybackStatistics>;
+  let onlineLyricsLoader!: ReturnType<typeof createOnlineLyricsLoader>;
+  let onlinePlaybackFailureController!: ReturnType<typeof createOnlinePlaybackFailureController>;
 
   const clearVolumeRestoreTimer = () => playbackVolumeController?.clearRestoreTimer();
   const scheduleBackendVolumeRestore = (restoreVol: number, shouldRestore?: () => boolean) => {
@@ -285,7 +285,7 @@ export const createPlayerPlayback = ({
     getCurrentSong: () => currentSong.value,
     getUser: () => authStore.user,
     setActiveOutputMode: (mode) => { playbackStore.activeOutputMode = mode; },
-    reportBehavior: (payload) => reportUserBehavior(payload as unknown as Parameters<typeof reportUserBehavior>[0]),
+    reportBehavior: reportUserBehavior,
     recordPlay: (payload) => playbackApi.recordPlay(payload),
     getTitle: getSmtcTitle,
     getCurrentTime: () => currentTime.value,

@@ -1,4 +1,5 @@
 import type { PluginSource, QualityKey, PluginMusicInfo } from '../../types';
+import { asRawRecord } from './pluginRawData';
 import { normalizeQualityKey } from '../../types';
 import {
   callSandboxMethod,
@@ -16,6 +17,11 @@ import {
 import type { PluginRawItem } from './pluginRawData';
 
 type GlobalPluginInstanceEntry = { instance?: PluginRawItem };
+
+function isIBakaPluginInstance(value: unknown): value is IBakaPluginInstance {
+  const record = asRawRecord(value);
+  return !!record && typeof record.platform === 'string';
+}
 
 function getGlobalPluginInstance(pluginId: string): GlobalPluginInstanceEntry | undefined {
   const scope = (
@@ -121,8 +127,8 @@ export class BakaPluginCore {
     }
 
     const inst = getGlobalPluginInstance(source.id);
-    if (inst?.instance) {
-      return inst.instance as unknown as IBakaPluginInstance;
+    if (inst?.instance && isIBakaPluginInstance(inst.instance)) {
+      return inst.instance;
     }
 
     log(`插件实例未缓存，需要重新加载: ${source.name} (${source.filePath})`);

@@ -1,4 +1,5 @@
 import type { AppSettings } from "../../types";
+import { asRawRecord } from './pluginRawData';
 import { signedRequest } from "../auth/authService";
 import { getCiyuanxiId } from "./playlistSync";
 import { errorText } from '../tauri/invoke';
@@ -275,15 +276,14 @@ export function mergeSettingsBySection(
     localTs: Record<string, number>,
     cloudTs: Record<string, number>,
 ): SettingsSectionMergeResult {
-    const localRecord = local as unknown as Record<string, unknown>;
-    const cloudRecord = cloud as unknown as Record<string, unknown>;
-    const merged: Record<string, unknown> = { ...localRecord };
+    const cloudRecord = asRawRecord(cloud) ?? {};
+    const merged: AppSettings = { ...local };
     const cloudWonSections: string[] = [];
     const localWonSections: string[] = [];
     const mergedSectionTs: Record<string, number> = {};
 
     const sectionKeys = new Set([
-        ...Object.keys(localRecord),
+        ...Object.keys(local),
         ...Object.keys(cloudRecord),
     ]);
     for (const key of sectionKeys) {
@@ -291,7 +291,7 @@ export function mergeSettingsBySection(
         const cts = cloudTs[key] ?? 0;
         const lts = localTs[key] ?? 0;
         if (cts > lts && key in cloudRecord) {
-            merged[key] = cloudRecord[key];
+            Object.assign(merged, { [key]: cloudRecord[key] });
             mergedSectionTs[key] = cts;
             cloudWonSections.push(key);
         } else {
@@ -300,7 +300,7 @@ export function mergeSettingsBySection(
         }
     }
     return {
-        merged: merged as unknown as AppSettings,
+        merged,
         cloudWonSections,
         localWonSections,
         mergedSectionTs,

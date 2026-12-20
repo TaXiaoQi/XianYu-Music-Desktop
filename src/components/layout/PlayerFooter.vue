@@ -404,7 +404,7 @@ const {
   handleVolumeEnter,
   handleVolumeLeave,
 } = useFooterVolumeDrag({
-  setVolume: (volume) => handleVolume({ target: { value: volume.toString() } } as unknown as Event),
+  setVolume: (volume) => handleVolume({ target: { value: volume.toString() } }),
   onPointerEnter: () => handleFooterMouseEnter(),
   onResumeIdle: () => startIdleTimer(),
 });

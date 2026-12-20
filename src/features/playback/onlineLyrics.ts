@@ -1,5 +1,5 @@
 import type { Song } from '../../types';
-import type { PluginSearchResult } from '../../types';
+import { asPluginSearchResult } from '../../services/domain/pluginRawData';
 import { fetchLxSongLyricsRaw } from '../../services/domain/lxLyricFetcher';
 import { getStoredPlugins, pluginGetLyric } from '../../services/domain/pluginEngine';
 import { lookupCloudMeta } from './cloudHeadMeta';
@@ -51,7 +51,7 @@ export async function fetchOnlineLyricsRaw(song: Song): Promise<string | null> {
       );
       if (!pluginSource) return null;
 
-      const lyricData = await pluginGetLyric(pluginSource, searchResult as unknown as PluginSearchResult);
+      const lyricData = await pluginGetLyric(pluginSource, asPluginSearchResult(searchResult, { pluginId: searchResult.pluginId ?? '' }));
       return lyricData?.lyricsRaw?.trim() ? lyricData.lyricsRaw : null;
     }
   } catch (error) {

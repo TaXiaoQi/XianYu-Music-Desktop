@@ -76,16 +76,16 @@ function getBackupSummary(backup: AppBackup): AppBackupSummary {
  * source/_types/hash）。此处统一归一化为桌面端 Song；桌面端导出的歌曲
  * （snake_case + rawData）原样透传，重复调用无副作用。
  */
-function normalizeBackupSong(raw: Record<string, unknown>): Song | null {
-  if (!raw || typeof raw !== 'object') return null;
+function normalizeBackupSong(rawValue: unknown): Song | null {
+  const raw = asRawRecord(rawValue);
+  if (!raw) return null;
   const path = typeof raw.path === 'string' && raw.path ? raw.path : (typeof raw.localPath === 'string' ? raw.localPath : '');
   if (!path) return null;
 
-  const rawMusicInfo = (raw as Record<string, unknown>).musicInfo;
+  const rawMusicInfo = raw.musicInfo;
+  const onlineSongJson = raw.onlineSongJson;
   const musicInfo: Record<string, unknown> | undefined = asRawRecord(rawMusicInfo)
-    ?? (typeof (raw as Record<string, unknown>).onlineSongJson === 'string'
-      ? tryParseJson((raw as Record<string, unknown>).onlineSongJson as string)
-      : undefined);
+    ?? (typeof onlineSongJson === 'string' ? tryParseJson(onlineSongJson) : undefined);
   const rawPluginId = raw.plugin_id ?? raw.pluginId;
   const pluginId: string | undefined = typeof rawPluginId === 'string'
     ? rawPluginId
@@ -218,7 +218,7 @@ export async function importAppBackup(
   if (includePlaylists) {
     for (const pl of backup.data.playlists ?? []) {
       // 移动端备份歌曲为 camelCase 结构，先归一化为桌面端 Song
-      const songs = (pl.songs ?? []).map(song => normalizeBackupSong(song as unknown as Record<string, unknown>)).filter((s): s is Song => !!s);
+      const songs = (pl.songs ?? []).map(normalizeBackupSong).filter((s): s is Song => !!s);
       if (songs.length === 0) continue;
 
       libraryStore.setExtraSongs(songs);
@@ -235,7 +235,7 @@ export async function importAppBackup(
 
   if (includeFavorites && backup.data.favorites && backup.data.favorites.length > 0) {
     // 移动端收藏为 FavoriteEntry 结构（durationMs / onlineSongJson），归一化为桌面端 Song
-    const favSongs = backup.data.favorites.map(song => normalizeBackupSong(song as unknown as Record<string, unknown>)).filter((s): s is Song => !!s);
+    const favSongs = backup.data.favorites.map(normalizeBackupSong).filter((s): s is Song => !!s);
     libraryStore.setExtraSongs(favSongs);
 
     const savedPaths: string[] = [];

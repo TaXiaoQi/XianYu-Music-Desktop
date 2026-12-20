@@ -36,7 +36,7 @@ import {
 } from './lxUrlResolver';
 import { sanitizeMediaUrl } from '../../utils/mediaUrl';
 import { healDanglingPluginId } from './pluginIdHeal';
-import { asRawRecord } from './pluginRawData';
+import { asPluginSearchResult, asRawRecord, toPluginRawItem } from './pluginRawData';
 import {
   type LxQuality,
   qualityToDownloadCandidates,
@@ -149,13 +149,15 @@ export async function preparePluginResolveContext(
   const path = song.cue_source_path || song.path;
   if (!path || !path.startsWith('plugin://')) return null;
 
-  const rawSearchResult = asRawRecord(song.rawData) as unknown as PluginResolveSearchResult | undefined;
-  const pluginId = rawSearchResult?.pluginId ?? song.plugin_id;
+  const rawSearchResult = asRawRecord(song.rawData);
+  const rawPluginId = typeof rawSearchResult?.pluginId === 'string' ? rawSearchResult.pluginId : undefined;
+  const pluginId = rawPluginId ?? song.plugin_id;
   if (!pluginId) return null;
   // 旧版导入数据只在顶层 plugin_id 带插件 id，rawData 缺失时补挂对齐搜索链路结构
-  const pluginSearchResult = (rawSearchResult?.pluginId
-    ? rawSearchResult
-    : { ...(rawSearchResult ?? {}), pluginId }) as PluginResolveSearchResult;
+  const pluginSearchResult = asPluginSearchResult(rawSearchResult ?? {}, {
+    pluginId,
+    rawData: toPluginRawItem(rawSearchResult?.rawData),
+  });
 
   const plugins = getStoredPlugins();
   let pluginSource: PluginSource | null = plugins.find(p => p.id === pluginId && p.enabled) ?? null;

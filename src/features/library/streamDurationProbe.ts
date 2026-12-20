@@ -2,7 +2,7 @@ import type { Playlist, Song } from '../../types';
 import { parseIntervalToSeconds } from '../../utils/remoteSong';
 import { cacheLxSong, getCachedLxSong } from '../../services/domain/lxSongCache';
 import { lxSearch, txBatchTrackInterval } from '../../services/domain/lxMusicSdk';
-import type { LxSearchResultItem } from '../../services/domain/lxMusicSdk';
+import { toLxSourceId } from '../../services/domain/lxResultGuards';
 import { errorMessageText } from '../../utils/errorMessage';
 import type { LxSourceId } from '../../services/domain/lxMusicSdkTypes';
 
@@ -160,7 +160,10 @@ export const createPlaylistDurationFixer = (deps: DurationFixerDeps) => {
       const seconds = parseIntervalToSeconds(hit.interval);
       if (seconds <= 0) return;
 
-      cacheLxSong({ interval: hit.interval, songmid: hit.songmid || '', source: hit.source } as unknown as LxSearchResultItem);
+      const source = toLxSourceId(hit.source);
+      if (source) {
+        cacheLxSong({ interval: hit.interval, songmid: String(hit.songmid || ''), source });
+      }
       deps.applyDuration(song.path, seconds);
     } catch {
       // 探测失败静默忽略

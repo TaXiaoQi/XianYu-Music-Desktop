@@ -415,7 +415,7 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
       _albumMid: lx.albumMid,
       _albumId: lx.albumId,
       rawData: lx,
-    } as unknown as Song;
+    };
   }
 
   const result: PluginSearchResult = item.song;
@@ -459,7 +459,7 @@ function recommendItemToSong(item: DailyRecommendItem): Song {
     source_type: 'plugin',
     remote_source_id: `plugin://${result.platform}/${result.id}`,
     rawData: result,
-  } as unknown as Song;
+  };
 }
 
 const songList = computed<Song[]>(() => items.value.map(recommendItemToSong));

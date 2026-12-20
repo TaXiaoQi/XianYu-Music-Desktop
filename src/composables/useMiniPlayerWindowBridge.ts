@@ -230,10 +230,9 @@ export function useMiniPlayerWindowBridge() {
             return;
         }
         if (action.type === "set-volume") {
-            const sliderEvent = {
+            await handleVolume({
                 target: { value: String(action.volume) },
-            } as unknown as Event;
-            await handleVolume(sliderEvent);
+            });
             return;
         }
         if (action.type === "toggle-mute") {

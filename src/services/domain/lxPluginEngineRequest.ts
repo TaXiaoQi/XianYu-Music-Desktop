@@ -24,7 +24,7 @@ const _g = (
   typeof globalThis !== 'undefined'
     ? globalThis
     : (typeof window !== 'undefined' ? window : {})
-) as unknown as LxRequestGlobalScope;
+) as typeof globalThis & LxRequestGlobalScope;
 if (!_g.__lxRequestLock) {
   _g.__lxRequestLock = Promise.resolve();
 }

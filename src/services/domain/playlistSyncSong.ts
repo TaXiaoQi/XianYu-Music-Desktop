@@ -5,7 +5,7 @@ import { isPluginSong } from '../../utils/pluginSong';
 import { isRemoteSong } from '../../utils/remoteSong';
 import { tauriInvoke } from '../tauri/invoke';
 import type { SyncSongPayload, SyncSongType, PlaylistType } from './playlistSyncTypes';
-import { asRawRecord } from './pluginRawData';
+import { asRawRecord, toPluginRawItem } from './pluginRawData';
 
 export function getCiyuanxiId(): string | null {
   const auth = getStoredAuth();
@@ -111,8 +111,8 @@ function buildOnlineSyncExtra(song: Song): {
 }
 
 export function songToSyncPayload(song: Song, songHash: string): SyncSongPayload {
-  const payload: Record<string, unknown> = {
-    ...(JSON.parse(JSON.stringify(song)) as Record<string, unknown>),
+  const payload: SyncSongPayload = {
+    ...song,
     syncType: classifySyncSong(song),
     song_hash: songHash,
   };
@@ -122,7 +122,49 @@ export function songToSyncPayload(song: Song, songHash: string): SyncSongPayload
     if (extra.coverUrl) payload.coverUrl = extra.coverUrl;
     if (extra.source) payload.source = extra.source;
   }
-  return payload as unknown as SyncSongPayload;
+  return payload;
+}
+
+function payloadText(value: unknown, fallback = ''): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return fallback;
+}
+
+function payloadStringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+/** 将 Core/客户端原始曲目对象按运行时字段校验规整为同步上传载荷。 */
+export function toSyncSongPayload(record: Record<string, unknown>): SyncSongPayload {
+  const artist = payloadText(record.artist, '未知歌手');
+  const album = payloadText(record.album, '未知专辑');
+  const artistNames = payloadStringList(record.artist_names);
+  const effectiveArtistNames = payloadStringList(record.effective_artist_names);
+  const sourceType = record.source_type === 'local'
+    || record.source_type === 'remote'
+    || record.source_type === 'plugin'
+    ? record.source_type
+    : undefined;
+  const durationRaw = typeof record.duration === 'number' ? record.duration : Number(record.duration);
+  const payload: SyncSongPayload = {
+    ...record,
+    name: payloadText(record.name ?? record.title, ''),
+    path: payloadText(record.path, ''),
+    artist,
+    artist_names: artistNames.length > 0 ? artistNames : (artist ? [artist] : []),
+    effective_artist_names: effectiveArtistNames.length > 0 ? effectiveArtistNames : (artist ? [artist] : []),
+    album,
+    album_artist: payloadText(record.album_artist, artist),
+    album_key: payloadText(record.album_key, `${album}-${artist}`),
+    is_various_artists_album: record.is_various_artists_album === true,
+    collapse_artist_credits: record.collapse_artist_credits === true,
+    duration: Number.isFinite(durationRaw) ? durationRaw : 0,
+    source_type: sourceType,
+    rawData: toPluginRawItem(record.rawData),
+  };
+  if (typeof record.title === 'string') payload.title = record.title;
+  return payload;
 }
 
 const MOBILE_PLATFORM_TO_LX_SOURCE: Record<string, string> = {
@@ -152,7 +194,7 @@ function tryConvertMobilePluginPathToLx(
     const songId = decodeURIComponent(rawSongId);
     const lxSource = MOBILE_PLATFORM_TO_LX_SOURCE[platform] ?? null;
     if (!lxSource || !songId) return { path, lxSource: null, songmid: null };
-    const musicInfo = asRawRecord((payload as unknown as Record<string, unknown>).musicInfo);
+    const musicInfo = asRawRecord(asRawRecord(payload)?.musicInfo);
     const songmid = String(musicInfo?.songmid || musicInfo?.mid || songId);
     const lxPath = `lx://${lxSource}/${encodeURIComponent(songmid)}`;
     return { path: lxPath, lxSource, songmid };
@@ -173,7 +215,7 @@ export function syncPayloadToSong(song: SyncSongPayload): Song {
   const rawDuration = payload.duration || 0;
   const duration = rawDuration > 10000 ? Math.round(rawDuration / 1000) : rawDuration;
 
-  const payloadRecord = payload as unknown as Record<string, unknown>;
+  const payloadRecord = asRawRecord(payload) ?? {};
   const coverThumbPath = String(payload.cover_thumb_path || payloadRecord.coverUrl || '');
 
   const { path: resolvedPath, lxSource, songmid } = tryConvertMobilePluginPathToLx(

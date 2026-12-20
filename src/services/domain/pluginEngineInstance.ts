@@ -1,4 +1,4 @@
-import { getLastPluginErrorText } from './pluginRawData';
+import { asRawRecord, getLastPluginErrorText } from './pluginRawData';
 import {
   BUILTIN_PLUGINS,
   MAX_PLUGIN_SIZE,
@@ -222,7 +222,7 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         const entry = pluginInstances.get(loadedSource.id);
         if (entry) {
           linkSandboxAlias(source.id, loadedSource.id);
-          const instanceRecord = entry.instance as unknown as Record<string, unknown>;
+          const instanceRecord = asRawRecord(entry.instance) ?? {};
           const availableMethods = Object.keys(entry.instance)
             .filter(key => typeof instanceRecord[key] === 'function');
           const sourceProxy = createSandboxProxy(source.id, {
@@ -243,7 +243,7 @@ async function loadPluginInstance(source: import('../../types').PluginSource): P
         for (const [key, entry] of pluginInstances) {
           if (entry.source.filePath === source.filePath && key !== source.id) {
             linkSandboxAlias(source.id, key);
-            const instanceRecord = entry.instance as unknown as Record<string, unknown>;
+            const instanceRecord = asRawRecord(entry.instance) ?? {};
             const availableMethods = Object.keys(entry.instance)
               .filter(methodName => typeof instanceRecord[methodName] === 'function');
             const sourceProxy = createSandboxProxy(source.id, {
@@ -307,9 +307,9 @@ export async function canPlayMusic(source: import('../../types').PluginSource): 
     }
     const inst = await ensurePluginInstance(source);
     if (!inst?.instance) return false;
-    const fn = inst.instance as unknown as Record<string, unknown>;
-    if (typeof fn.getMediaSource === 'function') return true;
-    const meta = (inst.instance as unknown as { _availableMethods?: unknown })._availableMethods;
+    const fn = asRawRecord(inst.instance);
+    if (typeof fn?.getMediaSource === 'function') return true;
+    const meta = fn?._availableMethods;
     return Array.isArray(meta) && meta.includes('getMediaSource');
   } catch {
     return false;

@@ -1,4 +1,9 @@
-import axios, { type AxiosAdapter, type AxiosRequestConfig } from 'axios';
+import axios, {
+  type AxiosAdapter,
+  type AxiosRequestConfig,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import type { PluginRawItem, PluginSandboxMetadata } from './pluginRawData';
 import qs from 'qs';
 import { ref } from 'vue';
@@ -95,25 +100,9 @@ function captureCookiesFromResponse(url: string, responseHeaders: Record<string,
 
 // ==================== MusicFree 包注入（与 plugin.ts 第57~73行完全一致）====================
 
-interface PluginHttpConfig {
-  method?: string;
-  url?: string;
-  baseURL?: string;
-  params?: Record<string, unknown>;
-  headers?: Record<string, unknown>;
-  data?: unknown;
-  validateStatus?: (status: number) => boolean;
-}
+import { asRawRecord } from './pluginRawData';
 
-interface PluginHttpResponseLike {
-  data: unknown;
-  status: number;
-  statusText: string;
-  headers: Record<string, string>;
-  config: PluginHttpConfig;
-}
-
-async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpResponseLike> {
+async function tauriAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   try {
     const method = (config.method || 'GET').toUpperCase();
 
@@ -122,9 +111,10 @@ async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpRespons
       url = config.baseURL + url;
     }
 
-    if (config.params) {
+    const params = asRawRecord(config.params);
+    if (params) {
       const cleanParams: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(config.params)) {
+      for (const [key, value] of Object.entries(params)) {
         cleanParams[key] = Array.isArray(value) ? value[0] : value;
       }
       const paramStr = qs.stringify(cleanParams);
@@ -132,8 +122,9 @@ async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpRespons
     }
 
     const headers: Record<string, string> = {};
-    if (config.headers) {
-      for (const [key, value] of Object.entries(config.headers)) {
+    const headerSource = asRawRecord(config.headers);
+    if (headerSource) {
+      for (const [key, value] of Object.entries(headerSource)) {
         if (typeof value === 'string' && !['Accept-Encoding', 'Connection'].includes(key)) {
           headers[key] = value;
         }
@@ -176,7 +167,7 @@ async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpRespons
       responseData = response.body;
     }
 
-    const axiosResponse = {
+    const axiosResponse: AxiosResponse = {
       data: responseData,
       status: response.status,
       statusText: response.status >= 200 && response.status < 300 ? 'OK' : 'Error',
@@ -186,20 +177,20 @@ async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpRespons
 
     const validateStatus = config.validateStatus || ((s: number) => s >= 200 && s < 300);
     if (!validateStatus(response.status)) {
-      const error = new Error(`Request failed with status code ${response.status}`) as Error & { response?: PluginHttpResponseLike };
+      const error = new Error(`Request failed with status code ${response.status}`) as Error & { response?: AxiosResponse };
       error.response = axiosResponse;
       throw error;
     }
 
     return axiosResponse;
   } catch (e: unknown) {
-    const errRecord = e && typeof e === 'object' ? e as Record<string, unknown> : null;
+    const errRecord = asRawRecord(e);
     if (errRecord?.response) throw e;
     const errMsg = errRecord && typeof errRecord.message === 'string' && errRecord.message
       ? errRecord.message
       : (typeof e === 'string' ? e : JSON.stringify(e)?.substring(0, 200)) || 'Tauri backend request failed';
     log(`[proxyAxios] 请求失败: ${errMsg}, url=${config.url?.substring(0, 80)}`);
-    const error = new Error(errMsg) as Error & { config?: PluginHttpConfig };
+    const error = new Error(errMsg) as Error & { config?: InternalAxiosRequestConfig };
     error.config = config;
     throw error;
   }
@@ -207,7 +198,7 @@ async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpRespons
 
 // ==================== MusicFree 包注入（与 plugin.ts 第15~46行完全一致）====================
 
-const tauriAdapterBoundary = tauriAdapter as unknown as AxiosAdapter;
+const tauriAdapterBoundary: AxiosAdapter = tauriAdapter;
 const proxyAxios = axios.create({
   adapter: tauriAdapterBoundary,
 });

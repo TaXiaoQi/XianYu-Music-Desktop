@@ -1,5 +1,6 @@
 
 import { getStoredPlugins, pluginSearch, canPlayMusic, pluginGetMusicInfo } from './pluginEngine';
+import { asRawRecord } from './pluginRawData';
 import { resolveLxUrlForSingleQuality } from './lxUrlResolver';
 import { lxSearch } from './lxMusicSdkSearch';
 import type { LxSearchResultItem } from './lxMusicSdkBase';
@@ -483,7 +484,7 @@ async function probePluginAlive(source: PluginSource, keyword: string): Promise<
         types: [],
       };
       const r = await withProbeTimeout(
-        resolveLxUrlForSingleQuality(source, lxSource, songInfo as unknown as Record<string, unknown>, '128k'),
+        resolveLxUrlForSingleQuality(source, lxSource, asRawRecord(songInfo) ?? {}, '128k'),
         ALIVE_PROBE_TIMEOUT_MS,
       );
       alive = Boolean(r?.url);

@@ -73,7 +73,7 @@ export function useStatisticsLeaderboard(options: UseStatisticsLeaderboardOption
     try {
       lbTrace.push(`${new Date().toISOString().slice(11, 23)} ${msg}`);
       if (lbTrace.length > 40) lbTrace.shift();
-      (window as unknown as { __lbTrace?: string[] }).__lbTrace = lbTrace;
+      (window as Window & { __lbTrace?: string[] }).__lbTrace = lbTrace;
     } catch { /* 诊断埋点绝不能影响业务 */ }
   };
   lbDebug(`init period=${currentPeriod.value} loading=${leaderboardLoading.value}`);

@@ -7,6 +7,10 @@ export type SyncSongType = 'local' | 'online';
 export interface SyncSongPayload extends Song {
   syncType?: SyncSongType;
   song_hash?: string;
+  /** 在线歌曲同步附加的音乐信息 / 封面 / 来源（移动端兼容字段） */
+  musicInfo?: Record<string, unknown>;
+  coverUrl?: string;
+  source?: string;
 }
 
 export interface SyncResult {

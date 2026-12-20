@@ -1,11 +1,12 @@
 
 import type { QualityKey, Song } from '../../types';
+import { toLxSearchResultItem, toLxSourceId } from './lxResultGuards';
 import {
   normalizeQualityKey,
   qualityKeyToLxQuality,
 } from '../../types';
 import type { PluginSource } from '../../types';
-import { getCachedLxSong } from './lxSongCache';
+import { getCachedLxSong, type CachedLxSong } from './lxSongCache';
 import type { LxSearchResultItem } from './lxMusicSdk';
 import { lxPluginGetMusicUrl } from './lxPluginEngine';
 import { lxPlugins } from './lxPluginEngineBase';
@@ -119,10 +120,12 @@ export function resolveLxCachedInfo(
   song: Song,
   lxSource: string,
   songmid: string,
-): LxSearchResultItem | null {
-  const persistedInfo = song.rawData?.source === lxSource ? song.rawData : null;
+): CachedLxSong | null {
+  const persistedInfo = song.rawData?.source === lxSource
+    ? toLxSearchResultItem(song.rawData, { songmid }, toLxSourceId(lxSource))
+    : null;
   const cached = getCachedLxSong(lxSource, songmid) ?? persistedInfo;
-  if (cached) return cached as unknown as LxSearchResultItem;
+  if (cached) return cached;
 
   const lxSong = song as Song & LxExtraSongFields;
   if (lxSong._hash || lxSong._types || lxSong._copyrightId || lxSong._strMediaMid) {
@@ -151,7 +154,7 @@ export function buildLxSongInfo(
   song: Song,
   songmid: string,
   lxSource: string,
-  cachedInfo: LxSearchResultItem | null,
+  cachedInfo: Partial<LxSearchResultItem> | null,
 ): Record<string, unknown> {
   const lxSong = song as Song & LxExtraSongFields;
   const normalizedTypes = normalizeLxTypes(

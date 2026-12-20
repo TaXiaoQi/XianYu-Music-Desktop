@@ -174,7 +174,7 @@ export function createOnlinePlaybackFailureController(
       source_type: 'plugin',
       remote_source_id: `plugin://${item.platform}/${item.id}`,
       rawData: item,
-    } as unknown as Song;
+    };
   };
 
   const searchOnePlugin = async (plugin: PluginSource, keyword: string): Promise<PluginSearchResult[]> => {

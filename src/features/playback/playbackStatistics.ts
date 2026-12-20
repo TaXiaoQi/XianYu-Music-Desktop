@@ -2,6 +2,7 @@ import {watch, type Ref} from 'vue';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import type {AudioOutputStatus} from '../../services/tauri/contracts';
 import type {Song} from '../../types';
+import type { UserBehaviorReport } from '../../services/domain/usageStatsReport';
 
 export interface PlaybackStatisticsDeps {
   volume: Ref<number>;
@@ -9,7 +10,7 @@ export interface PlaybackStatisticsDeps {
   getCurrentSong: () => Song | null;
   getUser: () => { ciyuanxi_id?: string | number | null; id?: string | number | null } | null | undefined;
   setActiveOutputMode: (mode: AudioOutputStatus['active_output_mode']) => void;
-  reportBehavior: (payload: Record<string, unknown>) => void;
+  reportBehavior: (payload: UserBehaviorReport) => void;
   recordPlay: (payload: {
     songPath: string;
     listenedMs: number;

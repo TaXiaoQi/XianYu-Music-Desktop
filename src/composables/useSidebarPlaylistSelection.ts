@@ -67,7 +67,7 @@ export function useSidebarPlaylistSelection(options: UseSidebarPlaylistSelection
     return true;
   };
 
-  const handlePlaylistClick = (event: MouseEvent, id: string): void => {
+  const handlePlaylistClick = (event: MouseEvent | undefined, id: string): void => {
     event?.stopPropagation();
     void openHomePlaylist(id);
 
