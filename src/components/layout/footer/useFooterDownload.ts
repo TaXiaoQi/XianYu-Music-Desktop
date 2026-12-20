@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { errorMessageText } from '../../../utils/errorMessage';
 
 import { useBilibiliVideoBackground } from '../../../composables/useBilibiliVideoBackground';
 import { useDownloadDialog } from '../../../composables/useDownloadDialog';
@@ -216,9 +217,10 @@ export const useFooterDownload = ({
       }
       if (!savedPath) throw (lastError instanceof Error ? lastError : new Error('下载失败'));
       showToast(`MV 已下载：${fileName}`, 'success');
-    } catch (e: any) {
-      console.warn('[MV] 视频下载失败:', e?.message || e);
-      showToast(e?.message || 'MV 下载失败', 'error');
+    } catch (e: unknown) {
+      const msg = errorMessageText(e);
+      console.warn('[MV] 视频下载失败:', msg);
+      showToast(msg || 'MV 下载失败', 'error');
     } finally {
       isMvVideoDownloading.value = false;
     }

@@ -2,6 +2,7 @@ import { ref, type Ref } from "vue";
 
 import type { Song } from "../types";
 import { useToast } from "./toast";
+import { errorMessageText } from "../utils/errorMessage";
 import {
     checkDownloadExists,
     getDownloadRecord,
@@ -149,8 +150,8 @@ export function useSongContextActions({
                 rawData: artist.rawData,
                 platformId: artist.platformId || artist.id,
             });
-        } catch (e: any) {
-            showToast(`查看歌手失败: ${e?.message || e}`, "error");
+        } catch (e: unknown) {
+            showToast(`查看歌手失败: ${errorMessageText(e)}`, "error");
         }
     };
 
@@ -192,8 +193,8 @@ export function useSongContextActions({
                 rawData: album.rawData,
                 platformId: album.platformId || album.id,
             });
-        } catch (e: any) {
-            showToast(`查看专辑失败: ${e?.message || e}`, "error");
+        } catch (e: unknown) {
+            showToast(`查看专辑失败: ${errorMessageText(e)}`, "error");
         }
     };
 

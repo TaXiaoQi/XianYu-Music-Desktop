@@ -12,6 +12,7 @@ import { playlistImportApi } from '../tauri/playlistImportApi';
 import { looksLikeSheetLinkOrId, sourceMatchesHostPlatform } from './pluginCatalogSearch';
 import { hasEnabledLxPluginFor, type HostDirectPlatform } from './lxPluginGate';
 import type { PluginSearchResult, PluginSource } from '../../types';
+import { errorMessageText } from '../../utils/errorMessage';
 
 // ==================== Re-export（向后兼容入口） ====================
 export type {
@@ -256,8 +257,8 @@ async function importPlaylistExactFromPlugins(
     try {
       const result = await importPlaylistFromMusicFreePlugin(p, keyword);
       if (result.songs.length > 0) return result;
-    } catch (e: any) {
-      console.warn(`[${p.name}] 自动识别精确导入失败:`, e?.message || e);
+    } catch (e: unknown) {
+      console.warn(`[${p.name}] 自动识别精确导入失败:`, errorMessageText(e));
     }
   }
   throw new Error('无法识别歌单链接，请选择对应音源后重试，或直接粘贴分享链接');
@@ -281,8 +282,8 @@ async function importPlaylistFromMatchingPlugins(
     try {
       const result = await importPlaylistFromMusicFreePlugin(p, keyword);
       if (result.songs.length > 0) return result;
-    } catch (e: any) {
-      console.warn(`[${p.name}] ${source} 音源歌单导入失败:`, e?.message || e);
+    } catch (e: unknown) {
+      console.warn(`[${p.name}] ${source} 音源歌单导入失败:`, errorMessageText(e));
     }
   }
   return null;

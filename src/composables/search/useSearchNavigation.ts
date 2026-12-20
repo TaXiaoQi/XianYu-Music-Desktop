@@ -7,6 +7,7 @@ import { openOnlineDetail } from '../../features/onlineDetail/store';
 import { useLibraryStore } from '../../features/library/store';
 import { useAddToPlaylistDialog } from '../../features/collections/addToPlaylistDialog';
 import { useToast } from '../toast';
+import { errorMessageText } from '../../utils/errorMessage';
 import type { CatalogGridEntry } from './useSearchResults';
 import type { SearchSources } from './useSearchSources';
 
@@ -65,8 +66,8 @@ export function useSearchNavigation(options: { sources: SearchSources }) {
           platformId: artist.platformId || artist.id,
           engineType: 'musicfree',
         });
-      } catch (e: any) {
-        showToast(`查看歌手失败: ${e?.message || e}`, 'error');
+      } catch (e: unknown) {
+        showToast(`查看歌手失败: ${errorMessageText(e)}`, 'error');
       }
       return;
     }
@@ -105,8 +106,8 @@ export function useSearchNavigation(options: { sources: SearchSources }) {
           platformId: album.platformId || album.id,
           engineType: 'musicfree',
         });
-      } catch (e: any) {
-        showToast(`查看专辑失败: ${e?.message || e}`, 'error');
+      } catch (e: unknown) {
+        showToast(`查看专辑失败: ${errorMessageText(e)}`, 'error');
       }
       return;
     }

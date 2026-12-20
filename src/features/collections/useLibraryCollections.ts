@@ -63,7 +63,7 @@ export function useLibraryCollections() {
 
   const setPlaylistSource = (
     playlistId: string,
-    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: any } | null,
+    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null,
   ) => store.setPlaylistSource(playlistId, source);
 
   const applySourceSync = (playlistId: string, sourceSongs: Song[], fullSync: boolean) =>

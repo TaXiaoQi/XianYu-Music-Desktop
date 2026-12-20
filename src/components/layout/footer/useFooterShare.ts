@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
+import { errorMessageText } from '../../../utils/errorMessage';
 
 import { usePlaybackStore } from '../../../features/playback/store';
 import { useSettingsStore } from '../../../features/settings/store';
@@ -91,8 +92,8 @@ export const useFooterShare = ({
       } else {
         showToast('生成分享链接失败', 'error');
       }
-    } catch (e: any) {
-      showToast(e?.message || '生成分享链接失败', 'error');
+    } catch (e: unknown) {
+      showToast(errorMessageText(e) || '生成分享链接失败', 'error');
     } finally {
       isShareLoading.value = false;
     }

@@ -4,6 +4,7 @@ import { defineStore } from 'pinia';
 import type { PlaylistSortMode } from '../../services/storage/playerStorage';
 import type { HistoryItem, Playlist, Song } from '../../types';
 import type { OnlineDetailContext } from '../onlineDetail/store';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import { localStore } from '../../services/storage/localStore';
 import { useLibraryStore } from '../library/store';
 
@@ -54,13 +55,13 @@ export const buildOnlineCollectionKey = (
 
 /** 尽力从原始数据里解析出平台侧合集 id。 */
 export const resolveOnlineCollectionPlatformId = (
-  ctx: { type: 'playlist' | 'album' | 'artist' | 'user'; rawData?: any; platformId?: string },
+  ctx: { type: 'playlist' | 'album' | 'artist' | 'user'; rawData?: unknown; platformId?: string },
 ): string => {
   const explicitId = ctx.platformId !== undefined ? String(ctx.platformId).trim() : '';
   if (explicitId !== '') return explicitId;
 
-  const raw = ctx.rawData;
-  if (!raw || typeof raw !== 'object') {
+  const raw = asRawRecord(ctx.rawData);
+  if (!raw) {
     return '';
   }
 
@@ -82,7 +83,7 @@ export const buildSheetCacheKey = (ctx: {
   lxSourceId?: string | null;
   pluginSource?: { id: string } | null;
   type: 'playlist' | 'album' | 'artist' | 'user';
-  rawData?: any;
+  rawData?: unknown;
   platformId?: string;
   title?: string;
 }): string => {
@@ -237,7 +238,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   }; // 设置封面结束
   const setPlaylistSource = (
     id: string,
-    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: any } | null,
+    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null,
   ) => {
     const target = locatePlaylist(id);
     if (!target) {

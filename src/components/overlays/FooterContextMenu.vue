@@ -2,6 +2,7 @@
 // 底栏歌曲右键菜单：本地歌曲走本地导航/歌曲信息，在线歌曲走插件检索打开详情页。
 // 面板外观与入场动画走 Footer 专属主题（无弹出过渡包裹，关闭即卸载）。
 import { computed, ref, type Component } from 'vue';
+import { errorMessageText } from '../../utils/errorMessage';
 import { useRouter } from 'vue-router';
 import { Disc3, FileText, Folder, Heart, Image, Info, Plus, UserRound, Video } from 'lucide-vue-next';
 
@@ -185,8 +186,8 @@ const openWebDetail = async (flavor: DetailFlavor, track: Song) => {
       rawData: album.rawData,
       platformId: album.platformId || album.id,
     });
-  } catch (err: any) {
-    flash(`${forArtist ? '查看歌手失败' : '查看专辑失败'}: ${err?.message || err}`, 'error');
+  } catch (err: unknown) {
+    flash(`${forArtist ? '查看歌手失败' : '查看专辑失败'}: ${errorMessageText(err)}`, 'error');
   }
 };
 

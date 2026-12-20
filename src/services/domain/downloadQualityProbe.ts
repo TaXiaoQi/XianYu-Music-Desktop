@@ -15,6 +15,7 @@ import {
   resolvePluginAudioForQuality,
 } from './downloadQualityResolver';
 import { errorText } from '../tauri/invoke';
+import { errorMessageText } from '../../utils/errorMessage';
 
 export interface ProbeQualityResult {
   available: QualityKey[];
@@ -52,8 +53,8 @@ export async function probeDownloadableQualities(
     ctx = isPlugin
       ? await preparePluginResolveContext(song, '320k')
       : await prepareResolveContext(song, '320k');
-  } catch (e: any) {
-    console.warn('[Probe] 构造解析上下文失败:', e?.message || e);
+  } catch (e: unknown) {
+    console.warn('[Probe] 构造解析上下文失败:', errorMessageText(e));
     return empty;
   }
   if (!ctx) return empty;
@@ -127,7 +128,7 @@ export async function probeDownloadableQualities(
             throw new Error(sandboxErr);
           }
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         const msg = errorText(e);
         console.warn(`[Probe] ${q} 探测失败:`, msg);
         if (/请求过于频繁|rate.?limit|too many requests|频繁|frequent/i.test(msg)) {

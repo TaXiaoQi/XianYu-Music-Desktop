@@ -75,7 +75,7 @@ export const localStore = {
 
         try {
             localStorage.setItem(key, JSON.stringify(value));
-        } catch (error: any) {
+        } catch (error: unknown) {
             if (!isQuotaExceeded(error)) {
                 throw error;
             }

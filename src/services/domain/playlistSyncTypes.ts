@@ -40,7 +40,7 @@ export interface FileSyncPlaylistData {
   renamedAt?: number;
   sourcePluginId?: string;
   sourceUrl?: string;
-  sourceRaw?: any;
+  sourceRaw?: unknown;
   songs: SyncSongPayload[];
   deletedSongPaths?: string[];
 }
@@ -65,7 +65,7 @@ export interface FileSyncDownloadData {
     renamedAt?: number;
     sourcePluginId?: string;
     sourceUrl?: string;
-    sourceRaw?: any;
+    sourceRaw?: unknown;
     songs: SyncSongPayload[];
     deletedSongPaths?: string[];
   }>;

@@ -1,4 +1,5 @@
 import { ref, type Ref } from "vue";
+import { errorMessageText } from '../utils/errorMessage';
 import { storeToRefs } from "pinia";
 
 import { removalApi } from "../services/tauri/removalApi";
@@ -398,8 +399,8 @@ export function useHomeBatchActions(input: HomeBatchActionsContext) {
             );
             isMoveDialogShown.value = false;
             clearPickedState();
-        } catch (error: any) {
-            notify(`移动失败: ${error?.message || error}`, "error");
+        } catch (error: unknown) {
+            notify(`移动失败: ${errorMessageText(error)}`, "error");
         }
     }
 

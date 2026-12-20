@@ -189,7 +189,7 @@ const onBetaImageChange = async (event: Event) => {
           break;
         }
         betaImages.value.push(dataUrl);
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (!isCurrent()) return;
         showToast(errorText(error) || '附件处理失败', 'error');
       }

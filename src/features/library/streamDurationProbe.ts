@@ -2,6 +2,8 @@ import type { Playlist, Song } from '../../types';
 import { parseIntervalToSeconds } from '../../utils/remoteSong';
 import { cacheLxSong, getCachedLxSong } from '../../services/domain/lxSongCache';
 import { lxSearch, txBatchTrackInterval } from '../../services/domain/lxMusicSdk';
+import type { LxSearchResultItem } from '../../services/domain/lxMusicSdk';
+import { errorMessageText } from '../../utils/errorMessage';
 import type { LxSourceId } from '../../services/domain/lxMusicSdkTypes';
 
 const LX_SCHEME = 'lx://';
@@ -123,8 +125,8 @@ export const createPlaylistDurationFixer = (deps: DurationFixerDeps) => {
             const response = await lxSearch(candidateSource, keyword, 1, 10);
             candidates = response?.list ?? [];
             break;
-          } catch (error: any) {
-            const message = String(error?.message ?? error ?? '');
+          } catch (error: unknown) {
+            const message = error == null ? '' : errorMessageText(error);
             if (/404|403|405|not found|forbidden|method not allowed/i.test(message)) {
               candidates = [];
               break;
@@ -158,7 +160,7 @@ export const createPlaylistDurationFixer = (deps: DurationFixerDeps) => {
       const seconds = parseIntervalToSeconds(hit.interval);
       if (seconds <= 0) return;
 
-      cacheLxSong({ interval: hit.interval, songmid: hit.songmid || '', source: hit.source } as any);
+      cacheLxSong({ interval: hit.interval, songmid: hit.songmid || '', source: hit.source } as unknown as LxSearchResultItem);
       deps.applyDuration(song.path, seconds);
     } catch {
       // 探测失败静默忽略

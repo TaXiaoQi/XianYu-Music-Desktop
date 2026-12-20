@@ -9,6 +9,7 @@ import { useLibraryCollections } from '../../features/collections/useLibraryColl
 import { useCoverCache } from '../../composables/useCoverCache';
 import { getDisplayCoverUrl } from '../../utils/coverProxy';
 import { useLibraryStore } from '../../features/library/store';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import { useScrollShrinkHeader } from '../../composables/useScrollShrinkHeader';
 import type { FavoriteCollectionEntry } from '../../features/collections/store';
 import SortModeIcon from '../common/SortModeIcon.vue';
@@ -229,7 +230,10 @@ const resolvePlaylistCover = async (): Promise<string> => {
   const metaFromLookup = libraryStore.songLookup.get(leadTrackPath);
   const metaFromProps = props.songs.find((item) => item.path === leadTrackPath) ?? props.songs[0];
   const metaTrack = metaFromPlaylist ?? metaFromLookup ?? metaFromProps;
-  const onlineCover = metaTrack?.cover_thumb_path || (metaTrack as any)?.coverUrl || '';
+  const metaRecord = asRawRecord(metaTrack);
+  const onlineCover = metaTrack?.cover_thumb_path
+    || (typeof metaRecord?.coverUrl === 'string' ? metaRecord.coverUrl : '')
+    || '';
 
   if (onlineCover) {
     const primed = primeCoverPath(metaTrack?.path || leadTrackPath, onlineCover);
@@ -246,7 +250,10 @@ const resolvePlaylistCover = async (): Promise<string> => {
 
 const resolveSongListCover = async (): Promise<string> => {
   const leadTrack = props.songs[0];
-  const onlineCover = leadTrack.cover_thumb_path || (leadTrack as any)?.coverUrl || '';
+  const leadRecord = asRawRecord(leadTrack);
+  const onlineCover = leadTrack.cover_thumb_path
+    || (typeof leadRecord?.coverUrl === 'string' ? leadRecord.coverUrl : '')
+    || '';
 
   if (onlineCover) {
     const primed = primeCoverPath(leadTrack.path, onlineCover);

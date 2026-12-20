@@ -13,6 +13,7 @@ import { useRouter } from "vue-router";
 import { useHomeNavigation } from "../../composables/useHomeNavigation";
 import { useSongInfoDialog } from "../../composables/useSongInfoDialog";
 import { useToast } from "../../composables/toast";
+import { errorMessageText } from "../../utils/errorMessage";
 import { useAddToPlaylistDialog } from "../../features/collections/addToPlaylistDialog";
 import {
     getSongAlbumKey,
@@ -310,8 +311,8 @@ const handleOnlineViewArtist = async (song: Song) => {
             platformId: artist.platformId || artist.id,
         });
         closePlayerDetail();
-    } catch (e: any) {
-        showToast(`查看歌手失败: ${e?.message || e}`, "error");
+    } catch (e: unknown) {
+        showToast(`查看歌手失败: ${errorMessageText(e)}`, "error");
     }
 };
 
@@ -350,8 +351,8 @@ const handleOnlineViewAlbum = async (song: Song) => {
             platformId: album.platformId || album.id,
         });
         closePlayerDetail();
-    } catch (e: any) {
-        showToast(`查看专辑失败: ${e?.message || e}`, "error");
+    } catch (e: unknown) {
+        showToast(`查看专辑失败: ${errorMessageText(e)}`, "error");
     }
 };
 

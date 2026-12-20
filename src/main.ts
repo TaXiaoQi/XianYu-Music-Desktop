@@ -85,7 +85,7 @@ const showFatalError = (title: string, error: unknown) => {
 
   let diagnosticDump = ''
   try {
-    const lbTrace = (window as any).__lbTrace
+    const lbTrace = (window as Window & { __lbTrace?: unknown }).__lbTrace
     if (Array.isArray(lbTrace) && lbTrace.length > 0) {
       diagnosticDump = `\n\nleaderboard trace:\n${lbTrace.join('\n')}`
     }
@@ -137,9 +137,15 @@ installCriticalFirstPaintSync(router)
 // 宿主不可用时自动降级 TS 表，不阻塞启动）。
 startCoreQualityWarm()
 
+interface ComponentChainNode {
+  $?: ComponentChainNode
+  type?: { __name?: string; name?: string } | null
+  parent?: ComponentChainNode | null
+}
+
 const formatComponentChain = (instance: unknown): string => {
   const names: string[] = []
-  let current: any = instance
+  let current = instance as ComponentChainNode | null | undefined
   if (current && current.$) current = current.$
   while (current) {
     const type = current.type

@@ -18,14 +18,14 @@ export interface PluginEngineLogContract {
 export interface PluginEngineLoadResultContract {
   ok: boolean;
   error: string | null;
-  metadata: any | null;
+  metadata: unknown | null;
   logs: PluginEngineLogContract[];
 }
 
 export interface PluginEngineCallResultContract {
   ok: boolean;
   error: string | null;
-  data: any;
+  data: unknown;
   logs: PluginEngineLogContract[];
 }
 

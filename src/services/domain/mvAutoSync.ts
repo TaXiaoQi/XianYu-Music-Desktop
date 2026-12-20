@@ -191,8 +191,11 @@ function isTrustworthyEstimateLocal(estimate: MvSyncEstimate | null): estimate i
 }
 
 async function decodeAnalysisSamples(bytes: ArrayBuffer): Promise<Float32Array | null> {
-  const AudioCtx: typeof OfflineAudioContext | undefined =
-    (globalThis as any).OfflineAudioContext ?? (globalThis as any).webkitOfflineAudioContext;
+  const scope = globalThis as typeof globalThis & {
+    OfflineAudioContext?: typeof OfflineAudioContext;
+    webkitOfflineAudioContext?: typeof OfflineAudioContext;
+  };
+  const AudioCtx = scope.OfflineAudioContext ?? scope.webkitOfflineAudioContext;
   if (!AudioCtx) return null;
   try {
     const context = new AudioCtx(1, 1, ANALYSIS_SAMPLE_RATE);

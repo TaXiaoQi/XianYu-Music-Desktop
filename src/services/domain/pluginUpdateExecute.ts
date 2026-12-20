@@ -1,4 +1,5 @@
 import type { PluginSource } from '../../types';
+import { errorMessageText } from '../../utils/errorMessage';
 import type { PluginUpdateCheckResult, PluginUpdateServiceDeps } from './pluginUpdateTypes';
 import { readPluginIdAliases, writePluginIdAliases } from './pluginEngineBase';
 import { addDownloadSkipIds, isPluginSynced, removeSyncedPluginIds } from './pluginSyncState';
@@ -76,9 +77,10 @@ export function createPluginUpdateExecutor(deps: PluginUpdateServiceDeps) {
 
       log(`[performPluginUpdate] ${source.name} 更新成功: ${source.version} → ${newSource.version}`);
       return { success: true, newSource, message: `${source.name} 已更新到 ${newSource.version}` };
-    } catch (e: any) {
-      log(`[performPluginUpdate] ${source.name} 更新失败: ${e?.message || e}`);
-      return { success: false, newSource: null, message: `更新失败: ${e?.message || e}` };
+    } catch (e: unknown) {
+      const message = errorMessageText(e);
+      log(`[performPluginUpdate] ${source.name} 更新失败: ${message}`);
+      return { success: false, newSource: null, message: `更新失败: ${message}` };
     }
   };
 

@@ -1,4 +1,5 @@
 import { watch, type Ref } from 'vue';
+import { errorMessageText } from '../../../utils/errorMessage';
 
 import {
   useBilibiliVideoBackground,
@@ -42,9 +43,10 @@ export const useFooterMv = ({
     closeFooterTools();
     try {
       await videoBackground.toggle(currentSong.value);
-    } catch (e: any) {
-      console.warn('[MV] 切换失败:', e?.message || e);
-      showToast(e?.message || 'MV 打开失败', 'error');
+    } catch (e: unknown) {
+      const msg = errorMessageText(e);
+      console.warn('[MV] 切换失败:', msg);
+      showToast(msg || 'MV 打开失败', 'error');
     }
   };
 

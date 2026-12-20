@@ -4,13 +4,15 @@ import { importResultToSongs } from '../services/domain/playlistSourceUpdate';
 import { matchSongsToLocalLibrary, type ImportedPlaylist } from '../services/domain/backupImport';
 import type { PreparedPluginBackupImport } from '../services/domain/pluginBackupImport';
 import { cacheLxSong } from '../services/domain/lxSongCache';
+import type { LxSearchResultItem } from '../services/domain/lxMusicSdk';
+import { asRawRecord } from '../services/domain/pluginRawData';
 import { useLibraryStore } from '../features/library/store';
 import { useToast } from './toast';
 
 type CreatePlaylistFn = (name: string, initialSongs?: string[], fullSongs?: Song[]) => string | null;
 
 interface SetPlaylistSourceFn {
-  (id: string, source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: any } | null): void;
+  (id: string, source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null): void;
 }
 
 interface SidebarImportConfirmersOptions {
@@ -44,25 +46,28 @@ export function useSidebarImportConfirmers({ createPlaylist, setPlaylistSource }
     const songs = importResultToSongs(result.songs);
     const songPaths = songs.map((item) => item.path);
 
+    const rawText = (value: unknown, fallback = ''): string => (
+      typeof value === 'string' ? value : (value == null ? fallback : String(value))
+    );
     songs.forEach((song) => {
-      const raw = song.rawData as any;
-      if (raw && raw.source && raw.songmid) {
+      const raw = asRawRecord(song.rawData);
+      if (raw && typeof raw.source === 'string' && raw.source && raw.songmid) {
         cacheLxSong({
-          name: raw.name || song.name,
-          singer: raw.singer || song.artist,
+          name: rawText(raw.name, song.name),
+          singer: rawText(raw.singer, song.artist),
           albumName: song.album || '',
           albumId: '',
-          songmid: raw.songmid,
+          songmid: rawText(raw.songmid),
           source: raw.source,
-          interval: raw.interval || '',
+          interval: rawText(raw.interval),
           img: song.cover_thumb_path || null,
           types: [],
           _types: {},
-          hash: raw.hash,
-          strMediaMid: raw.strMediaMid,
-          songId: raw.songId,
-          albumMid: raw.albumMid,
-        });
+          hash: raw.hash != null ? rawText(raw.hash) : undefined,
+          strMediaMid: raw.strMediaMid != null ? rawText(raw.strMediaMid) : undefined,
+          songId: typeof raw.songId === 'string' || typeof raw.songId === 'number' ? raw.songId : undefined,
+          albumMid: raw.albumMid != null ? rawText(raw.albumMid) : undefined,
+        } as unknown as LxSearchResultItem);
       }
     });
 

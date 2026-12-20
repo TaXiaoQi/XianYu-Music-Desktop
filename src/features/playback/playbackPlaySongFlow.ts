@@ -424,12 +424,14 @@ export function createPlaySong(deps: PlaySongFlowDeps) {
       const isNetworkAudio = audioFilePath.startsWith('http://') || audioFilePath.startsWith('https://');
 
       if (!isNetworkAudio && audioFilePath.startsWith('lx://')) {
+        const songWithTypes = song as Song & { _types?: unknown };
+        const songRawData = song.rawData as { _types?: unknown } | undefined;
         console.warn('[Audio] lx:// 直链解析失败（audioFilePath 仍为 lx://）:', {
           path: song.path,
           audioFilePath: audioFilePath.slice(0, 150),
           requestedQuality: (playbackStore.sessionQualityOverride || settingsStore.settings.audio.onlineDefaultQuality || '320k'),
           hasRawData: !!song.rawData,
-          hasTypes: !!(song as any)._types || !!(song as any).rawData?._types,
+          hasTypes: !!songWithTypes._types || !!songRawData?._types,
         });
         await handleOnlinePlaybackFailure(song, options, requestId, shouldFadeOnSwitch);
         return;

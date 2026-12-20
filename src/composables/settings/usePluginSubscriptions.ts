@@ -13,6 +13,7 @@ import {
 import { deleteCloudSubscriptions } from '../../services/domain/pluginSync';
 import { addDownloadSkipSubUrls, removeDownloadSkipSubUrls } from '../../services/domain/pluginSyncState';
 import { useToast } from '../toast';
+import { errorMessageText } from '../../utils/errorMessage';
 import { validatePluginUrl } from './usePluginInstall';
 
 interface UsePluginSubscriptionsOptions {
@@ -96,8 +97,8 @@ export function usePluginSubscriptions(options: UsePluginSubscriptionsOptions) {
       } else {
         progress.fail(`从 ${sub.name} 安装失败: ${result.errors[0] || '无可安装插件'}`);
       }
-    } catch (e: any) {
-      progress.fail(`同步失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      progress.fail(`同步失败: ${errorMessageText(e)}`);
     } finally {
       isPluginBusy.value = false;
       progress.close();
@@ -134,8 +135,8 @@ export function usePluginSubscriptions(options: UsePluginSubscriptionsOptions) {
         `同步完成: 共安装 ${res.totalInstalled} 个插件${res.failedSubs ? `，${res.failedSubs} 个订阅失败` : ''}`,
         res.failedSubs ? 'info' : 'success',
       );
-    } catch (e: any) {
-      progress.fail(`同步失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+      progress.fail(`同步失败: ${errorMessageText(e)}`);
     } finally {
       syncingAll.value = false;
       progress.close();

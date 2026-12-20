@@ -1,4 +1,5 @@
 import { useToast } from '../../composables/toast';
+import { errorMessageText } from '../../utils/errorMessage';
 import { useSettings } from '../../features/settings/useSettings';
 import type { PluginSource } from '../../types';
 import { pluginApi } from '../tauri/pluginApi';
@@ -83,9 +84,9 @@ export async function importPluginScriptsFromPaths(paths: string[]): Promise<voi
         names.push(fileName);
         showToast(`成功安装插件: ${fileName}`, 'success');
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       failCount++;
-      showToast(`${fileName}: ${e?.message || '安装失败'}`, 'error');
+      showToast(`${fileName}: ${errorMessageText(e) || '安装失败'}`, 'error');
     }
     processed++;
   }

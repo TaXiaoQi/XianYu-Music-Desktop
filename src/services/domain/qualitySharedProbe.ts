@@ -5,6 +5,7 @@ import {
   probeDownloadableQualities,
 } from './downloadService';
 import { isPluginSong } from './downloadFormat';
+import { errorMessageText } from '../../utils/errorMessage';
 import {
   ResolveDownloadContext,
   PluginResolveContext,
@@ -77,8 +78,8 @@ function launchProbeRound(
           notifyProbeListeners(probe);
         },
       });
-    } catch (e: any) {
-      console.warn('[SharedProbe] 音质探测失败:', e?.message || e);
+    } catch (e: unknown) {
+      console.warn('[SharedProbe] 音质探测失败:', errorMessageText(e));
     } finally {
       probe.done = true;
       probe.seeded = false;
@@ -241,8 +242,8 @@ export async function ensureProbeRequestedUrls(
               probe.resolvedUrls[r.quality] = r.url;
             }
             notifyProbeListeners(probe);
-          } catch (e: any) {
-            console.warn(`[SharedProbe] 补解析 ${q} 失败:`, e?.message || e);
+          } catch (e: unknown) {
+            console.warn(`[SharedProbe] 补解析 ${q} 失败:`, errorMessageText(e));
           }
         }
       }));

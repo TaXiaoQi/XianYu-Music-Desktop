@@ -5,6 +5,7 @@ import { useLibraryCollections } from '../../features/collections/useLibraryColl
 import { useLyrics } from '../../composables/lyrics';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { useSettings } from '../../features/settings/useSettings';
+import { errorMessageText } from '../../utils/errorMessage';
 
 import { usePluginHostStore } from '../../features/pluginHost/store';
 import { useRenderingPower } from '../../composables/renderingPower';
@@ -308,9 +309,10 @@ const selectQuality = async (qualityKey: string) => {
     showQualityMenu.value = false;
     try {
       await videoBackground.setQuality(qualityKey);
-    } catch (e: any) {
-      console.warn('[MV] 画质切换失败:', e?.message || e);
-      showToast(e?.message || '画质切换失败', 'error');
+    } catch (e: unknown) {
+      const message = errorMessageText(e);
+      console.warn('[MV] 画质切换失败:', message);
+      showToast(message || '画质切换失败', 'error');
     }
     return;
   }
@@ -402,7 +404,7 @@ const {
   handleVolumeEnter,
   handleVolumeLeave,
 } = useFooterVolumeDrag({
-  setVolume: (volume) => handleVolume({ target: { value: volume.toString() } } as any),
+  setVolume: (volume) => handleVolume({ target: { value: volume.toString() } } as unknown as Event),
   onPointerEnter: () => handleFooterMouseEnter(),
   onResumeIdle: () => startIdleTimer(),
 });
