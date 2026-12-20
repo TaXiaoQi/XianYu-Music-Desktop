@@ -1,4 +1,4 @@
-import { watch } from 'vue';
+import { getCurrentScope, onScopeDispose, watch } from 'vue';
 
 import { useI18n } from './index';
 import { toEnglish } from './english';
@@ -52,9 +52,14 @@ function translateSource(source: string, language: AppLanguage): string {
   return source;
 }
 
-function translateTextNode(node: Text, language: AppLanguage, force = false): void {
+function translateTextNode(
+  node: Text,
+  language: AppLanguage,
+  force = false,
+  skipChecked = false,
+): void {
   const current = node.nodeValue ?? '';
-  if (!current.trim() || isInsideSkippedSubtree(node)) return;
+  if (!current.trim() || (!skipChecked && isInsideSkippedSubtree(node))) return;
 
   const previouslyApplied = appliedText.get(node);
   if (!force && previouslyApplied === current) return;
@@ -69,8 +74,13 @@ function translateTextNode(node: Text, language: AppLanguage, force = false): vo
     }
   }
 
-  const source = originalText.get(node);
-  if (!source) return;
+  let source = originalText.get(node);
+  if (!source) {
+    // 基准语言下未运行观察器时新增的节点没有 original 记录，全量重译时以当前中文补登记
+    if (!hasHan(current)) return;
+    originalText.set(node, current);
+    source = current;
+  }
   const translated = translateSource(source, language);
   if (translated === current) {
     appliedText.delete(node);
@@ -114,8 +124,12 @@ function translateElementAttributes(
       }
     }
 
-    const source = originals.get(attribute);
-    if (!source) continue;
+    let source = originals.get(attribute);
+    if (!source) {
+      if (!hasHan(current)) continue;
+      originals.set(attribute, current);
+      source = current;
+    }
     const translated = translateSource(source, language);
     if (translated === current) {
       applied.delete(attribute);
@@ -161,7 +175,7 @@ function translateSubtree(root: Node, language: AppLanguage, force = false): voi
 
   let current = walker.nextNode();
   while (current) {
-    translateTextNode(current as Text, language, force);
+    translateTextNode(current as Text, language, force, true);
     current = walker.nextNode();
   }
 }
@@ -169,32 +183,82 @@ function translateSubtree(root: Node, language: AppLanguage, force = false): voi
 export function useGlobalInterfaceLanguage(): void {
   const { language } = useI18n();
   let observer: MutationObserver | null = null;
+  let rafId: number | null = null;
+  let pendingMutations: MutationRecord[] = [];
+  let activeLanguage: AppLanguage = 'zh-CN';
   let hasScannedDocument = false;
+
+  const flushMutations = () => {
+    rafId = null;
+    const mutations = pendingMutations;
+    pendingMutations = [];
+    if (!observer || activeLanguage === 'zh-CN') return;
+
+    const seenTextNodes = new Set<Text>();
+    const seenElements = new Set<Element>();
+    for (const mutation of mutations) {
+      if (mutation.type === 'characterData') {
+        const textNode = mutation.target as Text;
+        if (seenTextNodes.has(textNode)) continue;
+        seenTextNodes.add(textNode);
+        translateTextNode(textNode, activeLanguage);
+        continue;
+      }
+      if (mutation.type === 'attributes') {
+        const element = mutation.target as Element;
+        if (seenElements.has(element)) continue;
+        seenElements.add(element);
+        translateElementAttributes(element, activeLanguage);
+        continue;
+      }
+      for (const added of mutation.addedNodes) {
+        if (added.nodeType === Node.TEXT_NODE) {
+          const textNode = added as Text;
+          if (seenTextNodes.has(textNode)) continue;
+          seenTextNodes.add(textNode);
+          translateTextNode(textNode, activeLanguage);
+        } else {
+          translateSubtree(added, activeLanguage);
+        }
+      }
+    }
+  };
+
+  const scheduleFlush = () => {
+    if (rafId !== null) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      flushMutations();
+      return;
+    }
+    rafId = requestAnimationFrame(flushMutations);
+  };
+
+  const cancelScheduledFlush = () => {
+    if (rafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    pendingMutations = [];
+  };
 
   const stopObserver = () => {
     observer?.disconnect();
     observer = null;
+    cancelScheduledFlush();
   };
 
-  const startObserver = (activeLanguage: AppLanguage) => {
+  const startObserver = (nextLanguage: AppLanguage) => {
     stopObserver();
+    activeLanguage = nextLanguage;
+    if (typeof document === 'undefined' || !document.body) return;
     translateSubtree(document.body, activeLanguage, hasScannedDocument);
     hasScannedDocument = true;
+    if (activeLanguage === 'zh-CN') return;
 
     observer = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        if (mutation.type === 'characterData') {
-          translateTextNode(mutation.target as Text, activeLanguage);
-          continue;
-        }
-        if (mutation.type === 'attributes') {
-          translateElementAttributes(mutation.target as Element, activeLanguage);
-          continue;
-        }
-        for (const added of mutation.addedNodes) {
-          translateSubtree(added, activeLanguage);
-        }
-      }
+      if (!observer) return;
+      pendingMutations.push(...mutations);
+      scheduleFlush();
     });
 
     observer.observe(document.body, {
@@ -214,4 +278,8 @@ export function useGlobalInterfaceLanguage(): void {
     },
     { immediate: true },
   );
+
+  if (getCurrentScope()) {
+    onScopeDispose(stopObserver);
+  }
 }

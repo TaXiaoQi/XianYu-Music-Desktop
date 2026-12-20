@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 
 // 项目规则禁止直接引入 @tauri-apps/api/core 的 invoke。
 // 这里用 vi.hoisted 自建 mock 注入，拦截位置与之前完全一致
@@ -41,6 +42,7 @@ async function resetAnnouncementState() {
 
 describe('useAnnouncement 公告检查流程', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     mockInvoke.mockReset();
     localStorage.clear();
   });

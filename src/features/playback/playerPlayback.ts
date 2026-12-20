@@ -435,12 +435,6 @@ export const createPlayerPlayback = ({
       : primeCoverPath(coverLookupPath, song.cover_thumb_path);
     const cachedFullCover = getFullCoverUrl(coverLookupPath);
     const immediateCover = cachedCover || persistedCover;
-    // TODO(cover-diag): 临时诊断，定位起播丢封面后移除
-    console.warn('[cover-diag] 起播封面输入 ' + JSON.stringify({
-      thumb: song.cover_thumb_path ?? null,
-      cachedCover: cachedCover ? `${cachedCover.length}::${cachedCover}` : null,
-      persistedCover: persistedCover ? `${persistedCover.length}::${persistedCover}` : null,
-    }));
     let displayCover = '';
     // 索引封面已回填标记：loadCover 对 cloud:// 走 ensure_cached_path（下载
     // 音频再提封面），慢路径失败返回空时不得清掉索引回填的封面（2026-10
@@ -454,12 +448,6 @@ export const createPlayerPlayback = ({
     // 绕开 asset/CSP/file:// 三层约束。
     const applyCoverDataUrl = (rawPath: string) => {
       void resolveLocalCoverDataUrl(rawPath).then((dataUrl) => {
-        // TODO(cover-diag): 临时诊断，定位起播丢封面后移除
-        console.warn('[cover-diag] data URL 兜底', {
-          input: rawPath.slice(-40),
-          ok: !!dataUrl,
-          len: dataUrl?.length ?? 0,
-        });
         if (!dataUrl) return;
         if (isStaleRequest(requestId, playRequestId, currentSong.value?.path, song.path)) return;
         currentCover.value = dataUrl;
@@ -484,8 +472,6 @@ export const createPlayerPlayback = ({
     if (!immediateCover && coverLookupPath.startsWith('cloud://')) {
       // 网盘曲目实例未带回填字段时，查持久化元数据索引兜底起播封面
       void lookupCloudMeta(coverLookupPath).then((meta) => {
-        // TODO(cover-diag): 临时诊断
-        console.warn('[cover-diag] 索引兜底', { hit: !!meta?.coverPath, cover: meta?.coverPath?.slice(-60) ?? null });
         if (!meta?.coverPath) return;
         if (isStaleRequest(requestId, playRequestId, currentSong.value?.path, song.path)) return;
         song.cover_thumb_path = meta.coverPath;
@@ -510,8 +496,6 @@ export const createPlayerPlayback = ({
         }
 
         const normalizedCover = cover || '';
-        // TODO(cover-diag): 临时诊断
-        console.warn('[cover-diag] 缩略图加载返回', { cover: normalizedCover ? normalizedCover.slice(0, 70) : '(空)' });
         if (normalizedCover) {
           currentCover.value = getDisplayCoverUrl(normalizedCover);
           currentCoverPath.value = song.path;
@@ -1150,9 +1134,25 @@ export const createPlayerPlayback = ({
     isShareLinkPlaybackActive: () => shareLinkPlaybackActive,
   });
 
+  // 事件监听统一登记，dispose 时解绑，避免重复创建实例或重新初始化时叠加监听
+  const playbackEventUnlisteners = new Set<() => void>();
+  let playbackDisposed = false;
+  function listenPlaybackEvent<T>(eventName: string, handler: (event: { payload: T }) => void): void {
+    void listen<T>(eventName, handler)
+      .then((unlisten) => {
+        if (typeof unlisten !== 'function') return;
+        if (playbackDisposed) {
+          unlisten();
+          return;
+        }
+        playbackEventUnlisteners.add(unlisten);
+      })
+      .catch(() => {});
+  }
+
   // 无缝拼接切换生效（后端已开始输出下一首）：采纳预拼接曲目，按来源分支推进队列，
   // 并做与 playSong 成功路径一致的最小状态变更（进度基线/歌词/封面/媒体信息/统计）。
-  listen<{seq: number; durationSecs: number}>('playback:transitioned', (event) => {
+  listenPlaybackEvent<{seq: number; durationSecs: number}>('playback:transitioned', (event) => {
     const pending = pendingGapless;
     pendingGapless = null;
     if (!pending) {
@@ -1223,11 +1223,11 @@ export const createPlayerPlayback = ({
 
     // 链式预拼接「下一首的下一首」
     maybePrepareNextTrack();
-  }).catch(() => {});
+  });
 
   // 后端判定无法拼接（装备缺失/会话不符/采样率声道不一致）：撤回抑制，曲终回落普通自动切歌。
   // 回执路径按后端语义为「被拒预拼接所属的当前曲」；兼容匹配下一首路径以防语义回退。
-  listen<string>('playback:prepare-rejected', (event) => {
+  listenPlaybackEvent<string>('playback:prepare-rejected', (event) => {
     const rejectedPath = event.payload;
     const currentKey = currentSong.value
       ? (currentSong.value.cue_source_path || currentSong.value.path)
@@ -1240,10 +1240,10 @@ export const createPlayerPlayback = ({
       && (pendingGapless.song.cue_source_path || pendingGapless.song.path) === rejectedPath) {
       pendingGapless = null;
     }
-  }).catch(() => {});
+  });
 
   // 在线音频流播放中途下载失败：后端通常表现为自然播完，这里显式接管换源。
-  listen<{url: string; reason?: string}>('online-stream-failed', async (event) => {
+  listenPlaybackEvent<{url: string; reason?: string}>('online-stream-failed', async (event) => {
     const ctx = onlineStreamFailureCtx;
     if (!ctx || !currentSong.value || !isPlaying.value) return;
     if (currentSong.value.path !== ctx.song.path) return;
@@ -1252,10 +1252,10 @@ export const createPlayerPlayback = ({
     onlineStreamFailureCtx = null;
     console.warn(`[Audio] 在线音频流播放中断，尝试自动换源: ${event.payload.reason || '未知原因'}`);
     await handleOnlinePlaybackFailure(ctx.song, ctx.options, ctx.requestId, false);
-  }).catch(() => {});
+  });
 
   // 云端曲目内嵌元数据就绪（封面/歌词/时长）：回填曲库/播放队列，并刷新播放页。
-  listen<{
+  listenPlaybackEvent<{
     cloudPath: string;
     lyricsRaw?: string | null;
     coverPath?: string | null;
@@ -1285,7 +1285,7 @@ export const createPlayerPlayback = ({
     if (meta.lyricsRaw) {
       void loadLyrics();
     }
-  }).catch(() => {});
+  });
 
   const pauseSong = async () => {
     playbackStatisticsController.pauseSession();
@@ -1392,6 +1392,9 @@ export const createPlayerPlayback = ({
   };
 
   const dispose = () => {
+    playbackDisposed = true;
+    for (const unlisten of playbackEventUnlisteners) unlisten();
+    playbackEventUnlisteners.clear();
     playbackRuntimeController.dispose();
     playbackVolumeController.dispose();
     playbackStatisticsController.dispose();

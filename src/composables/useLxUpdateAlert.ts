@@ -30,6 +30,8 @@ const queue = ref<LxUpdateAlert[]>([]);
 const isApplyingUpdate = ref(false);
 const seenFingerprints = new Set<string>();
 let started = false;
+let listenerGeneration = 0;
+let stopCurrentListener: (() => void) | null = null;
 
 const lxUpdateAlertVisible = computed(() => queue.value.length > 0);
 const currentLxUpdateAlert = computed(() => queue.value[0] ?? null);
@@ -63,14 +65,29 @@ function handleLxUpdateAlertPayload(raw: unknown): void {
 async function startLxUpdateAlertListener(): Promise<void> {
   if (started) return;
   started = true;
+  const generation = ++listenerGeneration;
   try {
-    await listen(LX_UPDATE_ALERT_EVENT, (event) => {
+    const unlisten = await listen(LX_UPDATE_ALERT_EVENT, (event) => {
       handleLxUpdateAlertPayload(event.payload);
     });
+    if (!started || generation !== listenerGeneration) {
+      if (typeof unlisten === 'function') unlisten();
+      return;
+    }
+    stopCurrentListener = typeof unlisten === 'function' ? unlisten : null;
   } catch (error) {
-    started = false;
+    if (generation === listenerGeneration) started = false;
     console.error('[LxUpdateAlert] 注册事件监听失败:', error);
   }
+}
+
+/** 组件作用域释放时解绑监听；下次挂载可重新注册（语言切换会重挂 MainShell） */
+function stopLxUpdateAlertListener(): void {
+  started = false;
+  listenerGeneration += 1;
+  const unlisten = stopCurrentListener;
+  stopCurrentListener = null;
+  if (typeof unlisten === 'function') unlisten();
 }
 
 /** 「稍后」：仅关闭当前弹窗，同内容本会话不再重复弹出 */
@@ -130,6 +147,7 @@ export function useLxUpdateAlert() {
     currentLxUpdateAlert,
     isApplyingLxUpdate: isApplyingUpdate,
     startLxUpdateAlertListener,
+    stopLxUpdateAlertListener,
     dismissLxUpdateAlert,
     confirmLxUpdateAlert,
   };

@@ -1,4 +1,4 @@
-import { ref, watch, onUnmounted } from "vue";
+import { effectScope, ref, watch, onUnmounted } from "vue";
 import type { DownloadQuality, Song } from "../types";
 import { useSettings } from "../features/settings/useSettings";
 
@@ -21,8 +21,16 @@ const downloadLyrics = ref(readBool(SK_LYRICS, true));
 const downloadCover = ref(readBool(SK_COVER, true));
 
 let selectionInitialized = localStorage.getItem(SK_INIT) === "true";
-let watchRegistered = false;
 let closeDialogTimer: ReturnType<typeof setTimeout> | null = null;
+
+// 模块级单例状态的持久化监听：挂在独立的 detached scope 上，
+// 不随调用方组件销毁（MainShell 会随界面语言切换重挂，绑定在组件 scope 上会丢失）。
+const persistenceScope = effectScope(true);
+persistenceScope.run(() => {
+    watch(downloadAudio, (v) => localStorage.setItem(SK_AUDIO, String(v)));
+    watch(downloadLyrics, (v) => localStorage.setItem(SK_LYRICS, String(v)));
+    watch(downloadCover, (v) => localStorage.setItem(SK_COVER, String(v)));
+});
 
 function initSelectionIfNeeded() {
     if (selectionInitialized) return;
@@ -34,17 +42,7 @@ function initSelectionIfNeeded() {
     localStorage.setItem(SK_INIT, "true");
 }
 
-function registerPersistenceWatchers() {
-    if (watchRegistered) return;
-    watch(downloadAudio, (v) => localStorage.setItem(SK_AUDIO, String(v)));
-    watch(downloadLyrics, (v) => localStorage.setItem(SK_LYRICS, String(v)));
-    watch(downloadCover, (v) => localStorage.setItem(SK_COVER, String(v)));
-    watchRegistered = true;
-}
-
 export function useDownloadDialog() {
-    registerPersistenceWatchers();
-
     onUnmounted(() => {
         if (closeDialogTimer) {
             clearTimeout(closeDialogTimer);
@@ -52,10 +50,19 @@ export function useDownloadDialog() {
         }
     });
 
+    const clearCloseDialogTimer = () => {
+        if (closeDialogTimer) {
+            clearTimeout(closeDialogTimer);
+            closeDialogTimer = null;
+        }
+    };
+
     const openDownloadDialog = (
         song: Song,
         initialQuality?: DownloadQuality,
     ) => {
+        // 重新打开时取消上一次关闭留下的延迟清空，避免把新曲目数据清掉
+        clearCloseDialogTimer();
         currentDownloadSong.value = song;
         currentDownloadInitialQuality.value = initialQuality ?? null;
         initSelectionIfNeeded();
@@ -64,9 +71,7 @@ export function useDownloadDialog() {
 
     const closeDownloadDialog = () => {
         isDownloadDialogVisible.value = false;
-        if (closeDialogTimer) {
-            clearTimeout(closeDialogTimer);
-        }
+        clearCloseDialogTimer();
         closeDialogTimer = setTimeout(() => {
             currentDownloadSong.value = null;
             currentDownloadInitialQuality.value = null;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import {
   getHumanCaptchaConfig,
@@ -9,15 +9,17 @@ import {
   type HumanCaptchaConfig,
   type HumanCaptchaPayload,
 } from '../../services/auth/authService';
+import { useI18n } from '../../features/i18n';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   open: boolean;
   title?: string;
   description?: string;
-}>(), {
-  title: '人机验证',
-  description: '请先完成验证，验证通过后将继续当前操作。',
-});
+}>();
+
+const { t } = useI18n();
+const displayTitle = computed(() => props.title || t('captcha.title'));
+const displayDescription = computed(() => props.description || t('captcha.description'));
 
 const emit = defineEmits<{
   (event: 'verified', payload: HumanCaptchaPayload): void;
@@ -39,8 +41,24 @@ const verifying = ref(false);
 const errorText = ref('');
 const answerInputRef = ref<HTMLInputElement | null>(null);
 
-function captchaGlobal(): any {
-  return captchaConfig.value.provider === 'hcaptcha' ? (window as any).hcaptcha : (window as any).turnstile;
+type ProviderName = 'hcaptcha' | 'turnstile';
+
+interface ProviderCaptchaApi {
+  render: (container: HTMLElement, options: Record<string, unknown>) => string | number;
+  reset: (widgetId: string | number) => void;
+}
+
+interface CaptchaWindow extends Window {
+  hcaptcha?: ProviderCaptchaApi;
+  turnstile?: ProviderCaptchaApi;
+}
+
+const SCRIPT_LOAD_TIMEOUT_MS = 15_000;
+const providerScriptCache = new Map<ProviderName, Promise<void>>();
+
+function captchaGlobal(): ProviderCaptchaApi | undefined {
+  const win = window as CaptchaWindow;
+  return captchaConfig.value.provider === 'hcaptcha' ? win.hcaptcha : win.turnstile;
 }
 
 function isProviderCaptchaEnabled(): boolean {
@@ -49,14 +67,59 @@ function isProviderCaptchaEnabled(): boolean {
 
 function loadProviderScript(): Promise<void> {
   if (!isProviderCaptchaEnabled() || captchaGlobal()) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const provider = captchaConfig.value.provider === 'hcaptcha' ? 'hcaptcha' : 'turnstile';
-    const existing = document.querySelector<HTMLScriptElement>(`script[data-human-captcha-provider="${provider}"]`);
+  const provider: ProviderName = captchaConfig.value.provider === 'hcaptcha' ? 'hcaptcha' : 'turnstile';
+  const cached = providerScriptCache.get(provider);
+  if (cached) {
+    return cached.then(() => {
+      if (!captchaGlobal()) {
+        providerScriptCache.delete(provider);
+        throw new Error(t('captcha.widgetLoadFailed'));
+      }
+    });
+  }
+
+  const existing = document.querySelector<HTMLScriptElement>(`script[data-human-captcha-provider="${provider}"]`);
+  // 已标记加载完成但全局对象仍不存在（被拦截/脚本异常）：立即失败，避免 Promise 永久挂起
+  if (existing?.dataset.humanCaptchaLoaded === 'true') {
+    return Promise.reject(new Error(t('captcha.widgetLoadFailed')));
+  }
+
+  const pending = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let scriptEl: HTMLScriptElement | null = existing;
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const fail = (error: Error, removeScript: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimer();
+      if (removeScript) scriptEl?.remove();
+      reject(error);
+    };
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      clearTimer();
+      if (scriptEl) scriptEl.dataset.humanCaptchaLoaded = 'true';
+      resolve();
+    };
+
+    timer = setTimeout(() => {
+      fail(new Error(t('captcha.scriptLoadFailed')), true);
+    }, SCRIPT_LOAD_TIMEOUT_MS);
+
     if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('captcha script load failed')), { once: true });
+      existing.addEventListener('load', () => succeed(), { once: true });
+      existing.addEventListener('error', () => fail(new Error(t('captcha.scriptLoadFailed')), false), { once: true });
       return;
     }
+
     const script = document.createElement('script');
     script.src = provider === 'hcaptcha'
       ? 'https://js.hcaptcha.com/1/api.js?render=explicit'
@@ -64,12 +127,23 @@ function loadProviderScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.dataset.humanCaptchaProvider = provider;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      script.remove();
-      reject(new Error('captcha script load failed'));
-    };
+    script.onload = () => succeed();
+    script.onerror = () => fail(new Error(t('captcha.scriptLoadFailed')), true);
+    scriptEl = script;
     document.head.appendChild(script);
+  });
+
+  providerScriptCache.set(provider, pending);
+  void pending.catch(() => {
+    if (providerScriptCache.get(provider) === pending) {
+      providerScriptCache.delete(provider);
+    }
+  });
+  return pending.then(() => {
+    if (!captchaGlobal()) {
+      providerScriptCache.delete(provider);
+      throw new Error(t('captcha.widgetLoadFailed'));
+    }
   });
 }
 
@@ -79,7 +153,7 @@ async function renderProviderCaptcha() {
   if (!providerBoxRef.value || providerWidgetId.value != null) return;
   await loadProviderScript();
   const captchaApi = captchaGlobal();
-  if (!captchaApi) throw new Error('人机验证组件加载失败');
+  if (!captchaApi) throw new Error(t('captcha.widgetLoadFailed'));
   providerWidgetId.value = captchaApi.render(providerBoxRef.value, {
     sitekey: captchaConfig.value.siteKey,
     callback: (token: string) => { providerToken.value = token; },
@@ -112,7 +186,7 @@ async function refreshCaptcha() {
     }
   } catch (error) {
     captcha.value = null;
-    errorText.value = error instanceof Error ? error.message : '验证题加载失败，请稍后重试';
+    errorText.value = error instanceof Error ? error.message : t('captcha.loadQuestionFailed');
   } finally {
     loading.value = false;
   }
@@ -125,7 +199,7 @@ function cancel() {
 async function submit() {
   if (isProviderCaptchaEnabled()) {
     if (!providerToken.value.trim()) {
-      errorText.value = '请先完成人机验证';
+      errorText.value = t('captcha.completeFirst');
       return;
     }
     emit('verified', {
@@ -136,12 +210,12 @@ async function submit() {
   }
 
   if (!captcha.value?.captcha_id) {
-    errorText.value = '请先加载验证题';
+    errorText.value = t('captcha.loadQuestionFirst');
     return;
   }
   const trimmed = answer.value.trim();
   if (!trimmed) {
-    errorText.value = '请输入验证答案';
+    errorText.value = t('captcha.enterAnswer');
     answerInputRef.value?.focus();
     return;
   }
@@ -156,7 +230,7 @@ async function submit() {
     await verifyHumanCaptcha(payload);
     emit('verified', payload);
   } catch (error) {
-    errorText.value = error instanceof Error ? error.message : '人机验证失败，请重试';
+    errorText.value = error instanceof Error ? error.message : t('captcha.failed');
     answer.value = '';
     await nextTick();
     answerInputRef.value?.focus();
@@ -195,20 +269,20 @@ watch(
         <div class="human-captcha-card">
           <div class="human-captcha-header">
             <div>
-              <p class="human-captcha-kicker">安全验证</p>
-              <h3 class="human-captcha-title">{{ title }}</h3>
+              <p class="human-captcha-kicker">{{ t('captcha.kicker') }}</p>
+              <h3 class="human-captcha-title">{{ displayTitle }}</h3>
             </div>
             <button
               type="button"
               class="human-captcha-close"
-              aria-label="关闭"
+              :aria-label="t('captcha.close')"
               @click="cancel"
             >
               ×
             </button>
           </div>
 
-          <p class="human-captcha-desc">{{ description }}</p>
+          <p class="human-captcha-desc">{{ displayDescription }}</p>
 
           <div v-if="isProviderCaptchaEnabled()" class="human-captcha-provider">
             <div ref="providerBoxRef" class="human-captcha-provider-box"></div>
@@ -218,19 +292,19 @@ watch(
               :disabled="loading"
               @click="resetProviderCaptcha"
             >
-              重新验证
+              {{ t('captcha.retry') }}
             </button>
           </div>
 
           <div v-else class="human-captcha-question">
-            <span>{{ loading ? '正在加载验证题…' : captcha?.question || '验证题加载失败' }}</span>
+            <span>{{ loading ? t('captcha.loadingQuestion') : captcha?.question || t('captcha.loadFailed') }}</span>
             <button
               type="button"
               class="human-captcha-refresh"
               :disabled="loading"
               @click="refreshCaptcha"
             >
-              {{ loading ? '刷新中…' : '换一题' }}
+              {{ loading ? t('captcha.refreshing') : t('captcha.changeQuestion') }}
             </button>
           </div>
 
@@ -242,7 +316,7 @@ watch(
               type="text"
               inputmode="numeric"
               autocomplete="off"
-              placeholder="输入答案"
+              :placeholder="t('captcha.answerPlaceholder')"
               class="human-captcha-input"
               :disabled="loading || verifying || !captcha"
             />
@@ -255,14 +329,14 @@ watch(
                 :disabled="verifying"
                 @click="cancel"
               >
-                取消
+                {{ t('captcha.cancel') }}
               </button>
               <button
                 type="submit"
                 class="human-captcha-primary"
                 :disabled="loading || verifying || (!isProviderCaptchaEnabled() && !captcha)"
               >
-                {{ verifying ? '验证中…' : '验证并继续' }}
+                {{ verifying ? t('captcha.verifying') : t('captcha.verifyAndContinue') }}
               </button>
             </div>
           </form>

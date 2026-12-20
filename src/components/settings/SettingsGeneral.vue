@@ -352,10 +352,10 @@ const handleClearRemoteCache = async () => {
   isClearingRemoteCache.value = true;
   try {
     remoteCacheMeter.value = await remoteLibraryApi.clearRemoteCache();
-    showToast('远程缓存已清理', 'success');
+    showToast(t('toast.remoteCacheCleared'), 'success');
   } catch (error) {
     console.error('Failed to clear remote cache:', error);
-    showToast('清理远程缓存失败', 'error');
+    showToast(t('toast.remoteCacheClearFailed'), 'error');
   } finally {
     isClearingRemoteCache.value = false;
   }

@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import {
   fetchAnnouncement,
   isAnnouncementDismissed,
@@ -6,12 +7,14 @@ import {
   confirmAnnouncement,
   type Announcement,
 } from '../utils/announcement';
+import { useI18n } from '../features/i18n';
 import { useToast } from './toast';
 const announcementVisible = ref(false);
 const currentAnnouncement = ref<Announcement | null>(null);
 const isFetchingAnnouncement = ref(false);
 export function useAnnouncement() {
   const { showToast } = useToast();
+  const { t } = useI18n();
   const checkAnnouncement = async () => {
     if (isFetchingAnnouncement.value) return;
     isFetchingAnnouncement.value = true;
@@ -28,6 +31,7 @@ export function useAnnouncement() {
     }
   };
   const manualCheckAnnouncement = async () => {
+    if (isFetchingAnnouncement.value) return;
     isFetchingAnnouncement.value = true;
     try {
       const announcement = await fetchAnnouncement();
@@ -35,12 +39,12 @@ export function useAnnouncement() {
         currentAnnouncement.value = announcement;
         announcementVisible.value = true;
       } else {
-        showToast('暂无公告', 'info');
+        showToast(t('announcement.none'), 'info');
       }
     } catch (e) {
       console.error('[Announcement] 手动获取公告失败:', e);
-      const reason = e instanceof Error && e.message ? e.message : '未知错误';
-      showToast(`获取公告失败：${reason}`, 'error');
+      const reason = e instanceof Error && e.message ? e.message : t('announcement.unknownError');
+      showToast(t('announcement.fetchFailed', { reason }), 'error');
     } finally {
       isFetchingAnnouncement.value = false;
     }
@@ -58,14 +62,24 @@ export function useAnnouncement() {
         dismissAnnouncement(announcement);
       } catch (error) {
         console.error('[Announcement] 确认公告失败:', error);
-        showToast('公告确认失败，请检查网络后重试', 'error');
+        showToast(t('announcement.confirmFailed'), 'error');
         return;
       }
     }
     announcementVisible.value = false;
   };
   const handleAnnouncementAction = async (url: string) => {
-    window.open(url, '_blank');
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error(`Unsupported announcement URL protocol: ${parsed.protocol}`);
+      }
+      await openUrl(parsed.toString());
+    } catch (error) {
+      console.error('[Announcement] 打开公告链接失败:', error);
+      showToast(t('announcement.openLinkFailed'), 'error');
+      return;
+    }
     await closeAnnouncement();
   };
   const simulateAnnouncement = () => {

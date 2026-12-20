@@ -173,6 +173,7 @@ const {
   currentLxUpdateAlert: lxUpdateAlertData,
   isApplyingLxUpdate,
   startLxUpdateAlertListener,
+  stopLxUpdateAlertListener,
   dismissLxUpdateAlert: dismissLxUpdateAlert,
   confirmLxUpdateAlert: applyLxUpdate,
 } = useLxUpdateAlert();
@@ -248,7 +249,10 @@ onMounted(() => {
     pollListenReset(noticeShown.value || feedbackShown.value || nicknameShown.value);
   }, 60_000);
 
-  onUnmounted(() => clearInterval(notificationTicker));
+  onUnmounted(() => {
+    clearInterval(notificationTicker);
+    stopLxUpdateAlertListener();
+  });
 });
 </script>
 

@@ -684,12 +684,13 @@ const onTableMouseLeave = () => {
 // 外层滚动容器切换时重挂滚动监听
 watch(
   () => props.scrollContainerRef,
-  (el, oldEl) => {
-    if (oldEl) oldEl.removeEventListener('scroll', handleScrollEvent);
-    if (el) {
-      el.addEventListener('scroll', handleScrollEvent, { passive: true });
-      trackHostOffset();
-    }
+  (el, _oldEl, onCleanup) => {
+    if (!el) return;
+    el.addEventListener('scroll', handleScrollEvent, { passive: true });
+    trackHostOffset();
+    onCleanup(() => {
+      el.removeEventListener('scroll', handleScrollEvent);
+    });
   },
   { immediate: true },
 );

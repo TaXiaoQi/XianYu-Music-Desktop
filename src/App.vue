@@ -24,6 +24,7 @@ import { useCoverCache } from './composables/useCoverCache';
 import { setMainWindowRenderingSnapshot } from './composables/renderingPower';
 import { useI18n } from './features/i18n';
 import { useGlobalInterfaceLanguage } from './features/i18n/useGlobalInterfaceLanguage';
+import { usePlayer } from './features/playback';
 import { consumeInstallLanguage, syncLanguageToInstaller } from './features/i18n/installLanguage';
 import { playerStorage } from './services/storage/playerStorage';
 import { usePlaylistSync } from './composables/usePlaylistSync';
@@ -85,6 +86,11 @@ if (currentWindowLabel === 'main') {
   const { clearCoverCaches } = useCoverCache();
   const playlistSync = usePlaylistSync();
   const authStore = useAuthStore();
+
+  // 播放器生命周期宿主固定在 App 根作用域：MainShell 会随界面语言切换（:key="language"）
+  // 整体卸载重挂，若把 init() 放在 MainShell/useAppShell 里，onScopeDispose 会销毁
+  // 单例播放器而二次 init() 又被守卫拦住，导致切换语言后进度/媒体键/持久化等全部失效。
+  usePlayer().init();
 
   usePluginHostStore();
 
@@ -243,7 +249,7 @@ if (currentWindowLabel === 'main') {
       // 存量 URL 型插件后台转正本地（幂等，失败静默等下次）：
       // 转正后插件加载/同步上传不再依赖第三方源存活，多端统一「安装即落盘」模型
       void migrateHttpPluginsToLocal().then(n => {
-        if (n > 0) showToast(`已本地化 ${n} 个远程插件`, 'success');
+        if (n > 0) showToast(t('toast.pluginsLocalized', { count: n }), 'success');
       });
       if (!pluginConfig.autoUpdateOnStartup) return;
       try {
@@ -259,7 +265,7 @@ if (currentWindowLabel === 'main') {
           }
         }
         if (updated > 0) {
-          showToast(`已自动更新 ${updated} 个插件`, 'success');
+          showToast(t('toast.pluginsAutoUpdated', { count: updated }), 'success');
         }
       } catch (error) {
         console.error('[AutoUpdate] 插件自动更新失败:', error);

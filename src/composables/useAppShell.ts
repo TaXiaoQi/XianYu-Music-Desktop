@@ -39,7 +39,6 @@ export function useAppShell() {
     const router = useRouter();
 
     const {
-        init: bootstrapPlayer,
         playQueue: queuedSongs,
         currentSong: activeSong,
         isMiniMode: miniModeActive,
@@ -159,8 +158,6 @@ export function useAppShell() {
     useTrayMenuEvents(router);
     useDeepLinkBridge();
     useWindowResizeCoordinator();
-
-    bootstrapPlayer();
 
     const footerShown = computed(() =>
         shouldShowPlayerFooter(queuedSongs.value, activeSong.value),

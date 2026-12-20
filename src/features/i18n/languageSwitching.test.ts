@@ -2,6 +2,7 @@ import { describe, it } from "vitest";
 
 import { expectSourceContains, expectSourceNotContains } from "../../testing/sourceText";
 import appSource from "../../App.vue?raw";
+import appShellSource from "../../composables/useAppShell.ts?raw";
 import settingsGeneralSource from "../../components/settings/SettingsGeneral.vue?raw";
 
 describe("language switching reliability", () => {
@@ -24,6 +25,11 @@ describe("language switching reliability", () => {
             appSource,
             '<MiniPlayerWindow v-else-if="isMiniPlayerWindow" :key="language"',
         );
+    });
+
+    it("keeps the singleton player lifecycle at app root across interface remounts", () => {
+        expectSourceContains(appSource, "usePlayer().init();");
+        expectSourceNotContains(appShellSource, "bootstrapPlayer");
     });
 
     it("persists a manual language choice synchronously", () => {
