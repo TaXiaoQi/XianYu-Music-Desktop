@@ -12,6 +12,7 @@ import {
   resolveOnlinePlayQuality,
 } from '../../types';
 import { resolveOnlinePlayQualityViaCore } from '../tauri/coreMusicApi';
+import { asRawRecord, pluginErrorText, setLastPluginError, type PluginRawItem } from './pluginRawData';
 import { BakaPluginCore } from './bakaPluginManagerCore';
 import {
   log,
@@ -173,10 +174,10 @@ export class BakaPluginMedia extends BakaPluginCore {
     }
 
     log(`[getMediaSource] 调用 ${source.name}, id=${musicItem.id}, platform=${musicItem.platform}, tryQualities=${JSON.stringify(tryPairs.map(p => p.pluginQ))}`);
-    (globalThis as any).__lastPluginError = '';
+    setLastPluginError('');
 
-    let result: any = null;
-    let lastError: any = null;
+    let result: PluginRawItem | null = null;
+    let lastError: unknown = null;
     let successPairIdx = -1;
     let songLevelErrorDetected = false;
     let nextPairIdxOverride: number | null = null;
@@ -184,8 +185,9 @@ export class BakaPluginMedia extends BakaPluginCore {
     const isKugou = isKugouLikeSource(source, musicItem);
     const isNetease = isNeteaseLikeSource(source, musicItem);
     const neteaseOuterUrlProbes = new Map<string, { playable: boolean; reason?: string }>();
-    const shouldAcceptMediaResult = async (candidate: any, pairIdx: number, qualityLabel: string): Promise<boolean> => {
-      const candidateRawUrl = typeof candidate?.url === 'string' ? candidate.url : '';
+    const shouldAcceptMediaResult = async (candidate: PluginRawItem | null, pairIdx: number, qualityLabel: string): Promise<boolean> => {
+      if (!candidate) return false;
+      const candidateRawUrl = typeof candidate.url === 'string' ? candidate.url : '';
       if (!candidateRawUrl) return false;
 
       const candidateUrl = isKugou ? cleanKugouPluginUrl(candidateRawUrl) : sanitizeMediaUrl(candidateRawUrl);
@@ -235,7 +237,7 @@ export class BakaPluginMedia extends BakaPluginCore {
 
       try {
         clearLastSandboxError();
-        result = await inst.getMediaSource(attemptMusicItem, q);
+        result = asRawRecord(await inst.getMediaSource(attemptMusicItem, q)) as PluginRawItem | null;
         if (result?.url) {
           if (await shouldAcceptMediaResult(result, pairIdx, q)) {
             break;
@@ -258,7 +260,7 @@ export class BakaPluginMedia extends BakaPluginCore {
             attemptedPluginQualities.add(legacyQ);
             log(`[getMediaSource] quality=${q} 无结果，回退到旧键: ${legacyQ}`);
             clearLastSandboxError();
-            result = await inst.getMediaSource(attemptMusicItem, legacyQ);
+            result = asRawRecord(await inst.getMediaSource(attemptMusicItem, legacyQ)) as PluginRawItem | null;
             if (result?.url) {
               if (await shouldAcceptMediaResult(result, pairIdx, legacyQ)) {
                 break;
@@ -273,9 +275,9 @@ export class BakaPluginMedia extends BakaPluginCore {
             }
           }
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         lastError = e;
-        const errMsg = e?.message || (typeof e === 'string' ? e : String(e || ''));
+        const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] quality=${q} 异常: ${errMsg}`);
         if (isSongLevelError(errMsg) || isFatalMediaSourceError(errMsg)) {
           log(`[getMediaSource] 歌曲级/致命错误，跳过剩余音质: ${errMsg}`);
@@ -312,7 +314,7 @@ export class BakaPluginMedia extends BakaPluginCore {
       result = null;
     }
 
-    if (!result || typeof result !== 'object') {
+    if (!result) {
       // QQ 系插件后端挂掉时（musicUrl 全档 E_API_500），宿主用 song_id 走签名
       // vkey 接口直接取免费档直链，保证能播；失败再走原有换源逻辑。
       if (isQqMusicPluginSource(source, item.platform)) {
@@ -331,9 +333,9 @@ export class BakaPluginMedia extends BakaPluginCore {
           };
         }
       }
-      const errMsg = lastError ? `异常: ${lastError.message}` : (result === null ? '返回null' : `非对象(${typeof result})`);
+      const errMsg = lastError ? `异常: ${pluginErrorText(lastError)}` : '返回null';
       log(`[getMediaSource] ${source.name} 失败: ${errMsg}`);
-      (globalThis as any).__lastPluginError = `[${source.name}] ${errMsg}`;
+      setLastPluginError(`[${source.name}] ${errMsg}`);
       return null;
     }
 
@@ -406,7 +408,7 @@ export class BakaPluginMedia extends BakaPluginCore {
 
     if (!url) {
       log(`[getMediaSource] ${source.name} 返回空URL, result=${JSON.stringify(result)?.substring(0, 200)}`);
-      (globalThis as any).__lastPluginError = `[${source.name}] 返回空URL`;
+      setLastPluginError(`[${source.name}] 返回空URL`);
       return null;
     }
     if (rawUrl && rawUrl !== url) {
@@ -459,11 +461,12 @@ export class BakaPluginMedia extends BakaPluginCore {
         ? resetMediaItem(item.rawData, source.name)
         : resetMediaItem(item, source.name);
 
-      const lrcSource = (await inst.getLyric(musicItem)?.catch((e: any) => {
-        log(`[getLyric] ${source.name} 调用异常: ${e?.message ?? e}`);
+      const lrcValue = (await inst.getLyric(musicItem)?.catch((e: unknown) => {
+        log(`[getLyric] ${source.name} 调用异常: ${pluginErrorText(e)}`);
         return null;
       })) || null;
 
+      const lrcSource = asRawRecord(lrcValue) as PluginRawItem | null;
       if (!lrcSource) {
         log(`[getLyric] ${source.name} 返回空结果`);
         return null;
@@ -568,15 +571,19 @@ export class BakaPluginMedia extends BakaPluginCore {
         ? resetMediaItem(item.rawData, source.name)
         : resetMediaItem(item, source.name);
 
-      const result = (await inst.getMusicComments(musicItem, page)?.catch((e: any) => {
-        log(`[getMusicComments] ${source.name} 调用异常: ${e?.message ?? e}`);
+      const result = (await inst.getMusicComments(musicItem, page)?.catch((e: unknown) => {
+        log(`[getMusicComments] ${source.name} 调用异常: ${pluginErrorText(e)}`);
         return null;
       })) || null;
 
       if (!result) return null;
 
-      const comments: BakaComment[] = Array.isArray(result.data) ? result.data : (Array.isArray(result) ? result : []);
-      const isEnd = result.isEnd ?? (comments.length === 0);
+      const resultRecord = asRawRecord(result);
+      const rawComments = resultRecord?.data;
+      const comments: BakaComment[] = Array.isArray(rawComments)
+        ? rawComments as BakaComment[]
+        : (Array.isArray(result) ? result as BakaComment[] : []);
+      const isEnd = (typeof resultRecord?.isEnd === 'boolean' ? resultRecord.isEnd : undefined) ?? (comments.length === 0);
 
       log(`[getMusicComments] ${source.name} 成功, 获取 ${comments.length} 条评论, isEnd=${isEnd}`);
       return { isEnd, data: comments };
@@ -655,7 +662,8 @@ export class BakaPluginMedia extends BakaPluginCore {
         ? resetMediaItem(item.rawData, source.name)
         : resetMediaItem(item, source.name);
       const result = await inst.getMusicDetailPageUrl(musicItem);
-      return typeof result === 'string' ? result : (result?.url || null);
+      const resultRecord = asRawRecord(result);
+      return typeof result === 'string' ? result : (typeof resultRecord?.url === 'string' ? resultRecord.url : null);
     } catch {
       return null;
     }

@@ -10,7 +10,7 @@ import {
   retryWithBackoff,
 } from './bakaPluginManagerBase';
 import type { PluginAlbumResult, PluginArtistResult } from './pluginCatalogShared';
-import { pluginErrorText, type PluginRawItem } from './pluginRawData';
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 import {
   extractCoverUrls,
   extractArtist,
@@ -401,8 +401,8 @@ export class BakaPluginCatalog extends BakaPluginMedia {
 
     try {
       if (typeof inst.getTopLists !== 'function') return [];
-      const result = (await inst.getTopLists()) ?? [];
-      const topLists = Array.isArray(result) ? result : (result?.data || []);
+      const result: unknown = (await inst.getTopLists()) ?? [];
+      const topLists = Array.isArray(result) ? result : (asRawRecord(result)?.data || []);
       return await flattenTopListCategories(topLists, source);
     } catch (e: unknown) {
       log(`[getTopLists] ${source.name} 失败: ${pluginErrorText(e)}`);

@@ -6,8 +6,11 @@ export interface PluginRawItem {
   id?: string | number | null;
   sheetId?: string | number | null;
   songmid?: string | number | null;
+  mid?: string | number | null;
   songId?: string | number | null;
   song_id?: string | number | null;
+  songid?: string | number | null;
+  format?: string | null;
   musicId?: string | number | null;
   albumId?: string | number | null;
   albumid?: string | number | null;
@@ -98,6 +101,10 @@ export interface PluginRawItem {
   /** 媒体解析结果（getMediaSource / getMvSource / getLyric）常见字段 */
   url?: string | null;
   headers?: Record<string, string> | null;
+  header?: string[] | Record<string, unknown> | null;
+  requestHeaders?: string[] | Record<string, unknown> | null;
+  ekey?: string | null;
+  cek?: string | null;
   lyric?: string | null;
   rawLrc?: string | null;
   lrc?: string | null;
@@ -112,6 +119,13 @@ export interface PluginRawItem {
   eslrc?: string | null;
   ttml?: string | null;
   quality?: string | number | null;
+  /** 酷狗/QQ 多档 hash 字段（readQualityHash 读取） */
+  qualities?: Record<string, unknown> | null;
+  '320hash'?: string | null;
+  sqhash?: string | null;
+  SQFileHash?: string | null;
+  ResFileHash?: string | null;
+  origin_hash?: string | null;
   /** MV / 视频源探测结果常见字段 */
   backupUrls?: unknown[] | null;
   availableVideoQualities?: unknown[] | null;

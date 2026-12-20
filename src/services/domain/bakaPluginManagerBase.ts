@@ -16,6 +16,7 @@ import {
   extractResultList,
 } from './pluginResultMappers';
 import { pluginHttpRequest } from '../tauri/pluginApi';
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 
 // ==================== 日志 ====================
 
@@ -29,22 +30,24 @@ export const catalogLog = (msg: string) => {
   log(msg);
 };
 
-const describeResultWrapper = (r: any): string => {
-  if (!r || typeof r !== 'object') return `type=${typeof r}`;
-  const keys = Object.keys(r).filter(k => k !== 'isEnd').join(',') || '空对象';
+const describeResultWrapper = (r: unknown): string => {
+  const record = asRawRecord(r);
+  if (!record) return `type=${typeof r}`;
+  const keys = Object.keys(record).filter(k => k !== 'isEnd').join(',') || '空对象';
   let len = 0;
-  try { len = extractResultList(r).length; } catch { /* ignore */ }
+  try { len = extractResultList(record).length; } catch { /* ignore */ }
   return `keys=[${keys}] extractedLen=${len}`;
 };
 
 // ==================== 通用工具 ====================
 
-export const firstStringField = (source: any, keys: string[]): string => {
-  if (!source || typeof source !== 'object') {
+export const firstStringField = (source: unknown, keys: string[]): string => {
+  const record = asRawRecord(source);
+  if (!record) {
     return '';
   }
   for (const key of keys) {
-    const value = source[key];
+    const value = record[key];
     if (typeof value === 'string' && value.trim()) {
       return value.trim();
     }
@@ -52,12 +55,13 @@ export const firstStringField = (source: any, keys: string[]): string => {
   return '';
 };
 
-const normalizeHeaderMap = (headers: any): Record<string, string> => {
-  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
+const normalizeHeaderMap = (headers: unknown): Record<string, string> => {
+  const record = asRawRecord(headers);
+  if (!record) {
     return {};
   }
   const normalized: Record<string, string> = {};
-  for (const [key, value] of Object.entries(headers)) {
+  for (const [key, value] of Object.entries(record)) {
     if (!key.trim()) continue;
     if (typeof value === 'string') {
       normalized[key] = value;
@@ -68,7 +72,7 @@ const normalizeHeaderMap = (headers: any): Record<string, string> => {
   return normalized;
 };
 
-export const firstHeaderMap = (...candidates: any[]): Record<string, string> => {
+export const firstHeaderMap = (...candidates: unknown[]): Record<string, string> => {
   for (const candidate of candidates) {
     const normalized = normalizeHeaderMap(candidate);
     if (Object.keys(normalized).length > 0) {
@@ -111,26 +115,26 @@ export interface IBakaPluginInstance {
   primaryKey?: string[];
   defaultSearchType?: string;
   supportedSearchType?: string[];
-  userVariables?: any[];
+  userVariables?: unknown[];
   hints?: Record<string, string[]>;
   supportedQualities?: string[];
 
-  search?: (query: string, page: number, type: string) => Promise<any>;
-  getMediaSource?: (musicItem: any, quality: string) => Promise<any>;
-  getMusicInfo?: (musicBase: any) => Promise<any>;
-  getLyric?: (musicItem: any) => Promise<any>;
-  getAlbumInfo?: (albumItem: any, page: number) => Promise<any>;
-  getMusicSheetInfo?: (sheetItem: any, page: number) => Promise<any>;
-  getArtistWorks?: (artistItem: any, page: number, type: string) => Promise<any>;
-  getArtistInfo?: (artistItem: any) => Promise<any>;
-  importMusicSheet?: (urlLike: string) => Promise<any>;
-  importMusicItem?: (urlLike: string) => Promise<any>;
-  getTopLists?: () => Promise<any>;
-  getTopListDetail?: (topListItem: any, page: number) => Promise<any>;
-  getRecommendSheetTags?: () => Promise<any>;
-  getRecommendSheetsByTag?: (tag: any, page?: number) => Promise<any>;
-  getMusicComments?: (musicItem: any, page?: number) => Promise<any>;
-  getMusicDetailPageUrl?: (musicItem: any) => Promise<any>;
+  search?: (query: string, page: number, type: string) => Promise<unknown>;
+  getMediaSource?: (musicItem: PluginRawItem, quality: string) => Promise<unknown>;
+  getMusicInfo?: (musicBase: PluginRawItem) => Promise<unknown>;
+  getLyric?: (musicItem: PluginRawItem) => Promise<unknown>;
+  getAlbumInfo?: (albumItem: PluginRawItem, page: number) => Promise<unknown>;
+  getMusicSheetInfo?: (sheetItem: PluginRawItem, page: number) => Promise<unknown>;
+  getArtistWorks?: (artistItem: PluginRawItem, page: number, type: string) => Promise<unknown>;
+  getArtistInfo?: (artistItem: PluginRawItem) => Promise<unknown>;
+  importMusicSheet?: (urlLike: string) => Promise<unknown>;
+  importMusicItem?: (urlLike: string) => Promise<unknown>;
+  getTopLists?: () => Promise<unknown>;
+  getTopListDetail?: (topListItem: PluginRawItem, page: number) => Promise<unknown>;
+  getRecommendSheetTags?: () => Promise<unknown>;
+  getRecommendSheetsByTag?: (tag: PluginRawItem | null, page?: number) => Promise<unknown>;
+  getMusicComments?: (musicItem: PluginRawItem, page?: number) => Promise<unknown>;
+  getMusicDetailPageUrl?: (musicItem: PluginRawItem) => Promise<unknown>;
 }
 
 export interface MediaSourceCacheEntry {
@@ -159,8 +163,8 @@ export function clonePluginMusicInfo(value: PluginMusicInfo): PluginMusicInfo {
   };
 }
 
-export function getMediaItemStableId(item: PluginSearchResult, musicItem: any): string {
-  const raw = item.rawData || {};
+export function getMediaItemStableId(item: PluginSearchResult, musicItem: PluginRawItem): string {
+  const raw = asRawRecord(item.rawData) ?? {};
   const id = raw.songmid
     ?? raw.mid
     ?? raw.id
@@ -177,7 +181,7 @@ export function getMediaItemStableId(item: PluginSearchResult, musicItem: any): 
 export function buildMediaSourceCacheKey(
   source: PluginSource,
   item: PluginSearchResult,
-  musicItem: any,
+  musicItem: PluginRawItem,
   quality: QualityKey | 'standard' | 'high' | 'lossless',
   fallbackBehavior: OnlineQualityFallbackBehavior,
   availableQualities: QualityKey[] | null,
@@ -286,7 +290,7 @@ const bakaTextFlagsCache = new Map<string, { kugou: boolean; netease: boolean } 
 let bakaTextFlagsUnavailable = false;
 const bakaTextFlagsInFlight = new Set<string>();
 
-const bakaSourceText = (source: PluginSource, mediaItem: any): string =>
+const bakaSourceText = (source: PluginSource, mediaItem: PluginRawItem | null | undefined): string =>
   [source.name, source.id, mediaItem?.platform, mediaItem?.source]
     .filter(Boolean)
     .join(' ')
@@ -306,7 +310,7 @@ function primeBakaTextFlags(text: string): void {
     .finally(() => { bakaTextFlagsInFlight.delete(text); });
 }
 
-export function isKugouLikeSource(source: PluginSource, mediaItem: any): boolean {
+export function isKugouLikeSource(source: PluginSource, mediaItem: PluginRawItem | null | undefined): boolean {
   const text = bakaSourceText(source, mediaItem);
   const core = bakaTextFlagsCache.get(text);
   if (core) return core.kugou;
@@ -315,7 +319,7 @@ export function isKugouLikeSource(source: PluginSource, mediaItem: any): boolean
   return text.includes('酷狗') || text.includes('kugou') || /\bkg\b/.test(text);
 }
 
-export function isNeteaseLikeSource(source: PluginSource, mediaItem: any): boolean {
+export function isNeteaseLikeSource(source: PluginSource, mediaItem: PluginRawItem | null | undefined): boolean {
   const text = bakaSourceText(source, mediaItem);
   const core = bakaTextFlagsCache.get(text);
   if (core) return core.netease;
@@ -556,8 +560,8 @@ export async function probeKugouProxyCandidate(
     }
 
     return { playable: true };
-  } catch (error: any) {
-    return { playable: true, reason: error?.message || String(error || '') };
+  } catch (error: unknown) {
+    return { playable: true, reason: pluginErrorText(error || '') };
   }
 }
 
@@ -587,14 +591,14 @@ export async function probeNeteaseOuterUrl(
       resp = await pluginHttpRequest('GET', url, { Accept: '*/*', Range: 'bytes=0-4095' }, undefined, 8, 3);
     }
     return judge(resp.status, resp.headers, resp.url);
-  } catch (error: any) {
-    return { playable: true, reason: error?.message || String(error || '') };
+  } catch (error: unknown) {
+    return { playable: true, reason: pluginErrorText(error || '') };
   }
 }
 
-function readQualityHash(mediaItem: any, qualityKey: QualityKey): string {
-  const qualities = mediaItem?.qualities;
-  const fromQuality = qualities?.[qualityKey]?.hash;
+function readQualityHash(mediaItem: PluginRawItem, qualityKey: QualityKey): string {
+  const qualities = asRawRecord(mediaItem?.qualities);
+  const fromQuality = asRawRecord(qualities?.[qualityKey])?.hash;
   if (typeof fromQuality === 'string' && fromQuality.trim()) return fromQuality.trim();
 
   switch (qualityKey) {
@@ -623,13 +627,13 @@ function readQualityHash(mediaItem: any, qualityKey: QualityKey): string {
   }
 }
 
-function adaptKugouMediaItemForQuality(mediaItem: any, qualityKey: QualityKey): any {
+function adaptKugouMediaItemForQuality(mediaItem: PluginRawItem, qualityKey: QualityKey): PluginRawItem {
   const selectedHash = readQualityHash(mediaItem, qualityKey);
   if (!selectedHash) {
     return mediaItem;
   }
 
-  const adapted = { ...mediaItem };
+  const adapted: PluginRawItem = { ...mediaItem };
 
   if (qualityKey === '128k' || qualityKey === '192k' || qualityKey === 'mgg') {
     adapted.id = selectedHash;
@@ -661,9 +665,9 @@ function adaptKugouMediaItemForQuality(mediaItem: any, qualityKey: QualityKey): 
 
 export function adaptMediaItemForPluginQuality(
   source: PluginSource,
-  mediaItem: any,
+  mediaItem: PluginRawItem,
   qualityKey: QualityKey,
-): any {
+): PluginRawItem {
   if (isKugouLikeSource(source, mediaItem)) {
     return adaptKugouMediaItemForQuality(mediaItem, qualityKey);
   }
@@ -685,7 +689,9 @@ export const isBakaSupportedQualities = (raw: unknown): raw is string[] => {
   return ALL_QUALITY_KEYS.some(q => normalized.has(q));
 };
 
-export const hasCommentApi = (meta: any): boolean => {
+export const hasCommentApi = (
+  meta: (PluginRawItem & Partial<Pick<IBakaPluginInstance, 'getMusicComments'>>) | null | undefined,
+): boolean => {
   if (!meta) return false;
   if (Array.isArray(meta._availableMethods) && meta._availableMethods.includes('getMusicComments')) {
     return true;
@@ -749,8 +755,8 @@ export function detectLyricFormat(content: string): BakaLyricFormat {
 
 export async function retryWithBackoff<T>(
   label: string,
-  fn: () => Promise<any>,
-  isEmpty: (val: any) => boolean,
+  fn: () => Promise<unknown>,
+  isEmpty: (val: unknown) => boolean,
   base: number = 800,
   attempts: number = 6,
 ): Promise<T> {
@@ -766,16 +772,16 @@ export async function retryWithBackoff<T>(
         catalogLog(`${label} 第${i}次为空，${wait}ms后重试(共${attempts}次)`);
         await new Promise(resolve => setTimeout(resolve, wait));
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       lastErr = e;
-      catalogLog(`${label} 第${i}次异常: ${e?.message || e}`);
+      catalogLog(`${label} 第${i}次异常: ${pluginErrorText(e)}`);
       if (i < attempts) {
         catalogLog(`${label} 异常后 ${wait}ms重试(共${attempts}次)`);
         await new Promise(resolve => setTimeout(resolve, wait));
       }
     }
   }
-  if (result === undefined || isEmpty(result as any)) {
+  if (result === undefined || isEmpty(result)) {
     throw lastErr ?? new Error(`${label} 多次尝试后仍为空`);
   }
   return result as T;
