@@ -24,6 +24,7 @@ import { normalizeMediaRequestHeaders, sanitizeMediaUrl } from '../../utils/medi
 import { isQqMusicPluginSource, qqHostResolveMediaUrl } from './qqHostSearchFallback';
 import { pluginApi } from '../tauri/pluginApi';
 import { errorText } from '../tauri/invoke';
+import { asRawRecord, pluginErrorText, setLastPluginError, type PluginRawItem } from './pluginRawData';
 
 // ==================== 获取播放 URL（与 MusicFree PluginMethodsWrapper.getMediaSource 完全一致）====================
 
@@ -43,12 +44,15 @@ function buildGetMediaSourceDedupKey(
   quality: string,
   fallbackBehavior: string,
 ): string {
-  const songId =
-    (item?.rawData as any)?.songmid ??
-    (item as any)?.songmid ??
+  const raw = asRawRecord(item?.rawData);
+  const itemRaw = item as PluginRawItem;
+  const songId = String(
+    raw?.songmid ??
+    itemRaw?.songmid ??
     item?.id ??
-    (item as any)?.hash ??
-    '';
+    itemRaw?.hash ??
+    '',
+  );
   return `${source.id}\u0001${songId}\u0001${quality}\u0001${fallbackBehavior}`;
 }
 
@@ -92,7 +96,7 @@ async function runPluginGetMusicInfo(
   fallbackBehavior: OnlineQualityFallbackBehavior = 'lower',
   availableQualities: QualityKey[] | null = null,
 ): Promise<PluginMusicInfo | null> {
-  (globalThis as any).__lastPluginError = '';
+  setLastPluginError('');
   const inst = await ensurePluginInstance(source);
   if (!inst) return null;
 
@@ -112,7 +116,7 @@ async function runPluginGetMusicInfo(
   const tryPairs: Array<{ pluginQ: string; qualityKey: QualityKey }> = [];
 
   const mfAscOrder = (baseMf: string): string[] => {
-    const baseIdx = MF_QUALITY_ORDER.indexOf(baseMf as any);
+    const baseIdx = (MF_QUALITY_ORDER as readonly string[]).indexOf(baseMf);
     const order: string[] = [baseMf];
     for (let i = baseIdx + 1; i < MF_QUALITY_ORDER.length; i++) order.push(MF_QUALITY_ORDER[i]);
     for (let i = baseIdx - 1; i >= 0; i--) order.push(MF_QUALITY_ORDER[i]);
@@ -153,8 +157,8 @@ async function runPluginGetMusicInfo(
 
   log(`[getMediaSource] 调用 ${source.name}, id=${musicItem.id}, platform=${musicItem.platform}, tryQualities=${JSON.stringify(tryQualities)}`);
 
-  let result: any = null;
-  let lastError: any = null;
+  let result: PluginRawItem | null = null;
+  let lastError: unknown = null;
   let successPairIdx = -1;
   let successQualityKey: QualityKey | undefined;
   let songLevelErrorDetected = false;
@@ -163,11 +167,11 @@ async function runPluginGetMusicInfo(
     const q = tryQualities[pairIdx];
     for (let retry = 0; retry <= 1; retry++) {
       try {
-        result = await inst.instance.getMediaSource(musicItem, q);
+        result = asRawRecord(await inst.instance.getMediaSource(musicItem, q)) as PluginRawItem | null;
         if (result?.url) break;
-      } catch (e: any) {
+      } catch (e: unknown) {
         lastError = e;
-        const errMsg = e?.message || (typeof e === 'string' ? e : String(e || ''));
+        const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] quality=${q} 第${retry + 1}次异常: ${errMsg}`);
         if (isSongLevelError(errMsg)) {
           log(`[getMediaSource] 歌曲级错误，跳过剩余音质: ${errMsg}`);
@@ -189,7 +193,7 @@ async function runPluginGetMusicInfo(
     result = null;
   }
 
-  const lastErrorMsg = lastError?.message || (typeof lastError === 'string' ? lastError : String(lastError || ''));
+  const lastErrorMsg = pluginErrorText(lastError ?? '');
   if (!result?.url && !songLevelErrorDetected && lastErrorMsg && isUnsupportedQualityError(lastErrorMsg)) {
     const triedQualities = new Set(tryQualities);
     const nativePairs = buildNativePluginQualityPairs(quality, fallbackBehavior, availableQualities)
@@ -199,16 +203,16 @@ async function runPluginGetMusicInfo(
     }
     for (const pair of nativePairs) {
       try {
-        result = await inst.instance.getMediaSource(musicItem, pair.pluginQ);
+        result = asRawRecord(await inst.instance.getMediaSource(musicItem, pair.pluginQ)) as PluginRawItem | null;
         if (result?.url) {
           successQualityKey = pair.qualityKey;
           log(`[getMediaSource] 原生音质键 ${pair.pluginQ} 获取成功`);
           break;
         }
         log(`[getMediaSource] 原生音质键 ${pair.pluginQ} 未返回有效URL`);
-      } catch (e: any) {
+      } catch (e: unknown) {
         lastError = e;
-        const errMsg = e?.message || (typeof e === 'string' ? e : String(e || ''));
+        const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] 原生音质键 ${pair.pluginQ} 异常: ${errMsg}`);
         if (isSongLevelError(errMsg)) {
           songLevelErrorDetected = true;
@@ -239,10 +243,10 @@ async function runPluginGetMusicInfo(
         };
       }
     }
-    const lastErrorText = lastError?.message || (typeof lastError === 'string' ? lastError : String(lastError || ''));
+    const lastErrorText = pluginErrorText(lastError ?? '');
     const errMsg = lastError ? `异常: ${lastErrorText}` : (result === null ? '返回null' : `非对象(${typeof result})`);
     log(`[getMediaSource] ${source.name} 失败: ${errMsg}`);
-    (globalThis as any).__lastPluginError = `[${source.name}] ${errMsg}`;
+    setLastPluginError(`[${source.name}] ${errMsg}`);
     throw new Error(`[${source.name}] getMediaSource ${errMsg}`);
   }
 
@@ -290,7 +294,7 @@ async function runPluginGetMusicInfo(
   if (!url) {
     const resultPreview = JSON.stringify(result)?.substring(0, 200);
     log(`[getMediaSource] ${source.name} 返回空URL, result=${resultPreview}`);
-    (globalThis as any).__lastPluginError = `[${source.name}] 返回空URL: ${resultPreview}`;
+    setLastPluginError(`[${source.name}] 返回空URL: ${resultPreview}`);
     throw new Error(`[${source.name}] getMediaSource 返回空URL: ${resultPreview}`);
   }
   if (rawUrl && rawUrl !== url) {
@@ -384,8 +388,8 @@ export async function pluginGetVideoSource(
     : resetMediaItem(item, source.name);
 
   try {
-    const result = await inst.instance.getMvSource(musicItem, videoQuality);
-    if (!result || typeof result !== 'object') return null;
+    const result = asRawRecord(await inst.instance.getMvSource(musicItem, videoQuality)) as PluginRawItem | null;
+    if (!result) return null;
 
     const url = typeof result.url === 'string' ? result.url.trim() : '';
     if (!/^https?:\/\//i.test(url)) return null;
@@ -404,7 +408,7 @@ export async function pluginGetVideoSource(
       : undefined;
     const availableVideoQualities = Array.isArray(result.availableVideoQualities)
       ? result.availableVideoQualities
-          .filter((entry: any): entry is Record<string, unknown> => !!entry && typeof entry === 'object')
+          .filter((entry: unknown): entry is Record<string, unknown> => !!entry && typeof entry === 'object')
           .map((entry: Record<string, unknown>) => {
             const key = typeof entry.key === 'string' && entry.key.trim()
               ? entry.key.trim()
@@ -470,11 +474,12 @@ export async function mfGetLyric(
       ? resetMediaItem(item.rawData, source.name)
       : resetMediaItem(item, source.name);
 
-    const lrcSource = (await inst.instance.getLyric(musicItem)?.catch((e: any) => {
-      log(`[getLyric] ${source.name} 调用异常: ${e?.message ?? e}`);
+    const lrcValue = (await inst.instance.getLyric(musicItem)?.catch((e: unknown) => {
+      log(`[getLyric] ${source.name} 调用异常: ${pluginErrorText(e)}`);
       return null;
     })) || null;
 
+    const lrcSource = asRawRecord(lrcValue) as PluginRawItem | null;
     if (!lrcSource) {
       log(`[getLyric] ${source.name} 返回空结果`);
       return null;

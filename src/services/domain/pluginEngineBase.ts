@@ -1,4 +1,5 @@
-import axios from 'axios';
+import axios, { type AxiosAdapter, type AxiosRequestConfig } from 'axios';
+import type { PluginRawItem } from './pluginRawData';
 import qs from 'qs';
 import { ref } from 'vue';
 import type {
@@ -51,12 +52,15 @@ function getCookiesForUrl(url: string): string {
   try {
     const urlObj = new URL(url);
     const domain = urlObj.hostname;
-    const cookieStore = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+    const parsedCookies: unknown = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+    const cookieStore = parsedCookies && typeof parsedCookies === 'object' && !Array.isArray(parsedCookies)
+      ? parsedCookies as Record<string, unknown>
+      : {};
     const cookies: string[] = [];
     for (const [name, info] of Object.entries(cookieStore)) {
-      const c = info as any;
-      if (c.domain && (domain.includes(c.domain) || c.domain.includes(domain))) {
-        cookies.push(`${name}=${c.value}`);
+      const c = info && typeof info === 'object' ? info as Record<string, unknown> : null;
+      if (c && typeof c.domain === 'string' && (domain.includes(c.domain) || c.domain.includes(domain))) {
+        cookies.push(`${name}=${String(c.value)}`);
       }
     }
     return cookies.join('; ');
@@ -69,7 +73,10 @@ function captureCookiesFromResponse(url: string, responseHeaders: Record<string,
   try {
     const urlObj = new URL(url);
     const domain = urlObj.hostname;
-    const cookieStore = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+    const parsedCookies: unknown = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+    const cookieStore: Record<string, unknown> = parsedCookies && typeof parsedCookies === 'object' && !Array.isArray(parsedCookies)
+      ? parsedCookies as Record<string, unknown>
+      : {};
     const setCookie = responseHeaders['set-cookie'] || responseHeaders['Set-Cookie'];
     if (setCookie) {
       const cookies = Array.isArray(setCookie) ? setCookie : [setCookie];
@@ -88,7 +95,25 @@ function captureCookiesFromResponse(url: string, responseHeaders: Record<string,
 
 // ==================== MusicFree 包注入（与 plugin.ts 第57~73行完全一致）====================
 
-async function tauriAdapter(config: any): Promise<any> {
+interface PluginHttpConfig {
+  method?: string;
+  url?: string;
+  baseURL?: string;
+  params?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  data?: unknown;
+  validateStatus?: (status: number) => boolean;
+}
+
+interface PluginHttpResponseLike {
+  data: unknown;
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  config: PluginHttpConfig;
+}
+
+async function tauriAdapter(config: PluginHttpConfig): Promise<PluginHttpResponseLike> {
   try {
     const method = (config.method || 'GET').toUpperCase();
 
@@ -98,7 +123,7 @@ async function tauriAdapter(config: any): Promise<any> {
     }
 
     if (config.params) {
-      const cleanParams: Record<string, any> = {};
+      const cleanParams: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(config.params)) {
         cleanParams[key] = Array.isArray(value) ? value[0] : value;
       }
@@ -144,7 +169,7 @@ async function tauriAdapter(config: any): Promise<any> {
       captureCookiesFromResponse(url, response.headers);
     }
 
-    let responseData: any;
+    let responseData: unknown;
     try {
       responseData = JSON.parse(response.body);
     } catch {
@@ -161,17 +186,20 @@ async function tauriAdapter(config: any): Promise<any> {
 
     const validateStatus = config.validateStatus || ((s: number) => s >= 200 && s < 300);
     if (!validateStatus(response.status)) {
-      const error: any = new Error(`Request failed with status code ${response.status}`);
+      const error = new Error(`Request failed with status code ${response.status}`) as Error & { response?: PluginHttpResponseLike };
       error.response = axiosResponse;
       throw error;
     }
 
     return axiosResponse;
-  } catch (e: any) {
-    if (e?.response) throw e;
-    const errMsg = e?.message || (typeof e === 'string' ? e : JSON.stringify(e)?.substring(0, 200)) || 'Tauri backend request failed';
+  } catch (e: unknown) {
+    const errRecord = e && typeof e === 'object' ? e as Record<string, unknown> : null;
+    if (errRecord?.response) throw e;
+    const errMsg = errRecord && typeof errRecord.message === 'string' && errRecord.message
+      ? errRecord.message
+      : (typeof e === 'string' ? e : JSON.stringify(e)?.substring(0, 200)) || 'Tauri backend request failed';
     log(`[proxyAxios] 请求失败: ${errMsg}, url=${config.url?.substring(0, 80)}`);
-    const error: any = new Error(errMsg);
+    const error = new Error(errMsg) as Error & { config?: PluginHttpConfig };
     error.config = config;
     throw error;
   }
@@ -179,16 +207,17 @@ async function tauriAdapter(config: any): Promise<any> {
 
 // ==================== MusicFree 包注入（与 plugin.ts 第15~46行完全一致）====================
 
+const tauriAdapterBoundary = tauriAdapter as unknown as AxiosAdapter;
 const proxyAxios = axios.create({
-  adapter: tauriAdapter as any,
+  adapter: tauriAdapterBoundary,
 });
 
 proxyAxios.defaults.timeout = 15000;
 
 const _originalCreate = proxyAxios.create.bind(proxyAxios);
-proxyAxios.create = (config?: any) => {
+proxyAxios.create = (config?: AxiosRequestConfig) => {
   const inst = _originalCreate(config);
-  inst.defaults.adapter = tauriAdapter as any;
+  inst.defaults.adapter = tauriAdapterBoundary;
   inst.defaults.timeout = 15000;
   inst.create = proxyAxios.create;
   return inst;
@@ -197,11 +226,12 @@ proxyAxios.create = (config?: any) => {
 // ==================== 通用小工具 ====================
 
 export function inferActualQualityFromPluginResult(
-  result: any,
+  result: unknown,
   urlLike: string,
   fallback?: QualityKey,
 ): QualityKey | undefined {
-  const resultQuality = normalizeQualityKey(result?.quality);
+  const resultRecord = result && typeof result === 'object' ? result as Record<string, unknown> : null;
+  const resultQuality = normalizeQualityKey(resultRecord?.quality);
   if (resultQuality) return resultQuality;
 
   const legacyToQuality: Record<string, QualityKey> = {
@@ -307,12 +337,12 @@ export interface PluginUserVariable {
 }
 
 export function normalizePluginUserVariables(raw: unknown): PluginUserVariable[] {
-  const list = Array.isArray(raw)
+  const list: unknown[] = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object'
-      ? Object.entries(raw as Record<string, any>).map(([key, value]) => (
+      ? Object.entries(raw as Record<string, unknown>).map(([key, value]) => (
         value && typeof value === 'object'
-          ? { name: key, ...value }
+          ? { name: key, ...(value as Record<string, unknown>) }
           : { name: key, defaultValue: value }
       ))
       : [];
@@ -320,7 +350,7 @@ export function normalizePluginUserVariables(raw: unknown): PluginUserVariable[]
   return list
     .map((item): PluginUserVariable | null => {
       if (!item || typeof item !== 'object') return null;
-      const v = item as Record<string, any>;
+      const v = item as Record<string, unknown>;
       const name = String(v.key ?? v.name ?? v.id ?? '').trim();
       if (!name) return null;
 
@@ -337,10 +367,11 @@ export function normalizePluginUserVariables(raw: unknown): PluginUserVariable[]
           ? v.enums
           : [];
       const options = rawOptions
-        .map((option: any) => {
+        .map((option: unknown) => {
           if (typeof option === 'string') return option;
           if (option && typeof option === 'object') {
-            return String(option.value ?? option.key ?? option.label ?? option.name ?? '').trim();
+            const record = option as Record<string, unknown>;
+            return String(record.value ?? record.key ?? record.label ?? record.name ?? '').trim();
           }
           return String(option ?? '').trim();
         })
@@ -480,42 +511,52 @@ export interface IPluginInstance {
   primaryKey?: string[];
   hints?: Record<string, string[]>;
   supportedQualities?: string[];
-  search?: (query: string, page: number, type: string) => Promise<any>;
-  getMediaSource?: (musicItem: any, quality: string) => Promise<any>;
-  getMvSource?: (musicItem: any, videoQuality?: string) => Promise<any>;
-  getMusicInfo?: (musicItem: any) => Promise<any>;
-  getLyric?: (musicItem: any) => Promise<any>;
-  getAlbumInfo?: (albumItem: any, page: number) => Promise<any>;
-  getArtistWorks?: (artistItem: any, page: number, type: string) => Promise<any>;
-  getTopLists?: () => Promise<any>;
-  getTopListDetail?: (topListItem: any, page: number) => Promise<any>;
-  importMusicSheet?: (urlLike: string) => Promise<any>;
-  importMusicItem?: (urlLike: string) => Promise<any>;
+  search?: (query: string, page: number, type: string) => Promise<unknown>;
+  getMediaSource?: (musicItem: PluginRawItem, quality: string) => Promise<unknown>;
+  getMvSource?: (musicItem: PluginRawItem, videoQuality?: string) => Promise<unknown>;
+  getMusicInfo?: (musicItem: PluginRawItem) => Promise<unknown>;
+  getLyric?: (musicItem: PluginRawItem) => Promise<unknown>;
+  getAlbumInfo?: (albumItem: PluginRawItem, page: number) => Promise<unknown>;
+  getArtistWorks?: (artistItem: PluginRawItem, page: number, type: string) => Promise<unknown>;
+  getTopLists?: () => Promise<unknown>;
+  getTopListDetail?: (topListItem: PluginRawItem, page: number) => Promise<unknown>;
+  importMusicSheet?: (urlLike: string) => Promise<unknown>;
+  importMusicItem?: (urlLike: string) => Promise<unknown>;
   // am（animemusic/1）歌单导入：返回 {id,title,cover,creator,desc,total,list}
-  importPlaylist?: (urlOrText: string) => Promise<any>;
-  getMusicSheetInfo?: (sheetItem: any, page: number) => Promise<any>;
-  getRecommendSheetTags?: () => Promise<any>;
-  getRecommendSheetsByTag?: (tagItem: any, page: number) => Promise<any>;
-  getArtistInfo?: (artistItem: any) => Promise<any>;
-  getMusicComments?: (musicItem: any, page?: number) => Promise<any>;
-  getMusicDetailPageUrl?: (musicItem: any) => Promise<any>;
+  importPlaylist?: (urlOrText: string) => Promise<unknown>;
+  getMusicSheetInfo?: (sheetItem: PluginRawItem, page: number) => Promise<unknown>;
+  getRecommendSheetTags?: () => Promise<unknown>;
+  getRecommendSheetsByTag?: (tagItem: PluginRawItem | null, page: number) => Promise<unknown>;
+  getArtistInfo?: (artistItem: PluginRawItem) => Promise<unknown>;
+  getMusicComments?: (musicItem: PluginRawItem, page?: number) => Promise<unknown>;
+  getMusicDetailPageUrl?: (musicItem: PluginRawItem) => Promise<unknown>;
 }
 
-const _globalThis = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
-if (!_globalThis.__pluginInstances) {
-  _globalThis.__pluginInstances = new Map<string, PluginInstance>();
-}
-export const pluginInstances: Map<string, PluginInstance> = _globalThis.__pluginInstances;
+type PluginGlobalScope = typeof globalThis & {
+  __pluginInstances?: Map<string, PluginInstance>;
+  __pluginInstanceErrors?: Map<string, string>;
+  __userVarDefsCache?: Map<string, PluginUserVariable[]>;
+};
 
-if (!_globalThis.__pluginInstanceErrors) {
-  _globalThis.__pluginInstanceErrors = new Map<string, string>();
+const _globalScope = (
+  typeof globalThis !== 'undefined'
+    ? globalThis
+    : (typeof window !== 'undefined' ? window : {})
+) as PluginGlobalScope;
+if (!_globalScope.__pluginInstances) {
+  _globalScope.__pluginInstances = new Map<string, PluginInstance>();
 }
-export const pluginInstanceErrors: Map<string, string> = _globalThis.__pluginInstanceErrors;
+export const pluginInstances: Map<string, PluginInstance> = _globalScope.__pluginInstances;
 
-if (!_globalThis.__userVarDefsCache) {
-  _globalThis.__userVarDefsCache = new Map<string, PluginUserVariable[]>();
+if (!_globalScope.__pluginInstanceErrors) {
+  _globalScope.__pluginInstanceErrors = new Map<string, string>();
 }
-export const userVarDefsCache: Map<string, PluginUserVariable[]> = _globalThis.__userVarDefsCache;
+export const pluginInstanceErrors: Map<string, string> = _globalScope.__pluginInstanceErrors;
+
+if (!_globalScope.__userVarDefsCache) {
+  _globalScope.__userVarDefsCache = new Map<string, PluginUserVariable[]>();
+}
+export const userVarDefsCache: Map<string, PluginUserVariable[]> = _globalScope.__userVarDefsCache;
 
 // ==================== 用户变量定义缓存读取 ====================
 
@@ -531,7 +572,11 @@ export function getNormalizedCachedUserVariables(pluginId: string): PluginUserVa
 
 // ==================== 沙箱代理实例 ====================
 
-export function createSandboxProxy(pluginId: string, metadata: any): IPluginInstance {
+type PluginSandboxMetadata = PluginRawItem
+  & Partial<Omit<IPluginInstance, 'platform' | 'userVariables'>>
+  & { platform?: string | null; userVariables?: unknown };
+
+export function createSandboxProxy(pluginId: string, metadata: PluginSandboxMetadata): IPluginInstance {
   const allMethodNames = [
     'search', 'getMediaSource', 'getMvSource', 'getMusicInfo', 'getLyric',
     'getAlbumInfo', 'getArtistWorks', 'getTopLists', 'getTopListDetail',
@@ -544,8 +589,8 @@ export function createSandboxProxy(pluginId: string, metadata: any): IPluginInst
     ? metadata._availableMethods
     : allMethodNames;
 
-  const proxy: any = {
-    platform: metadata.platform,
+  const proxy: IPluginInstance & Record<string, unknown> = {
+    platform: String(metadata.platform ?? ''),
     version: metadata.version,
     appVersion: metadata.appVersion,
     srcUrl: metadata.srcUrl,
@@ -561,12 +606,12 @@ export function createSandboxProxy(pluginId: string, metadata: any): IPluginInst
   };
 
   for (const method of availableMethods) {
-    proxy[method] = async (...args: any[]) => {
+    proxy[method] = async (...args: unknown[]) => {
       return callSandboxMethod(pluginId, method, args, method === 'getLyric' ? 8000 : 30000);
     };
   }
 
-  return proxy as IPluginInstance;
+  return proxy;
 }
 
 // ==================== 用户变量值存取（纯 localStorage 读写，供沙箱 Provider 与外部使用） ====================

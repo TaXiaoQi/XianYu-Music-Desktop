@@ -92,6 +92,36 @@ export interface PluginRawItem {
   _importedTracks?: PluginRawItem[];
   _hostFallback?: boolean;
   _trackIds?: unknown[];
+  _availableMethods?: string[];
+  _bakaV2?: boolean;
+  pluginName?: string | null;
+  /** 媒体解析结果（getMediaSource / getMvSource / getLyric）常见字段 */
+  url?: string | null;
+  headers?: Record<string, string> | null;
+  lyric?: string | null;
+  rawLrc?: string | null;
+  lrc?: string | null;
+  translation?: string | null;
+  tlyric?: string | null;
+  translateLyric?: string | null;
+  romanization?: string | null;
+  rlyric?: string | null;
+  lxlyric?: string | null;
+  yrc?: string | null;
+  qrc?: string | null;
+  eslrc?: string | null;
+  ttml?: string | null;
+  quality?: string | number | null;
+  /** MV / 视频源探测结果常见字段 */
+  backupUrls?: unknown[] | null;
+  availableVideoQualities?: unknown[] | null;
+  userAgent?: string | null;
+  videoQuality?: string | null;
+  mimeType?: string | null;
+  codec?: string | null;
+  width?: number | null;
+  height?: number | null;
+  expiresAt?: number | string | null;
   rawData?: PluginRawItem;
   raw?: PluginRawItem;
   song?: PluginRawItem;
@@ -116,4 +146,18 @@ export function pluginErrorText(error: unknown): string {
     if (typeof message === 'string' && message) return message;
   }
   return String(error);
+}
+
+interface LastPluginErrorHost {
+  __lastPluginError?: string;
+}
+
+/** 记录最近一次插件错误（跨模块共享诊断状态） */
+export function setLastPluginError(message: string): void {
+  (globalThis as typeof globalThis & LastPluginErrorHost).__lastPluginError = message;
+}
+
+/** 读取最近一次插件错误（已 trim） */
+export function getLastPluginErrorText(): string {
+  return String((globalThis as typeof globalThis & LastPluginErrorHost).__lastPluginError || '').trim();
 }

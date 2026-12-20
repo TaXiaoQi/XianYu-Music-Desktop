@@ -92,10 +92,12 @@ export async function pluginMusicSearchWithDiagnostics(
 
     const callSearch = async (attempt: number) => {
       log(`[pluginSearch] ${source.name} searchType=${searchType}, 第 ${attempt} 次调用 search()`);
-      const result = (await pluginSearchMethod(keyword, page, searchType)) ?? {};
+      const result: unknown = (await pluginSearchMethod(keyword, page, searchType)) ?? {};
       const list = extractResultList(result);
+      const resultRecord = asRawRecord(result);
+      const rawData = resultRecord?.data;
       log(
-        `[pluginSearch] ${source.name} search 返回(第 ${attempt} 次): type=${typeof result}, keys=${result ? Object.keys(result).join(',') : 'null'}, dataIsArray=${Array.isArray(result?.data)}, dataLen=${result?.data?.length ?? 0}, extractedLen=${list.length}`,
+        `[pluginSearch] ${source.name} search 返回(第 ${attempt} 次): type=${typeof result}, keys=${resultRecord ? Object.keys(resultRecord).join(',') : 'null'}, dataIsArray=${Array.isArray(rawData)}, dataLen=${Array.isArray(rawData) ? rawData.length : 0}, extractedLen=${list.length}`,
       );
       return { result, list };
     };
@@ -152,12 +154,14 @@ export async function pluginMusicSearchWithDiagnostics(
         supportsLyrics: typeof inst.instance.getLyric === 'function',
       };
     }
+    const resultRecord = asRawRecord(result);
+    const resultHasData = Array.isArray(resultRecord?.data);
     return {
       results: [],
-      status: Array.isArray(result?.data) ? 'empty' : 'invalid_response',
-      reason: Array.isArray(result?.data)
+      status: resultHasData ? 'empty' : 'invalid_response',
+      reason: resultHasData
         ? `插件多次搜索（最多 6 次）均未找到与“${keyword}”匹配的歌曲`
-        : `插件 search 返回格式无效或为空：实际字段为 ${result ? Object.keys(result).join(', ') || '空对象' : 'null'}`,
+        : `插件 search 返回格式无效或为空：实际字段为 ${resultRecord ? Object.keys(resultRecord).join(', ') || '空对象' : 'null'}`,
       searchType,
       supportsLyrics: true,
     };
@@ -326,18 +330,20 @@ export async function pluginPlaylistSearch(
     if (linkLike && typeof inst.instance.importPlaylist === 'function') {
       try {
         const imp = await inst.instance.importPlaylist(keyword);
-        if (imp && Array.isArray(imp.list) && imp.list.length > 0) {
-          const title = imp.title || `${source.name}歌单`;
+        const impRecord = asRawRecord(imp);
+        const importedList = impRecord && Array.isArray(impRecord.list) ? impRecord.list : null;
+        if (impRecord && importedList && importedList.length > 0) {
+          const title = String(impRecord.title || `${source.name}歌单`);
           return [{
             id: keyword,
             title,
-            coverUrl: imp.cover || '',
-            trackCount: Number(imp.total) || imp.list.length,
-            artist: imp.creator || '',
+            coverUrl: String(impRecord.cover || ''),
+            trackCount: Number(impRecord.total) || importedList.length,
+            artist: String(impRecord.creator || ''),
             platform: source.name,
             platformId: keyword,
             pluginId: source.id,
-            rawData: { id: keyword, title, _importedTracks: imp.list },
+            rawData: { id: keyword, title, _importedTracks: importedList as PluginRawItem[] },
           }];
         }
       } catch (e: unknown) {
@@ -352,23 +358,24 @@ export async function pluginPlaylistSearch(
       const importKeyword = (await normalizeSheetLink(keyword))?.playlistId ?? keyword;
       try {
         const direct = await inst.instance.importMusicSheet(importKeyword);
+        const directRecord = asRawRecord(direct);
         // 两种返回形态兼容：数组（musicfree 标准，无歌单元数据）或
         // 对象（带 title/musicList，如 BakaMusic QQ[T]），对象可拿到真实歌单名
-        const tracks: PluginSearchResult[] | undefined = Array.isArray(direct)
-          ? direct
-          : (direct?.musicList as PluginSearchResult[] | undefined);
+        const tracks: PluginRawItem[] | undefined = Array.isArray(direct)
+          ? direct as PluginRawItem[]
+          : (directRecord && Array.isArray(directRecord.musicList) ? directRecord.musicList as PluginRawItem[] : undefined);
         if (tracks && tracks.length > 0) {
-          const metaTitle = (!Array.isArray(direct) && typeof direct?.title === 'string' && direct.title.trim())
+          const metaTitle = (!Array.isArray(direct) && directRecord && typeof directRecord.title === 'string' && directRecord.title.trim())
             || '';
           const title = metaTitle || `${source.name}歌单`;
           return [{
             id: importKeyword,
             title,
-            coverUrl: (!Array.isArray(direct) && typeof direct?.artwork === 'string' && direct.artwork)
-              ? direct.artwork
+            coverUrl: (!Array.isArray(direct) && directRecord && typeof directRecord.artwork === 'string' && directRecord.artwork)
+              ? directRecord.artwork
               : await extractCoverUrl(tracks[0]),
-            trackCount: (!Array.isArray(direct) && Number(direct?.worksNum)) || tracks.length,
-            artist: (!Array.isArray(direct) && typeof direct?.artist === 'string' && direct.artist) || '',
+            trackCount: (!Array.isArray(direct) && directRecord && Number(directRecord.worksNum)) || tracks.length,
+            artist: (!Array.isArray(direct) && directRecord && typeof directRecord.artist === 'string' && directRecord.artist) || '',
             platform: source.name,
             platformId: importKeyword,
             pluginId: source.id,

@@ -273,9 +273,10 @@ export async function mfPlaylistDetailInner(
           // （如网易云插件用模块级缓存 + sheetItem._trackIds 续页）。原样合并回
           // sheetItem（与调用方共享同一引用），下一页调用时插件可直接拿到全量 ID，
           // 不依赖其模块缓存在沙箱里存活。
-          if (result && typeof result.sheetItem === 'object' && result.sheetItem !== null
-              && sheetItem && typeof sheetItem === 'object') {
-            try { Object.assign(sheetItem, result.sheetItem); } catch { /* 冻结对象忽略 */ }
+          const resultRecord = asRawRecord(result);
+          const nextSheetItem = asRawRecord(resultRecord?.sheetItem);
+          if (nextSheetItem && sheetItem && typeof sheetItem === 'object') {
+            try { Object.assign(sheetItem, nextSheetItem); } catch { /* 冻结对象忽略 */ }
           }
           if (page === 1) {
             // 插件歌单详情单页截断时用宿主全量补齐（酷狗 31 / QQ 50 场景）

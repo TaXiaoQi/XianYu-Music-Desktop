@@ -1,3 +1,4 @@
+import { getLastPluginErrorText } from './pluginRawData';
 import {
   BUILTIN_PLUGINS,
   MAX_PLUGIN_SIZE,
@@ -290,7 +291,7 @@ export function reloadPluginInstance(pluginId: string) {
 // ==================== 最近插件错误 ====================
 
 export function getLastPluginError(): string {
-  return String((globalThis as any).__lastPluginError || '').trim();
+  return getLastPluginErrorText();
 }
 
 // ==================== 可播能力判定 ====================
