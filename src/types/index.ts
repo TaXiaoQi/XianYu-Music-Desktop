@@ -1,4 +1,4 @@
-import type { PluginRawItem } from '../services/domain/pluginRawData';
+import type { PluginRawItem } from './pluginRawData';
 
 interface SongCore {
   id?: number;
