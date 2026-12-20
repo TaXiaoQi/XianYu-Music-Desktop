@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { expectSourceContains } from "../../testing/sourceText";
-import audioOutputSource from "../../components/settings/SettingsAudioOutput.vue?raw";
+import audioOutputSource from "../../components/settings/audioOutput/PlaybackOutputSection.vue?raw";
 import desktopLyricsSource from "../../components/settings/SettingsDesktopLyrics.vue?raw";
 import {
     LYRICS_SYNC_OFFSET_MAX_MS,
