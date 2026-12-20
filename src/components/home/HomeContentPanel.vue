@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 
 import type { Song } from "../../types";
+import type { SongTableDragStartPayload, SongTableHandle } from "../../composables/useSongDrag";
 import { default as SongTable } from "../song-list/SongTable.vue";
 import HomeDetailHeaderArea from "./panels/HomeDetailHeaderArea.vue";
 import HomeDiscoverArea from "./panels/HomeDiscoverArea.vue";
@@ -40,7 +41,7 @@ interface HomePanelProps {
     coverCache: Map<string, string>;
     loadingSet: Set<string>;
     selectedPaths: Set<string>;
-    setSongTableRef?: (instance: any | null) => void;
+    setSongTableRef?: (instance: SongTableHandle | null) => void;
 }
 
 const panelProps = defineProps<HomePanelProps>();
@@ -56,7 +57,7 @@ interface HomePanelEmits {
     (e: "batchMove"): void;
     (e: "playSong", song: Song): void;
     (e: "contextMenuSong", nativeEvent: MouseEvent, song: Song): void;
-    (e: "tableDragStart", ...args: any[]): void;
+    (e: "tableDragStart", payload: SongTableDragStartPayload): void;
     (e: "artistAlbumClick", albumKey: string): void;
 }
 
@@ -98,11 +99,12 @@ const switchDiscoverPage = (next: DiscoverTabKey) => {
     });
 };
 
-const tableInstance = shallowRef<any>(null);
+const tableInstance = shallowRef<SongTableHandle | null>(null);
 
 const attachTableInstance = (instance: unknown) => {
-    tableInstance.value = instance;
-    panelProps.setSongTableRef?.((instance ?? null) as any);
+    const handle = (instance ?? null) as SongTableHandle | null;
+    tableInstance.value = handle;
+    panelProps.setSongTableRef?.(handle);
 };
 
 const tableScrollArea = computed<HTMLElement | null>(
@@ -113,8 +115,8 @@ const forwardTableContextMenu = (nativeEvent: MouseEvent, song: Song) => {
     emitEvent("contextMenuSong", nativeEvent, song);
 };
 
-const forwardTableDragStart = (...args: any[]) => {
-    emitEvent("tableDragStart", ...args);
+const forwardTableDragStart = (payload: SongTableDragStartPayload) => {
+    emitEvent("tableDragStart", payload);
 };
 
 const detailHeaderBindings = computed(() => ({

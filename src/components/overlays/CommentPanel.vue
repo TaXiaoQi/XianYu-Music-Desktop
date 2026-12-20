@@ -4,6 +4,8 @@ import { storeToRefs } from 'pinia';
 import { MessageCircle, Heart, X, Loader2, ChevronRight, ChevronDown, Flame, Clock } from 'lucide-vue-next';
 import { pluginGetMusicComments } from '../../services/domain/pluginEngine';
 import type { PluginSource, PluginSearchResult, Song } from '../../types';
+import { asRawRecord } from '../../services/domain/pluginRawData';
+import { errorMessageText } from '../../utils/errorMessage';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { useUiStore } from '../../shared/stores/ui';
 import { useThemeSettings } from '../../composables/useThemeSettings';
@@ -83,8 +85,10 @@ function isRepliesExpanded(comment: CommentItem, idx: number): boolean {
 
 function buildSearchResult(song: Song, pluginId: string): PluginSearchResult | null {
   if (!song.rawData) return null;
-  const raw = song.rawData as Record<string, any>;
-  const mediaItem = raw.rawData && typeof raw.rawData === 'object' ? raw.rawData : raw;
+  const raw = asRawRecord(song.rawData);
+  if (!raw) return null;
+  const rawInner = asRawRecord(raw.rawData);
+  const mediaItem = rawInner ?? raw;
   return {
     id: String(raw.id || raw.songId || ''),
     title: song.title || song.name || '',
@@ -92,11 +96,11 @@ function buildSearchResult(song: Song, pluginId: string): PluginSearchResult | n
     album: song.album || '',
     coverUrl: '',
     duration: song.duration || 0,
-    platform: raw.platform || '',
+    platform: typeof raw.platform === 'string' ? raw.platform : '',
     platformId: String(raw.id || ''),
     pluginId,
     rawData: mediaItem,
-  } as PluginSearchResult;
+  };
 }
 
 function buildPluginSource(song: Song, pluginId: string): PluginSource | null {
@@ -136,7 +140,7 @@ async function fetchComments(page: number = 1) {
 
     const result = await pluginGetMusicComments(source, item, page);
     if (result) {
-      const rawComments = (result.data || []) as any[];
+      const rawComments: unknown[] = Array.isArray(result.data) ? result.data : [];
       const newComments = rawComments.map(normalizeComment);
       if (page === 1) {
         comments.value = newComments;
@@ -152,30 +156,48 @@ async function fetchComments(page: number = 1) {
       }
       isEnd.value = true;
     }
-  } catch (e: any) {
-    error.value = e?.message || '获取评论失败';
+  } catch (e: unknown) {
+    error.value = errorMessageText(e) || '获取评论失败';
   } finally {
     loading.value = false;
     loadingMore.value = false;
   }
 }
 
-function normalizeComment(raw: any): CommentItem {
+function pickCommentString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (value == null || value === '') continue;
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+  }
+  return undefined;
+}
+
+function pickCommentNumber(...values: unknown[]): number | undefined {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+  }
+  return undefined;
+}
+
+function normalizeComment(raw: unknown): CommentItem {
+  const record = asRawRecord(raw) ?? {};
   const c: CommentItem = {
-    id: raw.id ?? raw.commentId ?? raw.comment_id,
-    nickName: raw.nickName ?? raw.nickname ?? raw.userName ?? raw.name ?? '',
-    avatar: raw.avatar ?? raw.userAvatar ?? raw.headPic,
-    comment: raw.comment ?? raw.content ?? raw.text ?? '',
-    like: raw.like ?? raw.likeCount ?? raw.likes ?? raw.like_count,
-    createAt: raw.createAt ?? raw.createdAt ?? raw.timestamp ?? raw.time,
-    location: raw.location ?? raw.address,
+    id: pickCommentString(record.id, record.commentId, record.comment_id),
+    nickName: pickCommentString(record.nickName, record.nickname, record.userName, record.name) ?? '',
+    avatar: pickCommentString(record.avatar, record.userAvatar, record.headPic),
+    comment: pickCommentString(record.comment, record.content, record.text) ?? '',
+    like: pickCommentNumber(record.like, record.likeCount, record.likes, record.like_count),
+    createAt: pickCommentNumber(record.createAt, record.createdAt, record.timestamp, record.time),
+    location: pickCommentString(record.location, record.address),
     replies: undefined,
   };
 
   const replyFields = ['replies', 'replyList', 'subComments', 'children', 'replys', 'sub_comment', 'reply_list'];
   for (const field of replyFields) {
-    if (Array.isArray(raw[field]) && raw[field].length > 0) {
-      c.replies = raw[field].map((r: any) => normalizeComment(r));
+    const replies = record[field];
+    if (Array.isArray(replies) && replies.length > 0) {
+      c.replies = replies.map((r: unknown) => normalizeComment(r));
       break;
     }
   }

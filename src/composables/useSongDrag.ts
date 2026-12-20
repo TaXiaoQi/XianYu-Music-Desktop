@@ -8,6 +8,16 @@ import { useToast } from "./toast";
 import { useCollectionsStore } from "../features/collections/store";
 
 // 行高与拖拽相关的固定参数
+export interface SongTableHandle {
+    containerRef: HTMLElement | null;
+}
+
+export interface SongTableDragStartPayload {
+    event: PointerEvent;
+    song: Song;
+    index: number;
+}
+
 const ROW_HEIGHT_PX = 72;
 const AUTO_SCROLL_SPEED = 15;
 const EDGE_TRIGGER_PX = 60;
@@ -18,7 +28,7 @@ export function useSongDrag(
     displaySongList: Ref<Song[]>,
     isBatchMode: Ref<boolean>,
     selectedPaths: Ref<Set<string>>,
-    songTableRef: Ref<{ containerRef: HTMLElement | null } | null>,
+    songTableRef: Ref<SongTableHandle | null>,
 ) {
     const {
         addSongsToPlaylist,
@@ -220,11 +230,7 @@ export function useSongDrag(
         }
     };
 
-    const handleTableDragStart = (payload: {
-        event: PointerEvent;
-        song: Song;
-        index: number;
-    }) => {
+    const handleTableDragStart = (payload: SongTableDragStartPayload) => {
         const { event, song, index } = payload;
         if (!isPrimaryDragPointer(event)) {
             return;

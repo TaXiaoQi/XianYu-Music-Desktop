@@ -5,6 +5,7 @@ import type {
   Song,
   QualityKey,
   PluginSource,
+  PluginSearchResult,
 } from '../../types';
 import {
   qualityKeyToBakaPluginQuality,
@@ -35,6 +36,7 @@ import {
 } from './lxUrlResolver';
 import { sanitizeMediaUrl } from '../../utils/mediaUrl';
 import { healDanglingPluginId } from './pluginIdHeal';
+import { asRawRecord } from './pluginRawData';
 import {
   type LxQuality,
   qualityToDownloadCandidates,
@@ -54,11 +56,11 @@ export interface ResolvedOnlineQualityUrl {
 }
 
 export interface ResolveDownloadContext {
-  matchedPlugin: any;
+  matchedPlugin: PluginSource | null;
   /** 候选计划（core plugins::resolve_plan 单点）：声明支持该音源的插件优先 */
   plugins: PluginSource[];
   lxSource: string;
-  baseSongInfo: any;
+  baseSongInfo: Record<string, unknown>;
   candidates: LxQuality[];
 }
 
@@ -98,7 +100,7 @@ export async function resolveLxAudioForQuality(
   q: LxQuality,
 ): Promise<ResolvedOnlineQualityUrl | null> {
   // 逐候选插件轮转（三端同口径）：单个插件的第三方接口故障不再拖垮整档
-  const pluginList = ctx.plugins?.length ? ctx.plugins : [ctx.matchedPlugin].filter(Boolean);
+  const pluginList: PluginSource[] = ctx.plugins?.length ? ctx.plugins : (ctx.matchedPlugin ? [ctx.matchedPlugin] : []);
   for (const plugin of pluginList) {
     const resolved = await resolveLxUrlForSingleQuality(
       plugin,
@@ -127,9 +129,14 @@ export async function resolveLxAudioForQuality(
   return null;
 }
 
+type PluginResolveSearchResult = PluginSearchResult & {
+  pluginId?: string;
+  cover_thumb_path?: string | null;
+};
+
 export interface PluginResolveContext {
-  pluginSource: any;
-  pluginSearchResult: any;
+  pluginSource: PluginSource;
+  pluginSearchResult: PluginResolveSearchResult;
   candidates: LxQuality[];
   preQualities?: Record<string, { url?: string; size?: number | string }>;
 }
@@ -142,13 +149,13 @@ export async function preparePluginResolveContext(
   const path = song.cue_source_path || song.path;
   if (!path || !path.startsWith('plugin://')) return null;
 
-  const rawSearchResult = song.rawData as (Record<string, any> & { pluginId?: string }) | undefined;
+  const rawSearchResult = asRawRecord(song.rawData) as unknown as PluginResolveSearchResult | undefined;
   const pluginId = rawSearchResult?.pluginId ?? song.plugin_id;
   if (!pluginId) return null;
   // 旧版导入数据只在顶层 plugin_id 带插件 id，rawData 缺失时补挂对齐搜索链路结构
-  const pluginSearchResult = rawSearchResult?.pluginId
+  const pluginSearchResult = (rawSearchResult?.pluginId
     ? rawSearchResult
-    : { ...(rawSearchResult ?? {}), pluginId };
+    : { ...(rawSearchResult ?? {}), pluginId }) as PluginResolveSearchResult;
 
   const plugins = getStoredPlugins();
   let pluginSource: PluginSource | null = plugins.find(p => p.id === pluginId && p.enabled) ?? null;
@@ -164,7 +171,9 @@ export async function preparePluginResolveContext(
     delete musicItem.url;
   }
 
-  const preQualities = pluginSearchResult.rawData?.qualities ?? undefined;
+  const preQualities = (pluginSearchResult.rawData?.qualities ?? undefined) as
+    | Record<string, { url?: string; size?: number | string }>
+    | undefined;
 
   return {
     pluginSource,

@@ -12,11 +12,12 @@ import {
 } from '../../services/domain/playlistImport';
 import { extractMfSongId } from './songMappers';
 import type { OnlineDetailSongRow } from './onlineDetailRows';
+import type { OnlineDetailRawData } from './store';
 
 interface OnlineDetailContextLike {
   type: string;
   pluginSource?: PluginSource;
-  rawData: any;
+  rawData?: OnlineDetailRawData;
   lxSourceId?: string;
   engineType?: 'musicfree' | 'lx';
 }

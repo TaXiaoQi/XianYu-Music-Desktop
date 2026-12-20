@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import type { FolderNode } from "../../types";
 import type { Song } from "../../types";
+import type { SongTableDragStartPayload, SongTableHandle } from "../../composables/useSongDrag";
 import { default as HomeHeaderPanel } from "./HomeHeaderPanel.vue";
 import { default as HomeContentPanel } from "./HomeContentPanel.vue";
 
@@ -40,7 +41,7 @@ interface HomePaneProps {
     coverCache: Map<string, string>;
     loadingSet: Set<string>;
     selectedPaths: Set<string>;
-    setSongTableRef?: (instance: any | null) => void;
+    setSongTableRef?: (instance: SongTableHandle | null) => void;
     scrollContainerRef?: HTMLElement | null;
 }
 
@@ -69,7 +70,7 @@ interface HomePaneEmits {
     (e: "refreshAll"): void;
     (e: "playSong", song: Song): void;
     (e: "contextMenuSong", nativeEvent: MouseEvent, song: Song): void;
-    (e: "tableDragStart", ...args: any[]): void;
+    (e: "tableDragStart", payload: SongTableDragStartPayload): void;
     (e: "artistAlbumClick", albumKey: string): void;
     (e: "selectAll"): void;
     (e: "batchAddToFavorites"): void;
@@ -188,7 +189,8 @@ const contentListeners = {
     playSong: (song: Song) => emitEvent("playSong", song),
     contextMenuSong: (nativeEvent: MouseEvent, song: Song) =>
         emitEvent("contextMenuSong", nativeEvent, song),
-    tableDragStart: (...args: any[]) => emitEvent("tableDragStart", ...args),
+    tableDragStart: (payload: SongTableDragStartPayload) =>
+        emitEvent("tableDragStart", payload),
     artistAlbumClick: (albumKey: string) =>
         emitEvent("artistAlbumClick", albumKey),
 };

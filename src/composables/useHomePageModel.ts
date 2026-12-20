@@ -8,7 +8,7 @@ import { useHomePlaylistRename } from "./useHomePlaylistRename";
 import { useScopedBatchSelection } from "./useScopedBatchSelection";
 import { useHomeViewState } from "./useHomeViewState";
 import { useSongContextActions } from "./useSongContextActions";
-import { useSongDrag } from "./useSongDrag";
+import { useSongDrag, type SongTableHandle } from "./useSongDrag";
 import { collectHomePageModelSources } from "./homePageModelSources";
 import { createHomePagePlaybackActions } from "./homePageModelPlayback";
 
@@ -36,8 +36,8 @@ export function useHomePageModel() {
 
     const isManagementMode = ref<boolean>(false);
     // 歌曲表格组件实例
-    const songTableRef = ref<any>(null);
-    const setSongTableRef = (instance: any | null) => {
+    const songTableRef = ref<SongTableHandle | null>(null);
+    const setSongTableRef = (instance: SongTableHandle | null) => {
         songTableRef.value = instance;
     };
 
@@ -136,7 +136,7 @@ export function useHomePageModel() {
 
         return {
             name: matchedPlaylist.name,
-            date: (matchedPlaylist as any).createdAt || "",
+            date: (matchedPlaylist as { createdAt?: string }).createdAt || "",
         };
     });
 

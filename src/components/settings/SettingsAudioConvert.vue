@@ -6,6 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useToast } from '../../composables/toast';
 import { audioConvertApi, type ConvertAudioResult, type FfmpegDetection } from '../../services/tauri/audioConvertApi';
 import { toEnglishWhenEnglish } from '../../features/i18n';
+import { errorMessageText } from '../../utils/errorMessage';
 
 const toast = useToast();
 
@@ -87,8 +88,8 @@ async function checkFfmpeg() {
   checking.value = true;
   try {
     ffmpeg.value = await audioConvertApi.detectFfmpeg(ffmpegPath.value || undefined);
-  } catch (e: any) {
-    ffmpeg.value = { available: false, path: ffmpegPath.value || null, version: null, error: String(e?.message || e) };
+  } catch (e: unknown) {
+    ffmpeg.value = { available: false, path: ffmpegPath.value || null, version: null, error: String(errorMessageText(e)) };
   } finally {
     checking.value = false;
   }
@@ -106,8 +107,8 @@ const pickFfmpeg = async () => {
       localStorage.setItem(FFMPEG_PATH_KEY, selected);
       await checkFfmpeg();
     }
-  } catch (e: any) {
-    toast.showToast(`选择 ffmpeg 失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择 ffmpeg 失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -149,8 +150,8 @@ const pickInputs = async () => {
       inputs.value = Array.isArray(selected) ? selected : [selected];
       results.value = null;
     }
-  } catch (e: any) {
-    toast.showToast(`选择文件失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择文件失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -164,8 +165,8 @@ const pickOutputDir = async () => {
     if (selected && typeof selected === 'string') {
       outputDir.value = selected;
     }
-  } catch (e: any) {
-    toast.showToast(`选择目录失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    toast.showToast(`选择目录失败: ${errorMessageText(e)}`, 'error');
   }
 };
 
@@ -196,8 +197,8 @@ const startConvert = async () => {
       ok === res.length ? `转换完成：成功 ${ok} 个` : `转换完成：成功 ${ok} 个，失败 ${failed} 个`,
       ok === res.length ? 'success' : 'error',
     );
-  } catch (e: any) {
-    error.value = String(e?.message || e);
+  } catch (e: unknown) {
+    error.value = String(errorMessageText(e));
     toast.showToast(`转换失败: ${error.value}`, 'error');
   } finally {
     converting.value = false;

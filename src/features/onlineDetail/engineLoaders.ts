@@ -24,11 +24,13 @@ import { errorText } from '../../services/tauri/invoke';
 import type { ArtistTabId } from '../../utils/artistTabsOrder';
 import { deriveAlbumsFromMfSongs } from './songMappers';
 import type { OnlineDetailAlbumRow, OnlineDetailSongRow } from './onlineDetailRows';
+import type { OnlineDetailRawData } from './store';
+import type { SyncSongPayload } from '../../services/domain/playlistSyncTypes';
 
 interface OnlineDetailContextLike {
   type: string;
   title: string;
-  rawData: any;
+  rawData?: OnlineDetailRawData;
   platformId?: string;
   pluginSource?: PluginSource;
   lxSourceId?: string;
@@ -94,7 +96,8 @@ export function useOnlineDetailEngineLoaders(options: UseOnlineDetailEngineLoade
       const userPlSongs = c?.rawData?.userPlaylistSongs;
       if (detailType() === 'playlist' && Array.isArray(userPlSongs)) {
         if (version !== loadVersion) return;
-        const restored = (page === 1 ? userPlSongs : [...songs.value, ...userPlSongs]).map(syncPayloadToSong);
+        const rows: unknown[] = page === 1 ? userPlSongs : [...songs.value, ...userPlSongs];
+        const restored = rows.map((row) => syncPayloadToSong(row as SyncSongPayload));
         songs.value = restored;
         const lookup = libraryStore.songLookup;
         restored.forEach(song => {
@@ -142,7 +145,8 @@ export function useOnlineDetailEngineLoaders(options: UseOnlineDetailEngineLoade
     const c = getCtx();
     if (!c?.lxSourceId) return;
     const source = c.lxSourceId as LxSourceId;
-    const { type, rawData } = c;
+    const { type } = c;
+    const rawData = c.rawData ?? {};
 
     if (type === 'artist') {
       if (artistActiveTab.value === 'songs') {
@@ -234,8 +238,9 @@ export function useOnlineDetailEngineLoaders(options: UseOnlineDetailEngineLoade
   async function loadMfData(page: number, version: number) {
     const c = getCtx();
     if (!c) return;
-    const { type, rawData, pluginSource } = c;
+    const { type, pluginSource } = c;
     if (!pluginSource) return;
+    const rawData = c.rawData ?? {};
 
     if (type === 'artist') {
       if (artistActiveTab.value === 'songs') {

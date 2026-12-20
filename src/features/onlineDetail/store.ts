@@ -1,7 +1,13 @@
 
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import type { PluginPlaylistSearchResult, PluginSource } from '../../types';
+import type { PluginPlaylistSearchResult, PluginSource, Song } from '../../types';
+import type { PluginRawItem } from '../../services/domain/pluginRawData';
+import type {
+  OnlineDetailAlbumRow,
+  OnlineDetailSongRow,
+  UserPlaylistSnapshot,
+} from './onlineDetailRows';
 import router from '../../router';
 
 export type OnlineDetailType = 'artist' | 'album' | 'playlist' | 'user';
@@ -33,12 +39,23 @@ export interface TopListsCache {
 }
 
 export interface OnlineDetailStateCache {
-  songs: any[];
-  albums: any[];
+  songs: OnlineDetailSongRow[];
+  albums: OnlineDetailAlbumRow[];
   activeTab: string;
   scrollTop: number;
-  userFavorites?: any[];
-  userPlaylists?: Array<{ id: string; name: string; cloudCoverUrl?: string; songs?: any[] }>;
+  userFavorites?: Song[];
+  userPlaylists?: UserPlaylistSnapshot[];
+}
+
+export interface OnlineDetailRawData extends PluginRawItem {
+  AlbumID?: string | number | null;
+  artistDesc?: string;
+  artist_intro?: string;
+  intro?: string;
+  briefDesc?: string;
+  ciyuanxi_id?: string;
+  username?: string;
+  userPlaylistSongs?: UserPlaylistSnapshot['songs'];
 }
 
 export interface OnlineDetailContext {
@@ -48,7 +65,7 @@ export interface OnlineDetailContext {
   coverUrl: string;
   description?: string;
   pluginSource?: PluginSource;
-  rawData: any;
+  rawData?: OnlineDetailRawData;
   platformId?: string;
   engineType?: 'musicfree' | 'lx';
   lxSourceId?: string;

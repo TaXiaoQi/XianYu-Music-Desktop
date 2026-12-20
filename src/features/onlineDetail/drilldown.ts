@@ -13,7 +13,7 @@ import {
 import { getSongAlbumKey } from '../library/playerLibraryViewShared';
 import { firstRemoteSongCover } from '../../services/domain/playlistSync';
 import { errorText } from '../../services/tauri/invoke';
-import type { OnlineDetailContext } from './store';
+import type { OnlineDetailContext, OnlineDetailRawData } from './store';
 import type { OnlineDetailAlbumRow, OnlineDetailGridItem, UserPlaylistSnapshot } from './onlineDetailRows';
 
 interface UseOnlineDetailDrilldownOptions {
@@ -73,7 +73,7 @@ export function useOnlineDetailDrilldown(options: UseOnlineDetailDrilldownOption
           subtitle: artist.songCount ? `${artist.songCount} 首歌曲` : '',
           coverUrl: artist.avatarUrl,
           pluginSource: c.pluginSource,
-          rawData: artist.rawData,
+          rawData: artist.rawData as OnlineDetailRawData,
           platformId: (artist as LxArtistSearchResult & { platformId?: string }).platformId || artist.id,
           engineType: 'lx',
           lxSourceId: c.lxSourceId,
@@ -96,7 +96,7 @@ export function useOnlineDetailDrilldown(options: UseOnlineDetailDrilldownOption
           description: artist.description || '',
           coverUrl: artist.avatarUrl,
           pluginSource: c.pluginSource,
-          rawData: artist.rawData,
+          rawData: artist.rawData as OnlineDetailRawData,
           platformId: artist.platformId || artist.id,
           engineType: 'musicfree',
         });
@@ -135,7 +135,7 @@ export function useOnlineDetailDrilldown(options: UseOnlineDetailDrilldownOption
           subtitle: album.artist,
           coverUrl: album.coverUrl,
           pluginSource: c.pluginSource,
-          rawData: album.rawData,
+          rawData: album.rawData as OnlineDetailRawData,
           platformId: (album as LxAlbumSearchResult & { platformId?: string }).platformId || album.id,
           engineType: 'lx',
           lxSourceId: c.lxSourceId,
@@ -157,7 +157,7 @@ export function useOnlineDetailDrilldown(options: UseOnlineDetailDrilldownOption
           subtitle: album.artist,
           coverUrl: album.coverUrl,
           pluginSource: c.pluginSource,
-          rawData: album.rawData,
+          rawData: album.rawData as OnlineDetailRawData,
           platformId: album.platformId || album.id,
           engineType: 'musicfree',
         });
@@ -178,7 +178,7 @@ export function useOnlineDetailDrilldown(options: UseOnlineDetailDrilldownOption
       subtitle: album.artist || '',
       coverUrl: album.coverUrl || '',
       pluginSource: c.pluginSource,
-      rawData: album.rawData,
+      rawData: album.rawData as OnlineDetailRawData,
       platformId: (album as { platformId?: string }).platformId || String(album.id),
       ...(isLx ? { engineType: 'lx' as const, lxSourceId: c.lxSourceId } : { engineType: 'musicfree' as const }),
     });
