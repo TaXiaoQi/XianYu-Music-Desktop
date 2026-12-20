@@ -10,6 +10,7 @@ import {
   fillWyAlbumCovers,
 } from './lxMusicSdkCover';
 import type { LxSourceId, LxAlbumSearchResult, LxArtistSearchResult, LxPlaylistSearchResult } from './lxMusicSdkTypes';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
 function splitLxArtists(value: string): string[] {
   return value
@@ -77,12 +78,13 @@ export function deriveLxAlbumResults(list: LxSearchResultItem[]): LxAlbumSearchR
   return [...albums.values()];
 }
 
-export function normalizeLxPlaylistResults(source: LxSourceId, rawItems: any[]): LxPlaylistSearchResult[] {
+export function normalizeLxPlaylistResults(source: LxSourceId, rawItems: unknown[]): LxPlaylistSearchResult[] {
   const results: LxPlaylistSearchResult[] = [];
   const seen = new Set<string>();
 
-  for (const raw of rawItems.flat(2)) {
-    if (!raw || typeof raw !== 'object') continue;
+  for (const rawValue of rawItems.flat(2)) {
+    const raw = asRawRecord(rawValue);
+    if (!raw) continue;
     const idValue = firstValue(raw, ['id', 'ID', 'playlistId', 'playlistid', 'specialid', 'dissid', 'disstid', 'songListId', 'songlistId', 'musicListId', 'rid']);
     const titleValue = firstValue(raw, ['title', 'name', 'playlistName', 'specialname', 'dissname', 'songListName', 'songlistName', 'NAME']);
     if (idValue === undefined || !titleValue) continue;
@@ -91,7 +93,7 @@ export function normalizeLxPlaylistResults(source: LxSourceId, rawItems: any[]):
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
-    const creator = raw.creator;
+    const creator = asRawRecord(raw.creator);
     // 候选表含咪咕歌单特有字段：musicListPicUrl(封面)/userName(创建者)/
     // musicNum(歌曲数)/playNum(播放数)，均为实测 V3 歌单条目字段名
     let coverUrl = String(firstValue(raw, ['coverUrl', 'coverImgUrl', 'img', 'imgurl', 'pic', 'picUrl', 'pic_url', 'PIC', 'album_pic_url', 'hts_pic', 'musicListPicUrl']) || '');
@@ -119,20 +121,31 @@ async function searchLxPlaylists(source: LxSourceId, keyword: string, page: numb
         Cookie: 'kw_token=ABCDEF',
         Referer: 'https://www.kuwo.cn/',
       });
-      const list = data?.data?.list || data?.data || [];
-      if (Array.isArray(list) && list.length > 0) {
+      const root = asRawRecord(data);
+      const payload = asRawRecord(root?.data);
+      const list = Array.isArray(payload?.list) ? payload.list : (Array.isArray(payload) ? payload : []);
+      if (list.length > 0) {
         return normalizeLxPlaylistResults(source, list);
       }
     } catch { /* 回退到旧 API */ }
     const data = await httpGetLooseJson(`https://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(keyword)}&pn=${page - 1}&rn=${limit}&ft=playlist&encoding=utf8&rformat=json`, {
       Referer: 'https://www.kuwo.cn/',
     });
-    return normalizeLxPlaylistResults(source, data?.abslist || data?.data || []);
+    const root = asRawRecord(data);
+    const list = Array.isArray(root?.abslist)
+      ? root.abslist
+      : (Array.isArray(root?.data) ? root.data : []);
+    return normalizeLxPlaylistResults(source, list);
   }
 
   if (source === 'kg') {
     const data = await httpGetJson(`https://songsearch.kugou.com/special_search?keyword=${encodeURIComponent(keyword)}&page=${page}&pagesize=${limit}&userid=-1&clientver=&platform=WebFilter&filter=0&iscorrection=1&privilege_filter=0`);
-    return normalizeLxPlaylistResults(source, data?.data?.lists || data?.data?.list || []);
+    const root = asRawRecord(data);
+    const payload = asRawRecord(root?.data);
+    const list = Array.isArray(payload?.lists)
+      ? payload.lists
+      : (Array.isArray(payload?.list) ? payload.list : []);
+    return normalizeLxPlaylistResults(source, list);
   }
 
   if (source === 'wy') {
@@ -142,7 +155,9 @@ async function searchLxPlaylists(source: LxSourceId, keyword: string, page: numb
       Referer: 'https://music.163.com',
       Cookie: 'MUSIC_A=1',
     });
-    return normalizeLxPlaylistResults(source, data?.result?.playlists || []);
+    const root = asRawRecord(data);
+    const result = asRawRecord(root?.result);
+    return normalizeLxPlaylistResults(source, Array.isArray(result?.playlists) ? result.playlists : []);
   }
 
   if (source === 'tx') {
@@ -167,7 +182,7 @@ async function searchLxPlaylists(source: LxSourceId, keyword: string, page: numb
         },
       },
     };
-    let list: any[];
+    let list: unknown[];
     try {
       const sign = await zzcSign(JSON.stringify(requestData));
       const data = await httpPostJson(
@@ -175,10 +190,14 @@ async function searchLxPlaylists(source: LxSourceId, keyword: string, page: numb
         JSON.stringify(requestData),
         { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; EBG-AN10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.5304.141 Mobile Safari/537.36', 'Content-Type': 'application/json', 'Referer': 'https://y.qq.com/' },
       );
-      const body = data?.req?.data?.body;
-      list = body?.item_songlist || body?.songlist?.list || [];
-    } catch (e: any) {
-      console.warn(`[LxMusicSdk] TX 歌单搜索接口异常，尝试 Desktop 兜底: ${e?.message || e}`);
+      const root = asRawRecord(data);
+      const req = asRawRecord(root?.req);
+      const body = asRawRecord(asRawRecord(req?.data)?.body);
+      const nested = asRawRecord(body?.songlist)?.list;
+      const items = body?.item_songlist;
+      list = Array.isArray(items) ? items : (Array.isArray(nested) ? nested : []);
+    } catch (e: unknown) {
+      console.warn(`[LxMusicSdk] TX 歌单搜索接口异常，尝试 Desktop 兜底: ${pluginErrorText(e)}`);
       list = [];
     }
     if (!Array.isArray(list) || list.length === 0) {
@@ -208,10 +227,16 @@ async function searchLxPlaylists(source: LxSourceId, keyword: string, page: numb
     channel: '0146921',
     'User-Agent': 'Mozilla/5.0 (Linux; Android 11)',
   });
-  const resultData = data?.songListResultData || data?.songlistResultData || {};
+  const root = asRawRecord(data);
+  const resultData = asRawRecord(root?.songListResultData) ?? asRawRecord(root?.songlistResultData) ?? {};
   // 咪咕 V3 歌单数组在 songListResultData.result（resultList/list 是旧猜测字段，
   // 实测响应里不存在——读错字段会静默返回空，小蜜音乐 tab 恒 0 结果）
-  return normalizeLxPlaylistResults(source, resultData.result || resultData.resultList || resultData.list || []);
+  const list = Array.isArray(resultData.result)
+    ? resultData.result
+    : (Array.isArray(resultData.resultList)
+      ? resultData.resultList
+      : (Array.isArray(resultData.list) ? resultData.list : []));
+  return normalizeLxPlaylistResults(source, list);
 }
 
 export async function lxCatalogSearch(

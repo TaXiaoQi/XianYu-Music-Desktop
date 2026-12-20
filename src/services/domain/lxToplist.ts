@@ -118,10 +118,10 @@ const kgDeclaredTypes = (item: unknown) => {
 // ==================== WY（网易云） ====================
 
 async function wyToplists(): Promise<LxToplistEntry[]> {
-  const data = await httpGetJson('http://music.163.com/api/toplist', {
+  const data = asRawRecord(await httpGetJson('http://music.163.com/api/toplist', {
     'User-Agent': WY_UA,
     'Referer': 'http://music.163.com/',
-  });
+  }));
   const list: unknown[] = Array.isArray(data?.list) ? data.list : [];
   return list
     .map((item): LxToplistEntry => {
@@ -140,12 +140,13 @@ async function wyToplists(): Promise<LxToplistEntry[]> {
 async function wyToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
   // n 为预取条数：覆盖到当前页末尾，本地切片分页
   const n = Math.min(1000, Math.max(limit, page * limit));
-  const data = await httpGetJson(
+  const data = asRawRecord(await httpGetJson(
     `http://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=${n}&s=0`,
     { 'User-Agent': WY_UA, 'Referer': 'http://music.163.com/' },
-  );
-  const tracks: unknown[] = data?.playlist?.tracks || [];
-  const trackCount = Number(data?.playlist?.trackCount ?? data?.playlist?.track_count ?? tracks.length) || tracks.length;
+  ));
+  const playlist = asRawRecord(data?.playlist);
+  const tracks: unknown[] = Array.isArray(playlist?.tracks) ? playlist.tracks : [];
+  const trackCount = Number(playlist?.trackCount ?? playlist?.track_count ?? tracks.length) || tracks.length;
   const list = tracks
     .slice((page - 1) * limit, page * limit)
     .map((song): LxToplistSongItem => {
@@ -184,8 +185,10 @@ const kgCoverUrl = (url: unknown): string | null => {
 };
 
 async function kgToplists(): Promise<LxToplistEntry[]> {
-  const data = await httpGetJson('http://mobilecdn.kugou.com/api/v3/rank/list?version=9108&plat=0&showtype=2&parentid=0&apiver=6');
-  const info: unknown[] = data?.data?.info || [];
+  const data = asRawRecord(await httpGetJson('http://mobilecdn.kugou.com/api/v3/rank/list?version=9108&plat=0&showtype=2&parentid=0&apiver=6'));
+  const info: unknown[] = Array.isArray(asRawRecord(data?.data)?.info)
+    ? asRawRecord(data?.data)!.info as unknown[]
+    : [];
   return info
     .map((item): LxToplistEntry => {
       const record = asRawRecord(item);
@@ -201,11 +204,12 @@ async function kgToplists(): Promise<LxToplistEntry[]> {
 }
 
 async function kgToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
-  const data = await httpGetJson(
+  const data = asRawRecord(await httpGetJson(
     `http://mobilecdn.kugou.com/api/v3/rank/song?version=9108&rankid=${encodeURIComponent(id)}&page=${page}&pagesize=${limit}`,
-  );
-  const info: unknown[] = data?.data?.info || [];
-  const total = Number(data?.data?.total ?? 0) || 0;
+  ));
+  const payload = asRawRecord(data?.data);
+  const info: unknown[] = Array.isArray(payload?.info) ? payload.info : [];
+  const total = Number(payload?.total ?? 0) || 0;
   const list = info
     .map((item): LxToplistSongItem => {
       const record = asRawRecord(item) ?? {};
@@ -284,7 +288,7 @@ async function probeToplists<T>(
 }
 
 async function kwToplists(): Promise<LxToplistEntry[]> {
-  const data = await httpGetJson('http://wapi.kuwo.cn/api/pc/bang/list');
+  const data = asRawRecord(await httpGetJson('http://wapi.kuwo.cn/api/pc/bang/list'));
   const groups: unknown[] = Array.isArray(data?.child) ? data.child : [];
   return groups
     .flatMap((g) => {
@@ -305,8 +309,8 @@ async function kwToplists(): Promise<LxToplistEntry[]> {
 }
 
 async function kwToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
-  const data = await httpGetJson(kwBangUrl(id, page, limit));
-  const musiclist: unknown[] = data?.musiclist || [];
+  const data = asRawRecord(await httpGetJson(kwBangUrl(id, page, limit)));
+  const musiclist: unknown[] = Array.isArray(data?.musiclist) ? data.musiclist : [];
   const list = musiclist
     .map((m): LxToplistSongItem => {
       const record = asRawRecord(m) ?? {};
@@ -353,13 +357,14 @@ const TX_HEADERS = { Referer: 'https://y.qq.com/' };
 
 async function txToplists(): Promise<LxToplistEntry[]> {
   const entries = await probeToplists(TX_TOPLIST_IDS, async (id) => {
-    const data = await httpGetJson(txToplistUrl(id, 0, 1), TX_HEADERS);
-    const title = str(data?.topinfo?.ListName).trim();
+    const data = asRawRecord(await httpGetJson(txToplistUrl(id, 0, 1), TX_HEADERS));
+    const topinfo = asRawRecord(data?.topinfo);
+    const title = str(topinfo?.ListName).trim();
     if (!title) return null;
     // pic_v12 是榜单真实封面（photo_new T003 标准格式）；headPic_v12/MacListPicUrl
     // 是运营配置图，冷门榜单会配成纯色占位图。gtimg 支持 https，统一升级。
     const coverImg = str(
-      data?.topinfo?.pic_v12 || data?.topinfo?.headPic_v12 || data?.topinfo?.MacListPicUrl,
+      topinfo?.pic_v12 || topinfo?.headPic_v12 || topinfo?.MacListPicUrl,
     ).replace('http://y.gtimg.cn', 'https://y.gtimg.cn');
     return {
       id: String(id),
@@ -373,8 +378,8 @@ async function txToplists(): Promise<LxToplistEntry[]> {
 }
 
 async function txToplistDetail(id: string, page: number, limit: number): Promise<{ list: LxToplistSongItem[]; isEnd: boolean }> {
-  const data = await httpGetJson(txToplistUrl(id, (page - 1) * limit, limit), TX_HEADERS);
-  const songlist: unknown[] = data?.songlist || [];
+  const data = asRawRecord(await httpGetJson(txToplistUrl(id, (page - 1) * limit, limit), TX_HEADERS));
+  const songlist: unknown[] = Array.isArray(data?.songlist) ? data.songlist : [];
   const list = songlist
     .map((entry): LxToplistSongItem => {
       const d = asRawRecord(asRawRecord(entry)?.data) ?? {};

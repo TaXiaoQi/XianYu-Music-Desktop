@@ -29,7 +29,8 @@ export function txHandleResult(rawList: unknown[]): LxSearchResultItem[] {
       ?? doc
       ?? rawRecord;
     const songmid = String(firstValue(item, ['mid', 'songmid', 'songMid', 'strMediaMid', 'mediaMid', 'mediamid', 'song_mid', 'songMID', 'id', 'songid']) || '');
-    const songId = firstValue(item, ['id', 'songid', 'songId', 'songID']);
+    const rawSongId = firstValue(item, ['id', 'songid', 'songId', 'songID']);
+    const songId = typeof rawSongId === 'string' || typeof rawSongId === 'number' ? rawSongId : undefined;
     if (!songmid && songId === undefined) return;
     const types: LxSearchResultItem['types'] = [];
     const _types: LxSearchResultItem['_types'] = {};
@@ -378,8 +379,10 @@ async function txSearchWebFallback(str: string, page: number, limit: number): Pr
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1',
     'Referer': 'https://y.qq.com/',
   });
-  const song = result?.data?.song;
-  const rawList = song?.list || [];
+  const resultRecord = asRawRecord(result);
+  const resultData = asRawRecord(resultRecord?.data);
+  const song = asRawRecord(resultData?.song);
+  const rawList: unknown[] = Array.isArray(song?.list) ? song.list : [];
   const items = txHandleResult(rawList);
   if (items.length === 0) throw new Error('TX web fallback: 无有效歌曲');
   const total = Number(song?.totalnum || song?.num || rawList.length) || items.length;
@@ -494,7 +497,12 @@ export async function txSearchAlbumsRawBuiltin(
       'Referer': 'https://y.qq.com/',
     },
   );
-  const list = resp?.req?.data?.body?.album?.list;
+  const respRecord = asRawRecord(resp);
+  const req = asRawRecord(respRecord?.req);
+  const reqData = asRawRecord(req?.data);
+  const body = asRawRecord(reqData?.body);
+  const album = asRawRecord(body?.album);
+  const list = album?.list;
   return Array.isArray(list) ? list : [];
 }
 
@@ -524,9 +532,13 @@ export async function txBatchTrackIntervalBuiltin(
           'Cookie': 'uin=',
         },
       );
-      const tracks = resp?.req?.data?.tracks;
+      const respRecord = asRawRecord(resp);
+      const req = asRawRecord(respRecord?.req);
+      const reqData = asRawRecord(req?.data);
+      const tracks = reqData?.tracks;
       if (Array.isArray(tracks)) {
-        for (const track of tracks) {
+        for (const trackValue of tracks) {
+          const track = asRawRecord(trackValue);
           const interval = Number(track?.interval);
           if (track?.id && interval > 0) durationMap.set(String(track.id), interval);
         }
@@ -561,7 +573,12 @@ export async function txSheetSearchDesktopFallback(keyword: string, page = 1, li
       Referer: 'https://y.qq.com/',
     },
   );
-  const list = data?.req?.data?.body?.songlist?.list;
+  const dataRecord = asRawRecord(data);
+  const req = asRawRecord(dataRecord?.req);
+  const reqData = asRawRecord(req?.data);
+  const bodyRecord = asRawRecord(reqData?.body);
+  const songlist = asRawRecord(bodyRecord?.songlist);
+  const list = songlist?.list;
   if (!Array.isArray(list) || list.length === 0) {
     console.warn('[LxMusicSdk] TX 歌单 Desktop 兜底无结果');
     throw new Error('TX sheet desktop fallback: 无有效歌单');

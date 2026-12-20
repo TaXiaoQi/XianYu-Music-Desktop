@@ -50,7 +50,9 @@ export async function fillWyArtistAvatars(artists: LxArtistSearchResult[]): Prom
           'Referer': 'https://music.163.com',
           'Cookie': 'MUSIC_A=1',
         });
-        const avatar = resp?.artist?.picUrl || resp?.artist?.img1v1Url || '';
+        const root = asRawRecord(resp);
+        const artist = asRawRecord(root?.artist);
+        const avatar = artist?.picUrl || artist?.img1v1Url || '';
         if (avatar) {
           a.avatarUrl = String(avatar).replace(/^http:\/\//i, 'https://');
         }
@@ -76,7 +78,11 @@ export async function fillKwAlbumCovers(albums: LxAlbumSearchResult[]): Promise<
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
             'Referer': 'https://www.kuwo.cn/',
           });
-          const pic = resp?.data?.pic || resp?.data?.picS || resp?.data?.data?.pic || resp?.data?.data?.album?.pic;
+          const root = asRawRecord(resp);
+          const data = asRawRecord(root?.data);
+          const nested = asRawRecord(data?.data);
+          const album = asRawRecord(nested?.album);
+          const pic = data?.pic || data?.picS || nested?.pic || album?.pic;
           if (pic) {
             const url = normalizeKuwoCoverUrl(String(pic));
             if (url) {

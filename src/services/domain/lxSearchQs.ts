@@ -1,3 +1,4 @@
+import { asRawRecord } from './pluginRawData';
 import { formatSingerName } from '../../utils/musicFormat';
 import {
   formatPlayTime,
@@ -73,30 +74,39 @@ function qsQualityType(quality: string): string | null {
 }
 
 /** 单首曲目 → LxSearchResultItem */
-function qsItemFromTrack(track: any): LxSearchResultItem | null {
-  const songmid = typeof track?.id === 'string' ? track.id : '';
+function qsItemFromTrack(trackValue: unknown): LxSearchResultItem | null {
+  const track = asRawRecord(trackValue);
+  if (!track) return null;
+  const songmid = typeof track.id === 'string' ? track.id : '';
   if (!songmid) return null;
-  const album = track?.album ?? null;
+  const album = asRawRecord(track.album);
   const img = buildImageUrlFromCover(album?.url_cover, QS_COVER_SIZE);
 
   // 音质：bit_rates 顺序即低→高，映射后保持顺序（spatial/hires 为汽水特有品质）
   const types: LxSearchResultItem['types'] = [];
   const _types: LxSearchResultItem['_types'] = {};
-  const bitRates = Array.isArray(track?.bit_rates) ? track.bit_rates : [];
-  for (const br of bitRates) {
-    const lxQuality = qsQualityType(br?.quality ?? '');
+  const bitRates = Array.isArray(track.bit_rates) ? track.bit_rates : [];
+  for (const brValue of bitRates) {
+    const br = asRawRecord(brValue);
+    if (!br) continue;
+    const lxQuality = qsQualityType(typeof br.quality === 'string' ? br.quality : '');
     if (!lxQuality) continue;
-    const size = typeof br?.size === 'number' ? sizeFormate(br.size) : null;
+    const size = typeof br.size === 'number' ? sizeFormate(br.size) : null;
     types.push({ type: lxQuality, size });
     _types[lxQuality] = { size };
   }
 
-  const durationMs = typeof track?.duration === 'number' ? track.duration : 0;
+  const durationMs = typeof track.duration === 'number' ? track.duration : 0;
+  const artists = track.artists;
+  const singer = formatSingerName(
+    Array.isArray(artists) ? artists : (typeof artists === 'string' ? artists : null),
+  );
+  const albumId = typeof album?.id === 'string' || typeof album?.id === 'number' ? album.id : '';
   return {
-    name: typeof track?.name === 'string' ? track.name : '',
-    singer: formatSingerName(track?.artists ?? null),
+    name: typeof track.name === 'string' ? track.name : '',
+    singer,
     albumName: typeof album?.name === 'string' ? album.name : '',
-    albumId: album?.id ?? '',
+    albumId,
     songmid,
     source: 'qs',
     interval: formatPlayTime(durationMs / 1000),
@@ -109,18 +119,20 @@ function qsItemFromTrack(track: any): LxSearchResultItem | null {
 /** 单次综合搜索（cursor 为全局流偏移，仅收集 tracks 分组） */
 async function qsFetchTracks(keyword: string, cursor: number): Promise<LxSearchResultItem[]> {
   const url = `https://api.qishui.com/luna/pc/search/all?q=${encodeURIComponent(keyword)}&cursor=${cursor}&search_id=${qsSearchId()}&search_method=input&${QS_PC_QUERY}`;
-  const result = await httpGetJson(url, {
+  const result = asRawRecord(await httpGetJson(url, {
     'User-Agent': QS_UA,
-  });
+  }));
 
   const out: LxSearchResultItem[] = [];
-  const groups = Array.isArray(result?.result_groups) ? result.result_groups : [];
-  for (const group of groups) {
+  const groups: unknown[] = Array.isArray(result?.result_groups) ? result.result_groups : [];
+  for (const groupValue of groups) {
+    const group = asRawRecord(groupValue);
     if (group?.id !== 'tracks') continue;
-    const items = Array.isArray(group?.data) ? group.data : [];
-    for (const item of items) {
-      if (item?.meta?.item_type !== 'track') continue;
-      const track = item?.entity?.track;
+    const items: unknown[] = Array.isArray(group?.data) ? group.data : [];
+    for (const itemValue of items) {
+      const item = asRawRecord(itemValue);
+      if (asRawRecord(item?.meta)?.item_type !== 'track') continue;
+      const track = asRawRecord(asRawRecord(item?.entity)?.track);
       if (!track) continue;
       const mapped = qsItemFromTrack(track);
       if (mapped) out.push(mapped);

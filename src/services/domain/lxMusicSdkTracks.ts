@@ -14,16 +14,12 @@ import { buildKugouCoverUrl } from './lxSearchKg';
 import { fetchWySheetAllTracks } from './playlistImportWy';
 import { decodeName, formatSingerName } from '../../utils/musicFormat';
 import type { LxSourceId } from './lxMusicSdkTypes';
-import { pluginErrorText, type PluginRawItem } from './pluginRawData';
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 
 // ==================== 上游接口条目形状（字段命名随平台差异，仅声明本文件读取的字段） ====================
 
 interface TxAlbumEntry {
   songInfo?: { id?: string | number | null; mid?: string | number | null };
-}
-
-interface TxMusicuResponse {
-  req?: { data?: { songList?: unknown[]; songlist?: unknown[] } };
 }
 
 interface TxCdListEntry {
@@ -224,8 +220,10 @@ async function txAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
       referer: 'https://y.qq.com',
       Cookie: 'uin=',
     });
-    const data = res?.albumSonglist?.data;
-    const code = res?.albumSonglist?.code;
+    const resRecord = asRawRecord(res);
+    const albumSonglist = asRawRecord(resRecord?.albumSonglist);
+    const data = asRawRecord(albumSonglist?.data);
+    const code = albumSonglist?.code;
     if (!data || !Array.isArray(data.songList) || (code != null && code !== 0)) {
       throw new Error('QQ专辑歌曲获取失败，请稍后重试');
     }
@@ -233,7 +231,7 @@ async function txAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
     if (Number.isFinite(reported) && reported > 0) {
       total = Math.max(total || 0, reported);
     }
-    const entries: TxAlbumEntry[] = data.songList;
+    const entries = data.songList as TxAlbumEntry[];
     const signature = JSON.stringify(entries.map((item) => item?.songInfo?.id ?? item?.songInfo?.mid));
     if (entries.length && pageSignatures.has(signature)) throw new Error('QQ专辑接口重复返回同一页，请重试');
     pageSignatures.add(signature);
@@ -259,7 +257,9 @@ async function kwAlbumAllSongs(albumId: string, albumName: string): Promise<LxSe
       Cookie: 'kw_token=ABCDEF',
       Referer: 'http://www.kuwo.cn/',
     });
-    const musicList: KwSongItem[] = data?.data?.musicList || [];
+    const dataRecord = asRawRecord(data);
+    const payload = asRawRecord(dataRecord?.data);
+    const musicList = (Array.isArray(payload?.musicList) ? payload.musicList : []) as KwSongItem[];
     out.push(...musicList.map((m) => buildSimpleLxItem(
       'kw', String(m.rid || m.id), m.name || '', m.artist || '',
       m.album || albumName, m.albumid || albumId,
@@ -277,7 +277,9 @@ async function kgAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
   for (let page = 1; page <= ALBUM_MAX_PAGES; page++) {
     const url = `http://mobilecdn.kugou.com/api/v3/album/song?albumid=${albumId}&page=${page}&pagesize=${pagesize}`;
     const data = await httpGetJson(url, KG_V3_HEADERS);
-    const infoList: KgItem[] = data?.data?.info || [];
+    const dataRecord = asRawRecord(data);
+    const payload = asRawRecord(dataRecord?.data);
+    const infoList = (Array.isArray(payload?.info) ? payload.info : []) as KgItem[];
     out.push(...infoList
       .map((item) => kgItemToLx(item))
       .filter((item): item is LxSearchResultItem => item !== null));
@@ -294,7 +296,12 @@ async function mgAlbumAllSongs(albumId: string, albumName: string): Promise<LxSe
   for (let pageNo = 1; pageNo <= ALBUM_MAX_PAGES * 3; pageNo++) {
     const url = `https://m.music.migu.cn/migu/remoting/cms_album_song_list_tag?albumId=${albumId}&pageNo=${pageNo}&pageSize=${pageSize}`;
     const data = await httpGetJson(url);
-    const list: MgItem[] = data?.resultList || data?.list || [];
+    const dataRecord = asRawRecord(data);
+    const resultList = dataRecord?.resultList;
+    const fallbackList = dataRecord?.list;
+    const list = (Array.isArray(resultList)
+      ? resultList
+      : (Array.isArray(fallbackList) ? fallbackList : [])) as MgItem[];
     out.push(...list.map((item) => buildSimpleLxItem(
       'mg', String(item.songId || item.id), item.name || item.songName || '',
       formatSingerName(item.singerList || item.singers),
@@ -408,7 +415,10 @@ async function lxGetAlbumSongsBuiltin(
           JSON.stringify(requestData),
           { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; EBG-AN10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.5304.141 Mobile Safari/537.36', 'Content-Type': 'application/json', 'Referer': 'https://y.qq.com/' },
         );
-        const songList: unknown[] = resp?.req?.data?.songList || [];
+        const respRecord = asRawRecord(resp);
+        const req = asRawRecord(respRecord?.req);
+        const reqData = asRawRecord(req?.data);
+        const songList: unknown[] = Array.isArray(reqData?.songList) ? reqData.songList : [];
         if (songList.length === 0) console.warn(`[LxMusicSdk] TX album ${albumId}: empty songList`);
         return txHandleResult(songList.map((s) => (s as TxAlbumEntry).songInfo || s));
       }
@@ -418,7 +428,8 @@ async function lxGetAlbumSongsBuiltin(
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           Referer: 'https://music.163.com', Cookie: 'MUSIC_A=1',
         });
-        const songs: WySongItem[] = data?.songs || [];
+        const dataRecord = asRawRecord(data);
+        const songs = (Array.isArray(dataRecord?.songs) ? dataRecord.songs : []) as WySongItem[];
         if (songs.length === 0) console.warn(`[LxMusicSdk] WY album ${albumId}: empty songs`);
         return songs.map((song) => {
           const al = song.album || {};
@@ -452,7 +463,9 @@ async function txSheetTracksWebFallback(
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1',
     'Referer': 'https://y.qq.com/',
   });
-  const cdlist: TxCdListEntry[] = result?.data?.cdlist || [];
+  const resultRecord = asRawRecord(result);
+  const resultData = asRawRecord(resultRecord?.data);
+  const cdlist = (Array.isArray(resultData?.cdlist) ? resultData.cdlist : []) as TxCdListEntry[];
   const first: TxCdListEntry = cdlist[0] || {};
   const songAll: unknown[] = first.songlist || [];
   const start = (page - 1) * limit;
@@ -491,10 +504,12 @@ async function kwSheetPageNewApi(playlistId: string, pn: number, rn: number): Pr
     `&sig=${Math.floor(Math.random() * 2000000000)}&source=kwmusic_web_1.exe`,
     { Referer: 'https://www.kuwo.cn/' },
   );
-  if (!data || data.errcode !== 0 || !Array.isArray(data?.info?.musiclist)) {
-    throw new Error(`pl3_getlist errcode=${data?.errcode}`);
+  const record = asRawRecord(data);
+  const info = asRawRecord(record?.info);
+  if (!record || record.errcode !== 0 || !Array.isArray(info?.musiclist)) {
+    throw new Error(`pl3_getlist errcode=${String(record?.errcode)}`);
   }
-  return data;
+  return record as unknown as KwSheetPageResponse;
 }
 
 async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Promise<KwSheetPageResponse> {
@@ -503,10 +518,11 @@ async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Pr
     `&encode=utf8&keyset=pl2012&vipver=MUSIC_9.1.1.2_BCS2&newver=1`,
     { Referer: 'https://www.kuwo.cn/' },
   );
-  if (!data || data.result !== 'ok' || !Array.isArray(data?.musiclist)) {
-    throw new Error(`getlistinfo result=${data?.result}`);
+  const record = asRawRecord(data);
+  if (!record || record.result !== 'ok' || !Array.isArray(record?.musiclist)) {
+    throw new Error(`getlistinfo result=${String(record?.result)}`);
   }
-  return data;
+  return record as unknown as KwSheetPageResponse;
 }
 
 function kwSheetItemToLx(m: KwSongItem): LxSearchResultItem {
@@ -600,13 +616,15 @@ export async function lxGetPlaylistTracks(
         }
         const url = `http://mobilecdn.kugou.com/api/v3/song/special/getSongList?specialid=${playlistId}&page=${page}&pagesize=${limit}`;
         const data = await httpGetJson(url, KG_V3_HEADERS);
-        const infoList: KgItem[] = data?.data?.info || [];
+        const dataRecord = asRawRecord(data);
+        const dataPayload = asRawRecord(dataRecord?.data);
+        const infoList = (Array.isArray(dataPayload?.info) ? dataPayload.info : []) as KgItem[];
         if (infoList.length === 0) console.warn(`[LxMusicSdk] KG playlist ${playlistId}: empty info list`);
         const list = infoList
           .map((item) => kgItemToLx(item))
           .filter((item): item is LxSearchResultItem => item !== null);
         // 优先按上游 total 判定结尾，避免单页上限小于请求 pagesize 时提前截断
-        const total = Number(data?.data?.total);
+        const total = Number(dataPayload?.total);
         const isEnd = Number.isFinite(total) && total > 0
           ? (page - 1) * limit + list.length >= total
           : list.length < limit;
@@ -641,7 +659,7 @@ export async function lxGetPlaylistTracks(
           const list = await txSheetTracksWebFallback(playlistId, page, limit);
           return { list, isEnd: list.length < limit };
         };
-        let resp: TxMusicuResponse;
+        let resp: unknown;
         try {
           const sign = await zzcSign(JSON.stringify(requestData));
           resp = await httpPostJson(
@@ -652,7 +670,10 @@ export async function lxGetPlaylistTracks(
         } catch (e: unknown) {
           return fallback(`Mobile 接口异常(${pluginErrorText(e)})`);
         }
-        const songlist: unknown[] = resp?.req?.data?.songlist || [];
+        const respRecord = asRawRecord(resp);
+        const req = asRawRecord(respRecord?.req);
+        const reqData = asRawRecord(req?.data);
+        const songlist: unknown[] = Array.isArray(reqData?.songlist) ? reqData.songlist : [];
         if (songlist.length === 0) return fallback('empty songlist');
         const list = txHandleResult(songlist);
         return { list, isEnd: list.length < limit };
@@ -682,7 +703,9 @@ export async function lxGetPlaylistTracks(
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           Referer: 'https://music.163.com', Cookie: 'MUSIC_A=1',
         });
-        const tracks: WySongItem[] = data?.playlist?.tracks || [];
+        const dataRecord = asRawRecord(data);
+        const playlist = asRawRecord(dataRecord?.playlist);
+        const tracks = (Array.isArray(playlist?.tracks) ? playlist.tracks : []) as WySongItem[];
         if (tracks.length === 0) console.warn(`[LxMusicSdk] WY playlist ${playlistId}: empty tracks`);
         const list = tracks.map((song) => {
           const al = song.album || song.al || {};
@@ -708,8 +731,11 @@ export async function lxGetPlaylistTracks(
           'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
           Referer: 'https://m.music.migu.cn/',
         });
-        if (data?.code && data.code !== '000000') throw new Error(`MG playlist ${playlistId}: code=${data.code}`);
-        const rawList: MgItem[] = data?.list || [];
+        const dataRecord = asRawRecord(data);
+        if (dataRecord?.code && dataRecord.code !== '000000') {
+          throw new Error(`MG playlist ${playlistId}: code=${String(dataRecord.code)}`);
+        }
+        const rawList = (Array.isArray(dataRecord?.list) ? dataRecord.list : []) as MgItem[];
         if (rawList.length === 0) console.warn(`[LxMusicSdk] MG playlist ${playlistId}: empty list`);
         const list = rawList.map((item) => buildSimpleLxItem(
           'mg', String(item.songId || item.id), item.songName || item.name || '',

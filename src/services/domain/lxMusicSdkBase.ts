@@ -109,7 +109,7 @@ export async function httpFetch(url: string, options: {
   );
 }
 
-export async function httpGetJson(url: string, headers?: Record<string, string>): Promise<any> {
+export async function httpGetJson(url: string, headers?: Record<string, string>): Promise<unknown> {
   const resp = await httpFetch(url, { method: 'GET', headers });
   if (resp.status !== 200) throw new Error(`HTTP ${resp.status} for ${url}`);
   try {
@@ -126,7 +126,7 @@ export async function httpGetText(url: string, headers?: Record<string, string>)
   return resp.body;
 }
 
-export async function httpPostJson(url: string, body: string, headers?: Record<string, string>): Promise<any> {
+export async function httpPostJson(url: string, body: string, headers?: Record<string, string>): Promise<unknown> {
   const resp = await httpFetch(url, { method: 'POST', headers, body });
   if (resp.status !== 200) throw new Error(`HTTP ${resp.status} for ${url}`);
   try {
@@ -136,7 +136,7 @@ export async function httpPostJson(url: string, body: string, headers?: Record<s
   }
 }
 
-function parseLooseJson(text: string): any {
+function parseLooseJson(text: string): unknown {
   let out = '';
   let inStr = false;
   for (let i = 0; i < text.length; i++) {
@@ -157,7 +157,7 @@ function parseLooseJson(text: string): any {
   return JSON.parse(out);
 }
 
-export async function httpGetLooseJson(url: string, headers?: Record<string, string>): Promise<any> {
+export async function httpGetLooseJson(url: string, headers?: Record<string, string>): Promise<unknown> {
   const resp = await httpFetch(url, { method: 'GET', headers });
   if (resp.status !== 200) throw new Error(`HTTP ${resp.status} for ${url}`);
   try {
@@ -173,9 +173,10 @@ export function zzcSign(text: string): Promise<string> {
   return hostZzcSign(text);
 }
 
-export function firstValue(item: any, keys: string[]): any {
+export function firstValue(item: unknown, keys: string[]): unknown {
+  const record = item && typeof item === 'object' ? item as Record<string, unknown> : null;
   for (const key of keys) {
-    const value = item?.[key];
+    const value = record?.[key];
     if (value !== undefined && value !== null && value !== '') return value;
   }
   return undefined;
