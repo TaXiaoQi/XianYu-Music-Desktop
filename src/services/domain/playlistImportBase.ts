@@ -3,6 +3,8 @@ import { playlistImportApi } from '../tauri/playlistImportApi';
 import { fallbackMethodDisabled } from '../fallbackModules/registry';
 import { kFallbackModulePlaylistImport } from '../fallbackModules/types';
 import { hasEnabledLxPluginFor, type HostDirectPlatform } from './lxPluginGate';
+import type { PluginRawItem } from './pluginRawData';
+import type { PlaylistImportResultContract } from '../tauri/contractsDomain';
 
 
 // ==================== 音源定义 ====================
@@ -29,7 +31,7 @@ interface PlaylistSourceRef {
   /** 来源链接或 ID */
   sourceUrl?: string;
   /** 来源歌单原始数据（插件搜索结果 rawData） */
-  sourceRaw?: unknown;
+  sourceRaw?: PluginRawItem;
 }
 
 export interface PlaylistImportResult {
@@ -58,6 +60,16 @@ export function log(_msg: string) {
 
 /// 歌单详情拉取（Rust playlist_fetcher 固定实现，服务端签名配置可关闭）。
 /// 供宿主兜底链 runner 使用：该平台方法被配置关闭或无启用插件时返回 null，runner 跳过。
+export function normalizePlaylistImportResult(result: PlaylistImportResultContract): PlaylistImportResult {
+  return {
+    ...result,
+    songs: result.songs.map(song => ({
+      ...song,
+      rawData: song.rawData as PluginRawItem | undefined,
+    })),
+  };
+}
+
 export async function hostPlaylistDetailOrNull(
   source: string,
   rawId: string,
@@ -66,7 +78,7 @@ export async function hostPlaylistDetailOrNull(
   if (fallbackMethodDisabled(kFallbackModulePlaylistImport, method)) return null;
   // 内置 lx 直连兜底仅在对应平台有启用插件时可用
   if (!hasEnabledLxPluginFor(source as HostDirectPlatform)) return null;
-  return playlistImportApi.fetchPlaylistFromSource(source, rawId);
+  return normalizePlaylistImportResult(await playlistImportApi.fetchPlaylistFromSource(source, rawId));
 }
 
 export function formatPlayTime(seconds: number): string {

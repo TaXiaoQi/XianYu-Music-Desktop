@@ -1,4 +1,5 @@
 import type {PluginSearchResult, PluginSource, Song} from '../../types';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import {canPlayMusic, getStoredPlugins, pluginSearch} from '../../services/domain/pluginEngine';
 import {extractDurationMs} from '../../services/domain/pluginResultMappers';
 import {getFailedOnlineSource, findAlternativeOnlineSource, findSiblingPluginCandidate} from './onlineFailoverFacade';
@@ -144,7 +145,12 @@ export function createOnlinePlaybackFailureController(
     let album = item.album || '';
     if (!album && item.rawData) {
       const raw = item.rawData;
-      album = raw.al?.name || raw.album?.name || raw.albumName || '';
+      const rawAl = asRawRecord(raw.al);
+      const rawAlbum = asRawRecord(raw.album);
+      album = (typeof rawAl?.name === 'string' ? rawAl.name : '')
+        || (typeof rawAlbum?.name === 'string' ? rawAlbum.name : '')
+        || (typeof raw.albumName === 'string' ? raw.albumName : '')
+        || '';
     }
     album = album || '未知专辑';
     let durationMs = item.duration || 0;

@@ -1,4 +1,5 @@
 import { storeToRefs } from 'pinia';
+import type { PluginRawItem } from '../../services/domain/pluginRawData';
 import type { Song } from '../../types';
 import { playerStorage } from '../../services/storage/playerStorage';
 import { historyApi } from '../../services/tauri/historyApi';
@@ -63,7 +64,7 @@ export function useLibraryCollections() {
 
   const setPlaylistSource = (
     playlistId: string,
-    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null,
+    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: PluginRawItem | null } | null,
   ) => store.setPlaylistSource(playlistId, source);
 
   const applySourceSync = (playlistId: string, sourceSongs: Song[], fullSync: boolean) =>

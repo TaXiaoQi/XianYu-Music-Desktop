@@ -5,14 +5,14 @@ import { matchSongsToLocalLibrary, type ImportedPlaylist } from '../services/dom
 import type { PreparedPluginBackupImport } from '../services/domain/pluginBackupImport';
 import { cacheLxSong } from '../services/domain/lxSongCache';
 import type { LxSearchResultItem } from '../services/domain/lxMusicSdk';
-import { asRawRecord } from '../services/domain/pluginRawData';
+import { asRawRecord, type PluginRawItem } from '../services/domain/pluginRawData';
 import { useLibraryStore } from '../features/library/store';
 import { useToast } from './toast';
 
 type CreatePlaylistFn = (name: string, initialSongs?: string[], fullSongs?: Song[]) => string | null;
 
 interface SetPlaylistSourceFn {
-  (id: string, source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null): void;
+  (id: string, source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: PluginRawItem | null } | null): void;
 }
 
 interface SidebarImportConfirmersOptions {

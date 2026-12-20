@@ -1,4 +1,5 @@
 import type { Song, PluginSearchResult } from '../../types';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import type { PluginAlbumResult } from '../../services/domain/pluginEngine';
 import type { LxSearchResultItem } from '../../services/domain/lxMusicSdk';
 import { parseIntervalToSeconds } from '../../utils/remoteSong';
@@ -24,7 +25,12 @@ export function createOnlineDetailSongMappers(context: SongMapperContext) {
     let album = item.album || '';
     if (!album && item.rawData) {
       const raw = item.rawData;
-      album = raw.al?.name || raw.album?.name || raw.albumName || '';
+      const rawAl = asRawRecord(raw.al);
+      const rawAlbum = asRawRecord(raw.album);
+      album = (typeof rawAl?.name === 'string' ? rawAl.name : '')
+        || (typeof rawAlbum?.name === 'string' ? rawAlbum.name : '')
+        || (typeof raw.albumName === 'string' ? raw.albumName : '')
+        || '';
     }
     if (!album && isAlbumType() && albumTitle()) {
       album = albumTitle();

@@ -1,3 +1,5 @@
+import type { PluginRawItem } from '../services/domain/pluginRawData';
+
 interface SongCore {
   id?: number;
   name: string;
@@ -39,7 +41,7 @@ interface SongCore {
   cue_end_offset?: number;
   comment?: string;
   lyrics_raw?: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
   remote_headers?: Record<string, string>;
   remote_ekey?: string;
   remote_cek?: string;
@@ -114,7 +116,7 @@ export interface Playlist {
   /** 来源链接或 ID（平台歌单链接/ID、收藏夹链接或 ID） */
   sourceUrl?: string;
   /** 来源歌单原始数据（插件搜索结果的 rawData），用于从源端更新 */
-  sourceRaw?: any;
+  sourceRaw?: PluginRawItem | null;
   /** 最近一次改名的本地毫秒时间戳；跨端同步按新者优先采纳 name，旧快照缺省视为 0 */
   renamedAt?: number;
 }
@@ -986,7 +988,7 @@ export interface PluginSearchResult {
   platform: string;
   platformId: string;
   pluginId: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
 }
 export interface PluginMusicInfo {
   url: string;
@@ -1014,5 +1016,5 @@ export interface PluginPlaylistSearchResult {
   platform: string;
   platformId: string;
   pluginId: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
 }

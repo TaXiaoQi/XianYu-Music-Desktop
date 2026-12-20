@@ -599,18 +599,19 @@ export class BakaPluginMedia extends BakaPluginCore {
     const inst = await this._ensureInstance(source);
     if (!inst) return null;
 
-    const rawItem = item.rawData || item;
+    const rawRecord = asRawRecord(item.rawData);
+    const rawAl = asRawRecord(rawRecord?.al);
     const neteaseSource =
       (source.sources && source.sources.includes('wy')) ||
       /网易云|netease/i.test(source.name || '') ||
-      !!rawItem?.al?.id ||
-      !!rawItem?.al?.picId_str ||
-      !!rawItem?.al?.pic;
+      !!rawAl?.id ||
+      !!rawAl?.picId_str ||
+      !!rawAl?.pic;
     const tryNeteaseAlbumCover = async (): Promise<string | null> => {
       if (!neteaseSource) return null;
-      const raw = item.rawData || item;
-      const albumId = raw?.al?.id ?? raw?.album?.id ?? raw?.albumId;
-      const songmid = String(item.platformId || raw?.id || raw?.songmid || '');
+      const rawAlbum = asRawRecord(rawRecord?.album);
+      const albumId = rawAl?.id ?? rawAlbum?.id ?? rawRecord?.albumId;
+      const songmid = String(item.platformId || item.id || rawRecord?.id || rawRecord?.songmid || '');
       if (!albumId || !songmid) return null;
       try {
         const cover = await pluginApi.getLxCover({

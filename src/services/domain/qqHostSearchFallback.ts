@@ -319,13 +319,13 @@ async function qqFillSongDurationsBuiltin(
   );
   if (!missing.length) return results;
   try {
-    const durationMap = await txBatchTrackInterval(missing.map(r => String(r.rawData.id)));
+    const durationMap = await txBatchTrackInterval(missing.map(r => String(r.rawData!.id)));
     if (!durationMap.size) return results;
     for (const result of missing) {
-      const seconds = durationMap.get(String(result.rawData.id));
+      const seconds = durationMap.get(String(result.rawData!.id));
       if (seconds && seconds > 0) {
         result.duration = seconds * 1000;
-        result.rawData.duration = seconds;
+        result.rawData!.duration = seconds;
       }
     }
   } catch { /* 补时长失败不影响列表展示 */ }

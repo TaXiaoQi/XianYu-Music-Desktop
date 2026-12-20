@@ -122,7 +122,7 @@ export function resolveLxCachedInfo(
 ): LxSearchResultItem | null {
   const persistedInfo = song.rawData?.source === lxSource ? song.rawData : null;
   const cached = getCachedLxSong(lxSource, songmid) ?? persistedInfo;
-  if (cached) return cached;
+  if (cached) return cached as unknown as LxSearchResultItem;
 
   const lxSong = song as Song & LxExtraSongFields;
   if (lxSong._hash || lxSong._types || lxSong._copyrightId || lxSong._strMediaMid) {
@@ -154,7 +154,9 @@ export function buildLxSongInfo(
   cachedInfo: LxSearchResultItem | null,
 ): Record<string, unknown> {
   const lxSong = song as Song & LxExtraSongFields;
-  const normalizedTypes = normalizeLxTypes(cachedInfo?._types ?? lxSong._types ?? lxSong.rawData?._types);
+  const normalizedTypes = normalizeLxTypes(
+    cachedInfo?._types ?? lxSong._types ?? lxSong.rawData?._types ?? undefined,
+  );
   const hash = cachedInfo?.hash || lxSong._hash || lxSong.hash || lxSong.rawData?.hash || (lxSource === 'kg' ? songmid : undefined);
   // kg 源透传分档 hash 原始字段（320hash/sqhash/ResFileHash 等），供分档选 hash 使用
   const kgRawHashes = lxSource === 'kg'

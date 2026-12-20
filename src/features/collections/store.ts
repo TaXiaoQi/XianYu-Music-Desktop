@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue';
+import type { PluginRawItem } from '../../services/domain/pluginRawData';
 import { defineStore } from 'pinia';
 
 import type { PlaylistSortMode } from '../../services/storage/playerStorage';
@@ -238,7 +239,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   }; // 设置封面结束
   const setPlaylistSource = (
     id: string,
-    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: unknown } | null,
+    source: { sourcePluginId?: string; sourceUrl?: string; sourceRaw?: PluginRawItem | null } | null,
   ) => {
     const target = locatePlaylist(id);
     if (!target) {

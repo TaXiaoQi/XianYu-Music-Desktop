@@ -30,7 +30,7 @@ import { buildLibraryMatchIndex, resolveLocalPath } from './libraryMatch';
 import { applyUploadIdMap, buildPlaylistUploadItem } from './playlistSyncUploadPayload';
 import { applySyncOps, type SyncOpsTarget } from './playlistOpsApply';
 import { errorText } from '../../tauri/invoke';
-import { asRawRecord } from '../pluginRawData';
+import { asRawRecord, type PluginRawItem } from '../pluginRawData';
 
 function cloudSongPath(raw: unknown): string | undefined {
   const value = asRawRecord(raw)?.path;
@@ -341,7 +341,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         if (meta.cloudCoverUrl !== undefined) pl.cloudCoverUrl = meta.cloudCoverUrl;
         if (meta.sourcePluginId !== undefined) pl.sourcePluginId = meta.sourcePluginId;
         if (meta.sourceUrl !== undefined) pl.sourceUrl = meta.sourceUrl;
-        if (meta.sourceRaw !== undefined) pl.sourceRaw = meta.sourceRaw;
+        if (meta.sourceRaw !== undefined) pl.sourceRaw = meta.sourceRaw as PluginRawItem | null;
         if (meta.cloudId !== undefined) pl.cloudId = meta.cloudId;
         if (meta.isCloud !== undefined) pl.isCloud = meta.isCloud;
       },

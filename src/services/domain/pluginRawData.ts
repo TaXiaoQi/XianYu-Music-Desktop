@@ -175,6 +175,24 @@ export interface PluginRawItem {
   data?: PluginRawItem;
   detail?: PluginRawItem;
   songInfo?: PluginRawItem;
+  Interval?: number | string | null;
+  Dt?: number | string | null;
+  Timelength?: number | string | null;
+  Duration?: number | string | null;
+  duration_ms?: number | string | null;
+  songMid?: string | number | null;
+  Hash?: string | null;
+  FileHash?: string | null;
+  fileHash?: string | null;
+  mixsongid?: string | number | null;
+  MixSongID?: string | number | null;
+  Audioid?: string | number | null;
+  musicrid?: string | number | null;
+  MUSICRID?: string | null;
+  musicRid?: string | number | null;
+  cloud?: string | null;
+  types?: { type: string; size: string | null; hash?: string }[] | null;
+  _types?: Record<string, { size?: string | null; hash?: string }> | null;
 }
 
 /** 沙箱 / 插件清单元数据（loadMusicFreeInSandbox 返回形状） */

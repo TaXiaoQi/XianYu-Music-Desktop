@@ -5,13 +5,14 @@ import {
   pluginPlaylistSearch,
 } from './pluginEngine';
 import { LX_SOURCE_NAMES, type LxSourceId } from './lxMusicSdk';
-import { parseLink, type PlaylistImportResult, type PlaylistSource } from './playlistImportBase';
+import { normalizePlaylistImportResult, parseLink, type PlaylistImportResult, type PlaylistSource } from './playlistImportBase';
 import { fallbackMethodDisabled } from '../fallbackModules/registry';
 import { kFallbackModulePlaylistImport } from '../fallbackModules/types';
 import { playlistImportApi } from '../tauri/playlistImportApi';
 import { looksLikeSheetLinkOrId, sourceMatchesHostPlatform } from './pluginCatalogSearch';
 import { hasEnabledLxPluginFor, type HostDirectPlatform } from './lxPluginGate';
 import type { PluginSearchResult, PluginSource } from '../../types';
+import type { PluginRawItem } from './pluginRawData';
 import { errorMessageText } from '../../utils/errorMessage';
 
 // ==================== Re-export（向后兼容入口） ====================
@@ -150,7 +151,7 @@ export async function importPlaylistFromMusicFreePlugin(
   const total = Number(sheetItem.trackCount) || 0;
 
   while (page <= MAX_PAGES) {
-    const { songs, isEnd } = await pluginGetPlaylistDetailWithEnd(pluginSource, sheetItem.rawData, page);
+    const { songs, isEnd } = await pluginGetPlaylistDetailWithEnd(pluginSource, sheetItem.rawData as PluginRawItem, page);
     if (songs.length === 0) break;
     const fresh = songs.filter(s => {
       const key = `${s.platformId ?? s.id}|${s.title}|${s.artist}`;
@@ -335,16 +336,16 @@ export async function importPlaylist(
   }
   switch (actualSource) {
     case 'wy':
-      result = await playlistImportApi.fetchPlaylistFromSource('wy', actualId);
+      result = normalizePlaylistImportResult(await playlistImportApi.fetchPlaylistFromSource('wy', actualId));
       break;
     case 'tx':
-      result = await playlistImportApi.fetchPlaylistFromSource('tx', actualId);
+      result = normalizePlaylistImportResult(await playlistImportApi.fetchPlaylistFromSource('tx', actualId));
       break;
     case 'kw':
-      result = await playlistImportApi.fetchPlaylistFromSource('kw', actualId);
+      result = normalizePlaylistImportResult(await playlistImportApi.fetchPlaylistFromSource('kw', actualId));
       break;
     case 'kg':
-      result = await playlistImportApi.fetchPlaylistFromSource('kg', actualId);
+      result = normalizePlaylistImportResult(await playlistImportApi.fetchPlaylistFromSource('kg', actualId));
       break;
     default:
       throw new Error(`不支持的音源: ${actualSource}`);

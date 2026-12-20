@@ -86,7 +86,7 @@ export async function enrichTopListCovers(
       if (hit.cover) resolved.set(b, hit.cover);
       return;
     }
-    const pending = inflight.get(key) ?? fetchFirstTrackCover(source, b.rawData);
+    const pending = inflight.get(key) ?? fetchFirstTrackCover(source, b.rawData!);
     inflight.set(key, pending);
     try {
       const cover = await pending;

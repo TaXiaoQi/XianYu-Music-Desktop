@@ -19,6 +19,7 @@ import {
   pluginSupportsSearchType,
 } from '../../services/domain/pluginEngine';
 import type { PluginArtistResult, PluginAlbumResult } from '../../services/domain/pluginEngine';
+import type { PluginPlaylistSearchResult } from '../../types';
 import { reportSearch, reportInputStats } from '../../services/domain/usageStats';
 import { cloudProviderById } from '../../services/cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';
@@ -204,6 +205,7 @@ export function useSearchQuery(options: {
           if (activeController.signal.aborted) return;
           pluginPlaylistResults.value = results.map(item => ({
             ...item,
+            rawData: item.rawData as PluginPlaylistSearchResult['rawData'],
             platform: source.lxSourceId!,
             platformId: item.id,
             pluginId,
