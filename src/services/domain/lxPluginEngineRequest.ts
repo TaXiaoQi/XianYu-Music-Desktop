@@ -14,8 +14,17 @@ import {
   REQUEST_TIMEOUT,
 } from './lxPluginEngineBase';
 import { isUnsupportedQualityError } from './pluginEngineBase';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
-const _g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
+interface LxRequestGlobalScope {
+  __lxRequestLock?: Promise<unknown>;
+}
+
+const _g = (
+  typeof globalThis !== 'undefined'
+    ? globalThis
+    : (typeof window !== 'undefined' ? window : {})
+) as unknown as LxRequestGlobalScope;
 if (!_g.__lxRequestLock) {
   _g.__lxRequestLock = Promise.resolve();
 }
@@ -103,8 +112,8 @@ function isActionNotSupported(errMsg: string): boolean {
 async function lxPluginRequest(
   source: PluginSource,
   action: 'musicUrl' | 'lyric' | 'pic',
-  data: { source: string; type?: string; musicInfo: any },
-): Promise<any> {
+  data: { source: string; type?: string; musicInfo: unknown },
+): Promise<unknown> {
   // 确定性失败负缓存短路（仅 musicUrl），与移动端/手表端一致
   if (action === 'musicUrl' &&
       (isDeterministicBanned(source.id) ||
@@ -143,17 +152,16 @@ async function lxPluginRequest(
       switch (action) {
         case 'musicUrl': {
           let reportedType: unknown = data.type;
+          const responseRecord = asRawRecord(response);
           if (typeof response === 'object' && response !== null) {
             const rawShape = JSON.stringify(response)?.substring(0, 300);
             console.warn(`[lxPluginRequest] ${source.name} musicUrl 返回对象，提取 url 字段: ${rawShape}`);
-            const obj = response as Record<string, any>;
-            if (obj?.type != null) reportedType = obj.type;
+            if (responseRecord?.type != null) reportedType = responseRecord.type;
           } else if (typeof response === 'string' && /^\s*\{/.test(response)) {
             try {
-              const parsed = JSON.parse(response);
-              if (parsed && typeof parsed === 'object' && (parsed as Record<string, any>)?.type != null) {
-                reportedType = (parsed as Record<string, any>).type;
-              }
+              const parsed: unknown = JSON.parse(response);
+              const parsedRecord = asRawRecord(parsed);
+              if (parsedRecord?.type != null) reportedType = parsedRecord.type;
             } catch { /* 忽略 */ }
           }
           const musicUrl = normalizeLxMusicUrl(response);
@@ -178,7 +186,7 @@ async function lxPluginRequest(
           return response;
       }
     } catch (e) {
-      const errMsg = e instanceof Error ? e.message : (typeof e === 'string' ? e : String(e || 'unknown error'));
+      const errMsg = pluginErrorText(e ?? 'unknown error');
       if (action === 'lyric' && isActionNotSupported(errMsg)) {
         log(`[lxPluginRequest] 沙箱 ${source.name} lyric 不支持，交给后备歌词接口处理`);
         return null;
@@ -222,8 +230,9 @@ async function lxPluginRequest(
   const lxApi = state.lxApi;
 
   const run = _requestLock.then(async () => {
-    const prevLx = (globalThis as any).lx;
-    (globalThis as any).lx = lxApi;
+    const lxGlobal = globalThis as typeof globalThis & { lx?: unknown };
+    const prevLx = lxGlobal.lx;
+    lxGlobal.lx = lxApi;
     log(`[lxPluginRequest] 调用 ${source.name} ${action} source=${data.source} type=${data.type || '-'}`);
     try {
       const response = await Promise.race([
@@ -273,7 +282,7 @@ async function lxPluginRequest(
           return response;
       }
     } finally {
-      (globalThis as any).lx = prevLx;
+      lxGlobal.lx = prevLx;
     }
   });
   _requestLock = run.then(() => undefined, () => undefined);
@@ -284,7 +293,7 @@ async function lxPluginRequest(
     clearDeterministicBan(source.id);
     return result;
   } catch (e) {
-      const errMsg = e instanceof Error ? e.message : (typeof e === 'string' ? e : String(e || 'unknown error'));
+      const errMsg = pluginErrorText(e ?? 'unknown error');
       if (action === 'lyric' && isActionNotSupported(errMsg)) {
         log(`[lxPluginRequest] ${source.name} lyric 不支持，交给后备歌词接口处理`);
         return null;
@@ -311,14 +320,16 @@ async function lxPluginRequest(
 }
 
 export async function lxPluginGetMusicUrl(
-  source: PluginSource, sourceKey: string, songInfo: any, quality: string = '320k',
+  source: PluginSource, sourceKey: string, songInfo: unknown, quality: string = '320k',
 ): Promise<{ type: string; url: string } | null> {
   const result = await lxPluginRequest(source, 'musicUrl', { source: sourceKey, type: quality, musicInfo: songInfo });
-  return result?.data ?? result ?? null;
+  const record = asRawRecord(result);
+  const data = record?.data ?? result;
+  return data && typeof data === 'object' ? data as { type: string; url: string } : null;
 }
 
 export async function lxPluginGetLyric(
-  source: PluginSource, sourceKey: string, songInfo: any,
+  source: PluginSource, sourceKey: string, songInfo: unknown,
 ): Promise<{
   lyric: string;
   tlyric: string | null;
@@ -329,8 +340,9 @@ export async function lxPluginGetLyric(
   eslrc: string | null;
 } | null> {
   const result = await lxPluginRequest(source, 'lyric', { source: sourceKey, musicInfo: songInfo });
-  if (!result?.data) return null;
-  return result.data as {
+  const data = asRawRecord(result)?.data;
+  if (!data) return null;
+  return data as {
     lyric: string;
     tlyric: string | null;
     rlyric: string | null;
@@ -342,9 +354,11 @@ export async function lxPluginGetLyric(
 }
 
 export async function lxPluginGetPic(
-  source: PluginSource, sourceKey: string, songInfo: any,
+  source: PluginSource, sourceKey: string, songInfo: unknown,
 ): Promise<string | null> {
   if (_picUnsupportedPluginIds.has(source.id)) return null;
   const result = await lxPluginRequest(source, 'pic', { source: sourceKey, musicInfo: songInfo });
-  return result?.data ?? result ?? null;
+  const record = asRawRecord(result);
+  const data = record?.data ?? result;
+  return typeof data === 'string' ? data : null;
 }

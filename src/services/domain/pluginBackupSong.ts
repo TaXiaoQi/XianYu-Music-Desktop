@@ -2,6 +2,7 @@ import { markRaw } from 'vue';
 
 import type { PluginSearchResult, PluginSource, Song } from '../../types';
 import type { LxSearchResultItem } from './lxMusicSdk';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 import {
   type PlatformDescriptor,
   type SupportedPluginBackupFormat,
@@ -120,27 +121,34 @@ function formatInterval(seconds: number): string {
   return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
 }
 
-export function extractArtist(rawSong: any): string {
+export function extractArtist(rawSong: PluginRawItem): string {
   if (typeof rawSong.artist === 'string' && rawSong.artist.trim()) return rawSong.artist.trim();
   if (typeof rawSong.singer === 'string' && rawSong.singer.trim()) return rawSong.singer.trim();
   if (Array.isArray(rawSong.singerList)) {
     const names = rawSong.singerList
-      .map((artist: any) => typeof artist === 'string' ? artist : artist?.name)
+      .map((artist) => {
+        if (typeof artist === 'string') return artist;
+        const record = asRawRecord(artist);
+        return record && typeof record.name === 'string' ? record.name : undefined;
+      })
       .filter(Boolean);
     if (names.length > 0) return names.join(', ');
   }
   return '未知歌手';
 }
 
-function extractAlbum(rawSong: any): string {
-  if (typeof rawSong.album === 'string' && rawSong.album.trim()) return rawSong.album.trim();
-  if (rawSong.album?.name) return String(rawSong.album.name);
+function extractAlbum(rawSong: PluginRawItem): string {
+  if (typeof rawSong.album === 'string') {
+    if (rawSong.album.trim()) return rawSong.album.trim();
+  } else if (rawSong.album?.name) {
+    return String(rawSong.album.name);
+  }
   if (rawSong.albumName) return String(rawSong.albumName);
   if (rawSong.al?.name) return String(rawSong.al.name);
   return '未知专辑';
 }
 
-function pickRawSongId(rawSong: any): unknown {
+function pickRawSongId(rawSong: PluginRawItem): unknown {
   return rawSong.id
     ?? rawSong.songmid
     ?? rawSong.songId
@@ -150,7 +158,7 @@ function pickRawSongId(rawSong: any): unknown {
     ?? '';
 }
 
-export function extractSongId(rawSong: any): string {
+export function extractSongId(rawSong: PluginRawItem): string {
   return String(pickRawSongId(rawSong)).trim();
 }
 
@@ -177,11 +185,11 @@ function normalizeTrackId(
     : text;
 }
 
-export function extractTitle(rawSong: any): string {
+export function extractTitle(rawSong: PluginRawItem): string {
   return String(rawSong.title ?? rawSong.name ?? rawSong.songname ?? '').trim();
 }
 
-export function resolveLocalPath(rawSong: any): string {
+export function resolveLocalPath(rawSong: PluginRawItem): string {
   if (typeof rawSong.localPath === 'string' && rawSong.localPath.trim()) {
     return rawSong.localPath.trim();
   }
@@ -193,11 +201,13 @@ export function resolveLocalPath(rawSong: any): string {
       return decodeURIComponent(p).replace(/\//g, '\\');
     } catch { /* ignore */ }
   }
-  if (rawSong.qualities && typeof rawSong.qualities === 'object') {
-    for (const quality of Object.values(rawSong.qualities) as any[]) {
-      if (typeof quality?.url === 'string' && quality.url.startsWith('file:')) {
+  const qualities = asRawRecord(rawSong.qualities);
+  if (qualities) {
+    for (const quality of Object.values(qualities)) {
+      const q = asRawRecord(quality);
+      if (q && typeof q.url === 'string' && q.url.startsWith('file:')) {
         try {
-          let p = quality.url;
+          let p = q.url;
           if (p.startsWith('file:///')) p = p.slice('file:///'.length);
           else if (p.startsWith('file://')) p = p.slice('file://'.length);
           return decodeURIComponent(p).replace(/\//g, '\\');
@@ -208,7 +218,7 @@ export function resolveLocalPath(rawSong: any): string {
   return '';
 }
 
-export function createLocalSong(rawSong: any, localPath: string): Song {
+export function createLocalSong(rawSong: PluginRawItem, localPath: string): Song {
   const title = extractTitle(rawSong);
   const artist = extractArtist(rawSong);
   const album = extractAlbum(rawSong);
@@ -242,10 +252,10 @@ export function createLocalSong(rawSong: any, localPath: string): Song {
 }
 
 function buildBaseSong(
-  rawSong: any,
+  rawSong: PluginRawItem,
   path: string,
   plugin: PluginSource,
-  rawData: any,
+  rawData: PluginRawItem,
 ): Song {
   const title = extractTitle(rawSong);
   const artist = extractArtist(rawSong);
@@ -283,7 +293,7 @@ function buildBaseSong(
 }
 
 export function createMusicFreeSong(
-  rawSong: any,
+  rawSong: PluginRawItem,
   plugin: PluginSource,
   platform: PlatformDescriptor,
   restoreStringifiedIds: boolean,
@@ -330,11 +340,11 @@ export function createMusicFreeSong(
 }
 
 export function createLxSong(
-  rawSong: any,
+  rawSong: PluginRawItem,
   plugin: PluginSource,
   platform: PlatformDescriptor & { lxSource: LxSearchResultItem['source'] },
 ): Song {
-  const meta: any = rawSong?.meta && typeof rawSong.meta === 'object' ? rawSong.meta : {};
+  const meta: PluginRawItem = asRawRecord(rawSong?.meta) ?? {};
   const rawId = String(rawSong.songmid ?? rawSong.mid ?? meta.songId ?? meta.songid ?? rawSong.id ?? rawSong.hash ?? meta.hash ?? '').trim();
   const lxPrefix = `${platform.lxSource}_`;
   const id = rawId.startsWith(lxPrefix) ? rawId.slice(lxPrefix.length) : rawId;
@@ -343,11 +353,14 @@ export function createLxSong(
   const qualityEntries = qualitySource && typeof qualitySource === 'object'
     ? Object.entries(qualitySource)
     : [];
-  const types = qualityEntries.map(([type, value]: [string, any]) => ({
-    type,
-    size: value?.size != null ? String(value.size) : null,
-    hash: value?.hash,
-  }));
+  const types = qualityEntries.map(([type, value]) => {
+    const record = asRawRecord(value);
+    return {
+      type,
+      size: record && record.size != null ? String(record.size) : null,
+      hash: record && typeof record.hash === 'string' ? record.hash : undefined,
+    };
+  });
   const qualityMap = Object.fromEntries(types.map(item => [item.type, {
     size: item.size,
     hash: item.hash,
@@ -363,11 +376,11 @@ export function createLxSong(
     img: String(meta.picUrl ?? rawSong.artwork ?? rawSong.coverUrl ?? rawSong.img ?? '') || null,
     types,
     _types: qualityMap,
-    hash: meta.hash ?? rawSong.hash ?? rawSong['320hash'],
+    hash: meta.hash ?? rawSong.hash ?? rawSong['320hash'] ?? undefined,
     strMediaMid: String(meta.strMediaMid ?? rawSong.strMediaMid ?? rawSong.songmid ?? rawSong.mid ?? id),
     songId: Number(meta.songId ?? meta.songid ?? rawSong.songId ?? rawSong.songid) || undefined,
-    albumMid: meta.albumMid ?? rawSong.albumMid ?? rawSong.albummid,
-    copyrightId: meta.copyrightId ?? rawSong.copyrightId,
+    albumMid: meta.albumMid ?? rawSong.albumMid ?? rawSong.albummid ?? undefined,
+    copyrightId: meta.copyrightId ?? rawSong.copyrightId ?? undefined,
   };
   const path = `lx://${platform.lxSource}/${encodeURIComponent(id)}`;
   return buildBaseSong(rawSong, path, plugin, lxItem);

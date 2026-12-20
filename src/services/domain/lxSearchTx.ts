@@ -9,62 +9,78 @@ import {
   type LxSearchResult,
   type LxSearchResultItem,
 } from './lxMusicSdkBase';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
 
 // ==================== TX (QQ音乐) Search ====================
 
-export function txHandleResult(rawList: any[]): LxSearchResultItem[] {
+export function txHandleResult(rawList: unknown[]): LxSearchResultItem[] {
   if (!rawList || !Array.isArray(rawList)) return [];
   const list: LxSearchResultItem[] = [];
   rawList.forEach(rawItem => {
-    const item = rawItem?.song || rawItem?.songInfo || rawItem?.musicInfo || rawItem?.item || rawItem?.doc?.song || rawItem?.doc || rawItem;
-    if (!item || typeof item !== 'object') return;
+    const rawRecord = asRawRecord(rawItem);
+    if (!rawRecord) return;
+    const doc = asRawRecord(rawRecord.doc);
+    const item = asRawRecord(rawRecord.song)
+      ?? asRawRecord(rawRecord.songInfo)
+      ?? asRawRecord(rawRecord.musicInfo)
+      ?? asRawRecord(rawRecord.item)
+      ?? asRawRecord(doc?.song)
+      ?? doc
+      ?? rawRecord;
     const songmid = String(firstValue(item, ['mid', 'songmid', 'songMid', 'strMediaMid', 'mediaMid', 'mediamid', 'song_mid', 'songMID', 'id', 'songid']) || '');
     const songId = firstValue(item, ['id', 'songid', 'songId', 'songID']);
     if (!songmid && songId === undefined) return;
     const types: LxSearchResultItem['types'] = [];
     const _types: LxSearchResultItem['_types'] = {};
-    const file = item.file || {};
-    if (Number(file.size_128mp3) > 0) {
-      const size = sizeFormate(file.size_128mp3);
+    const file = asRawRecord(item.file) ?? {};
+    const size128 = Number(file.size_128mp3);
+    if (size128 > 0) {
+      const size = sizeFormate(size128);
       types.push({ type: '128k', size });
       _types['128k'] = { size };
     }
-    if (Number(file.size_320mp3) > 0) {
-      const size = sizeFormate(file.size_320mp3);
+    const size320 = Number(file.size_320mp3);
+    if (size320 > 0) {
+      const size = sizeFormate(size320);
       types.push({ type: '320k', size });
       _types['320k'] = { size };
     }
-    if (Number(file.size_flac) > 0) {
-      const size = sizeFormate(file.size_flac);
+    const sizeFlac = Number(file.size_flac);
+    if (sizeFlac > 0) {
+      const size = sizeFormate(sizeFlac);
       types.push({ type: 'flac', size });
       _types.flac = { size };
     }
-    if (Number(file.size_hires) > 0) {
-      const size = sizeFormate(file.size_hires);
+    const sizeHires = Number(file.size_hires);
+    if (sizeHires > 0) {
+      const size = sizeFormate(sizeHires);
       types.push({ type: 'flac24bit', size });
       _types.flac24bit = { size };
     }
-    if (Number(file.size_master) > 0) {
-      const size = sizeFormate(file.size_master);
+    const sizeMaster = Number(file.size_master);
+    if (sizeMaster > 0) {
+      const size = sizeFormate(sizeMaster);
       types.push({ type: 'master', size });
       _types.master = { size };
     }
-    if (Number(file.size_atmos) > 0) {
-      const size = sizeFormate(file.size_atmos);
+    const sizeAtmos = Number(file.size_atmos);
+    if (sizeAtmos > 0) {
+      const size = sizeFormate(sizeAtmos);
       types.push({ type: 'atmos', size });
       _types.atmos = { size };
     }
-    if (Number(file.size_dolby) > 0) {
-      const size = sizeFormate(file.size_dolby);
+    const sizeDolby = Number(file.size_dolby);
+    if (sizeDolby > 0) {
+      const size = sizeFormate(sizeDolby);
       types.push({ type: 'dolby', size });
       _types.dolby = { size };
     }
-    const album = item.album || item.albumInfo || item.album_info || {};
+    const album = asRawRecord(item.album) ?? asRawRecord(item.albumInfo) ?? asRawRecord(item.album_info) ?? {};
     const albumId = String(album.mid ?? firstValue(item, ['albumMid', 'albummid', 'album_mid', 'albumMID', 'albumid', 'albumId']) ?? '');
     const albumName = String(album.name ?? album.title ?? firstValue(item, ['albumName', 'albumname', 'album_name', 'albumTitle']) ?? '');
-    const singer = item.singer ?? item.singers ?? item.singerList ?? item.singerName ?? item.singername ?? item.singer_name ?? '';
-    const strMediaMid = file.media_mid ?? firstValue(item, ['strMediaMid', 'mediaMid', 'mediamid', 'media_mid', 'mediaMID']) ?? '';
+    const singer = (item.singer ?? item.singers ?? item.singerList ?? item.singerName ?? item.singername ?? item.singer_name ?? '') as string | unknown[];
+    const strMediaMid = String(file.media_mid ?? firstValue(item, ['strMediaMid', 'mediaMid', 'mediamid', 'media_mid', 'mediaMID']) ?? '');
     const interval = Number(firstValue(item, ['interval', 'duration', 'time_public']) || 0);
     const displayName = firstValue(item, ['title', 'name', 'songname', 'songName', 'song_name']) || '';
     list.push({
@@ -88,45 +104,47 @@ export function txHandleResult(rawList: any[]): LxSearchResultItem[] {
   return list;
 }
 
-function pickArrayFromTxNode(node: any): any[] {
+function pickArrayFromTxNode(node: unknown): unknown[] {
   if (Array.isArray(node)) return node;
-  if (!node || typeof node !== 'object') return [];
-  const direct = node.list
-    ?? node.songlist
-    ?? node.itemlist
-    ?? node.items
-    ?? node.item_song
-    ?? node.item_audio
-    ?? node.grp
-    ?? node.song
-    ?? node.songInfo
-    ?? node.musicInfo
-    ?? node.item
-    ?? node.docs
-    ?? node.records
-    ?? node.results
-    ?? node.result
-    ?? node.value
-    ?? node.values
-    ?? node.data;
+  const record = asRawRecord(node);
+  if (!record) return [];
+  const direct = record.list
+    ?? record.songlist
+    ?? record.itemlist
+    ?? record.items
+    ?? record.item_song
+    ?? record.item_audio
+    ?? record.grp
+    ?? record.song
+    ?? record.songInfo
+    ?? record.musicInfo
+    ?? record.item
+    ?? record.docs
+    ?? record.records
+    ?? record.results
+    ?? record.result
+    ?? record.value
+    ?? record.values
+    ?? record.data;
   return Array.isArray(direct) ? direct : [];
 }
 
-function pickTxDirectResultList(dr: any): any[] {
+function pickTxDirectResultList(dr: unknown): unknown[] {
   if (!dr || typeof dr !== 'object') return [];
-  const groups = Array.isArray(dr) ? dr : [dr];
+  const groups: unknown[] = Array.isArray(dr) ? dr : [dr];
   for (const g of groups) {
-    if (!g || typeof g !== 'object') continue;
-    const arr = pickArrayFromTxNode(g?.grp ?? g?.song ?? g?.item_song ?? g?.item_audio ?? g);
+    const record = asRawRecord(g);
+    if (!record) continue;
+    const arr = pickArrayFromTxNode(record.grp ?? record.song ?? record.item_song ?? record.item_audio ?? g);
     if (arr.length > 0 && txHandleResult(arr).length > 0) return arr;
   }
   return [];
 }
 
-function findTxSongListDeep(root: any, maxDepth = 6): any[] {
+function findTxSongListDeep(root: unknown, maxDepth = 6): unknown[] {
   if (!root || typeof root !== 'object') return [];
   const seen = new WeakSet<object>();
-  const queue: Array<{ node: any; depth: number }> = [{ node: root, depth: 0 }];
+  const queue: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
 
   while (queue.length > 0) {
     const { node, depth } = queue.shift()!;
@@ -143,6 +161,7 @@ function findTxSongListDeep(root: any, maxDepth = 6): any[] {
       continue;
     }
 
+    const record = node as Record<string, unknown>;
     const direct = pickArrayFromTxNode(node);
     if (direct.length > 0 && txHandleResult(direct).length > 0) return direct;
     if (depth >= maxDepth) continue;
@@ -153,10 +172,10 @@ function findTxSongListDeep(root: any, maxDepth = 6): any[] {
       'list', 'items', 'data', 'docs', 'records', 'result',
     ];
     for (const key of priorityKeys) {
-      const child = node[key];
+      const child = record[key];
       if (child && typeof child === 'object') queue.push({ node: child, depth: depth + 1 });
     }
-    for (const child of Object.values(node)) {
+    for (const child of Object.values(record)) {
       if (child && typeof child === 'object') queue.push({ node: child, depth: depth + 1 });
     }
   }
@@ -164,48 +183,65 @@ function findTxSongListDeep(root: any, maxDepth = 6): any[] {
   return [];
 }
 
-function describeTxSearchBody(body: any): Record<string, string[] | null> | null {
+function describeTxSearchBody(body: unknown): Record<string, string[] | null> | null {
   if (!body || typeof body !== 'object') return null;
-  const pickKeys = (value: any) => (value && typeof value === 'object' ? Object.keys(value).slice(0, 30) : null);
+  const record = body as Record<string, unknown>;
+  const pickKeys = (value: unknown) => (value && typeof value === 'object' ? Object.keys(value).slice(0, 30) : null);
+  const directResult = asRawRecord(record.direct_result);
+  const directResult2 = asRawRecord(record.direct_result2);
   return {
-    item_song: pickKeys(body.item_song),
-    item_audio: pickKeys(body.item_audio),
-    direct_result: pickKeys(body.direct_result),
-    direct_result2: pickKeys(body.direct_result2),
-    direct_result_item_song: pickKeys(body.direct_result?.item_song),
-    direct_result2_item_song: pickKeys(body.direct_result2?.item_song),
+    item_song: pickKeys(record.item_song),
+    item_audio: pickKeys(record.item_audio),
+    direct_result: pickKeys(record.direct_result),
+    direct_result2: pickKeys(record.direct_result2),
+    direct_result_item_song: pickKeys(directResult?.item_song),
+    direct_result2_item_song: pickKeys(directResult2?.item_song),
   };
 }
 
-function pickTxSearchRawList(data: any): any[] {
-  const body = data?.body;
+function pickTxSearchRawList(data: unknown): unknown[] {
+  const root = asRawRecord(data);
+  const body = asRawRecord(root?.body);
+  const bodySong = asRawRecord(body?.song);
+  const bodySonglist = asRawRecord(body?.songlist);
+  const bodyItemSong = asRawRecord(body?.item_song);
+  const bodyItemAudio = asRawRecord(body?.item_audio);
+  const directResult = asRawRecord(body?.direct_result);
+  const directResult2 = asRawRecord(body?.direct_result2);
+  const directResultSong = asRawRecord(directResult?.song);
+  const directResultItemSong = asRawRecord(directResult?.item_song);
+  const directResult2Song = asRawRecord(directResult2?.song);
+  const directResult2ItemSong = asRawRecord(directResult2?.item_song);
+  const dataSong = asRawRecord(root?.song);
+  const dataSonglist = asRawRecord(root?.songlist);
+  const dataItemSong = asRawRecord(root?.item_song);
   const candidates = [
-    body?.song?.list,
-    body?.song?.songlist,
-    body?.song?.itemlist,
-    body?.song?.items,
-    body?.song?.item_song,
-    body?.songlist?.list,
-    body?.songlist?.songlist,
-    body?.songlist?.itemlist,
-    body?.songlist?.items,
-    body?.songlist,
-    body?.item_song?.list,
-    body?.item_song,
-    body?.item_audio?.list,
-    body?.item_audio,
-    body?.direct_result?.song?.list,
-    body?.direct_result?.item_song?.list,
-    body?.direct_result?.item_song,
-    body?.direct_result2?.song?.list,
-    body?.direct_result2?.item_song?.list,
-    body?.direct_result2?.item_song,
-    data?.song?.list,
-    data?.song,
-    data?.songlist?.list,
-    data?.songlist,
-    data?.item_song?.list,
-    data?.item_song,
+    bodySong?.list,
+    bodySong?.songlist,
+    bodySong?.itemlist,
+    bodySong?.items,
+    bodySong?.item_song,
+    bodySonglist?.list,
+    bodySonglist?.songlist,
+    bodySonglist?.itemlist,
+    bodySonglist?.items,
+    bodySonglist,
+    bodyItemSong?.list,
+    bodyItemSong,
+    bodyItemAudio?.list,
+    bodyItemAudio,
+    directResultSong?.list,
+    directResultItemSong?.list,
+    directResultItemSong,
+    directResult2Song?.list,
+    directResult2ItemSong?.list,
+    directResult2ItemSong,
+    dataSong?.list,
+    dataSong,
+    dataSonglist?.list,
+    dataSonglist,
+    dataItemSong?.list,
+    dataItemSong,
   ];
 
   for (const candidate of candidates) {
@@ -216,22 +252,27 @@ function pickTxSearchRawList(data: any): any[] {
   const direct = pickTxDirectResultList(body?.direct_result)
     ?? pickTxDirectResultList(body?.direct_result2);
   if (direct.length > 0) return direct;
-  const directTop = pickTxDirectResultList(data?.direct_result)
-    ?? pickTxDirectResultList(data?.direct_result2);
+  const directTop = pickTxDirectResultList(root?.direct_result)
+    ?? pickTxDirectResultList(root?.direct_result2);
   if (directTop.length > 0) return directTop;
 
-  return findTxSongListDeep(body ?? data);
+  return findTxSongListDeep(body ?? root);
 }
 
-function getTxSearchTotal(data: any, fallbackCount: number, limit: number): number {
-  const total = data?.meta?.estimate_sum
-    ?? data?.body?.song?.totalnum
-    ?? data?.body?.song?.total
-    ?? data?.body?.song?.total_num
-    ?? data?.body?.songlist?.totalnum
-    ?? data?.body?.songlist?.total
-    ?? data?.body?.songlist?.total_num
-    ?? data?.body?.total
+function getTxSearchTotal(data: unknown, fallbackCount: number, limit: number): number {
+  const root = asRawRecord(data);
+  const meta = asRawRecord(root?.meta);
+  const body = asRawRecord(root?.body);
+  const song = asRawRecord(body?.song);
+  const songlist = asRawRecord(body?.songlist);
+  const total = meta?.estimate_sum
+    ?? song?.totalnum
+    ?? song?.total
+    ?? song?.total_num
+    ?? songlist?.totalnum
+    ?? songlist?.total
+    ?? songlist?.total_num
+    ?? body?.total
     ?? fallbackCount;
   const numericTotal = Number(total);
   if (Number.isFinite(numericTotal) && numericTotal > 0) return numericTotal;
@@ -263,7 +304,7 @@ function createTxSearchRequestData(str: string, page: number, limit: number) {
   };
 }
 
-async function requestTxSearch(str: string, page: number, limit: number): Promise<any> {
+async function requestTxSearch(str: string, page: number, limit: number): Promise<unknown> {
   const requestData = createTxSearchRequestData(str, page, limit);
   const sign = await zzcSign(JSON.stringify(requestData));
   const url = `https://u.y.qq.com/cgi-bin/musics.fcg?sign=${sign}`;
@@ -320,7 +361,7 @@ function createTxDesktopSearchRequestData(str: string, page: number, limit: numb
   };
 }
 
-async function requestTxSearchDesktop(str: string, page: number, limit: number): Promise<any> {
+async function requestTxSearchDesktop(str: string, page: number, limit: number): Promise<unknown> {
   const requestData = createTxDesktopSearchRequestData(str, page, limit);
   const sign = await zzcSign(JSON.stringify(requestData));
   const url = `https://u.y.qq.com/cgi-bin/musics.fcg?sign=${sign}`;
@@ -351,7 +392,7 @@ async function txSearchWebFallback(str: string, page: number, limit: number): Pr
   };
 }
 
-function txBuildSearchResult(data: any, rawList: any[], limit: number): LxSearchResult {
+function txBuildSearchResult(data: unknown, rawList: unknown[], limit: number): LxSearchResult {
   const list = txHandleResult(rawList);
   if (list.length === 0 && Array.isArray(rawList) && rawList.length > 0) {
     console.warn(`[LxMusicSdk] TX search: all ${rawList.length} items filtered out, sample:`, JSON.stringify(rawList[0]).slice(0, 300));
@@ -368,34 +409,39 @@ function txBuildSearchResult(data: any, rawList: any[], limit: number): LxSearch
 
 export async function searchTx(str: string, page = 1, limit = 50): Promise<LxSearchResult> {
   try {
-    const desktopBody = await requestTxSearchDesktop(str, page, limit);
-    const desktopOk = desktopBody?.code === 0 && desktopBody?.req?.code === 0;
-    const desktopRaw = desktopOk ? pickTxSearchRawList(desktopBody.req.data) : [];
+    const desktopBody = asRawRecord(await requestTxSearchDesktop(str, page, limit));
+    const desktopReq = asRawRecord(desktopBody?.req);
+    const desktopData = desktopReq?.data;
+    const desktopOk = desktopBody?.code === 0 && desktopReq?.code === 0;
+    const desktopRaw = desktopOk ? pickTxSearchRawList(desktopData) : [];
     if (desktopRaw.length > 0) {
-      return txBuildSearchResult(desktopBody.req.data, desktopRaw, limit);
+      return txBuildSearchResult(desktopData, desktopRaw, limit);
     }
     console.warn('[LxMusicSdk] TX search: Desktop 接口失败/为空', {
-      code: desktopBody?.code, reqCode: desktopBody?.req?.code,
+      code: desktopBody?.code, reqCode: desktopReq?.code,
     });
-  } catch (e: any) {
-    console.warn('[LxMusicSdk] TX search: Desktop 接口异常', e?.message || e);
+  } catch (e: unknown) {
+    console.warn('[LxMusicSdk] TX search: Desktop 接口异常', pluginErrorText(e));
   }
 
   try {
-    const mobileBody = await requestTxSearch(str, page, limit);
-    const reqCode = mobileBody?.req?.code;
+    const mobileBody = asRawRecord(await requestTxSearch(str, page, limit));
+    const mobileReq = asRawRecord(mobileBody?.req);
+    const mobileReqData = asRawRecord(mobileReq?.data);
+    const mobileBodyData = asRawRecord(mobileReqData?.body);
+    const reqCode = mobileReq?.code;
     const mobileOk = mobileBody?.code === 0 && reqCode === 0;
-    const mobileRaw = mobileOk ? pickTxSearchRawList(mobileBody.req.data) : [];
+    const mobileRaw = mobileOk ? pickTxSearchRawList(mobileReq?.data) : [];
     if (mobileRaw.length > 0) {
-      return txBuildSearchResult(mobileBody.req.data, mobileRaw, limit);
+      return txBuildSearchResult(mobileReq?.data, mobileRaw, limit);
     }
     console.warn('[LxMusicSdk] TX search: Mobile 接口失败/为空', {
       code: mobileBody?.code, reqCode,
-      bodyKeys: mobileBody?.req?.data?.body ? Object.keys(mobileBody.req.data.body) : null,
-      nested: describeTxSearchBody(mobileBody?.req?.data?.body),
+      bodyKeys: mobileBodyData ? Object.keys(mobileBodyData) : null,
+      nested: describeTxSearchBody(mobileReqData?.body),
     });
-  } catch (e: any) {
-    console.warn('[LxMusicSdk] TX search: Mobile 接口异常', e?.message || e);
+  } catch (e: unknown) {
+    console.warn('[LxMusicSdk] TX search: Mobile 接口异常', pluginErrorText(e));
   }
 
   console.warn('[LxMusicSdk] TX search: Desktop/Mobile 均失败，走经典 Web 兜底接口');
@@ -406,7 +452,7 @@ export async function txSearchAlbumsRawBuiltin(
   keyword: string,
   page = 1,
   limit = 30,
-): Promise<Array<Record<string, any>>> {
+): Promise<Array<Record<string, unknown>>> {
   const requestData = {
     comm: {
       _channelid: '0',
@@ -492,7 +538,7 @@ export async function txBatchTrackIntervalBuiltin(
 
 // ==================== LX 歌单搜索 Web 兜底（TX） ====================
 
-export async function txSheetSearchDesktopFallback(keyword: string, page = 1, limit = 30): Promise<any[]> {
+export async function txSheetSearchDesktopFallback(keyword: string, page = 1, limit = 30): Promise<unknown[]> {
   const body = {
     comm: { ct: 19, cv: 1859, uin: '0' },
     req: {

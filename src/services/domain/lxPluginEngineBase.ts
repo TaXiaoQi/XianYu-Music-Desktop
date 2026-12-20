@@ -1,4 +1,5 @@
 import type { PluginSource } from '../../types';
+import { asRawRecord } from './pluginRawData';
 import {
   ensurePluginFormatRules,
   getRemoteLxPatterns,
@@ -9,7 +10,16 @@ import {
 
 export const REQUEST_TIMEOUT = 30000;
 
-const _g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
+interface LxBaseGlobalScope {
+  __lxSandboxedPlugins?: Set<string>;
+  __lxPlugins?: Map<string, LxPluginState>;
+}
+
+const _g = (
+  typeof globalThis !== 'undefined'
+    ? globalThis
+    : (typeof window !== 'undefined' ? window : {})
+) as unknown as LxBaseGlobalScope;
 if (!_g.__lxSandboxedPlugins) {
   _g.__lxSandboxedPlugins = new Set<string>();
 }
@@ -32,9 +42,19 @@ interface LxSourceInfo {
   qualitys: string[];
 }
 
-interface LxInitInfo {
+export interface LxInitInfo {
   sources: Record<string, LxSourceInfo>;
   openDevTools?: boolean;
+}
+
+export interface LxRequestPayload {
+  source: string;
+  action: 'musicUrl' | 'lyric' | 'pic';
+  info: {
+    type?: string;
+    quality?: string;
+    musicInfo: unknown;
+  };
 }
 
 export interface LxPluginState {
@@ -42,10 +62,10 @@ export interface LxPluginState {
   initInfo: LxInitInfo | null;
   status: 'loading' | 'ready' | 'error';
   errorMessage?: string;
-  requestHandler: ((data: any) => any) | null;
-  lxApi: any;
+  requestHandler: ((data: LxRequestPayload) => unknown) | null;
+  lxApi: unknown;
   pendingRequests: Map<string, {
-    resolve: (data: any) => void;
+    resolve: (data: unknown) => void;
     reject: (err: Error) => void;
     timer: ReturnType<typeof setTimeout>;
   }>;
@@ -70,14 +90,14 @@ function pickString(...values: unknown[]): string {
 export function normalizeLxMusicUrl(response: unknown): string | null {
   let musicUrl: unknown = response;
   if (typeof response === 'object' && response !== null) {
-    const obj = response as Record<string, any>;
+    const obj = asRawRecord(response);
     musicUrl = obj?.url ?? obj?.link ?? obj?.playUrl ?? '';
   } else if (typeof response === 'string' && /^\s*\{/.test(response)) {
     try {
-      const parsed = JSON.parse(response);
-      if (parsed && typeof parsed === 'object') {
-        const obj = parsed as Record<string, any>;
-        const extracted = obj?.url ?? obj?.link ?? obj?.playUrl ?? '';
+      const parsed: unknown = JSON.parse(response);
+      const obj = asRawRecord(parsed);
+      if (obj) {
+        const extracted = obj.url ?? obj.link ?? obj.playUrl ?? '';
         if (extracted) musicUrl = extracted;
       }
     } catch { /* 保持原样 */ }
@@ -90,7 +110,7 @@ export function normalizeLxMusicUrl(response: unknown): string | null {
   return cleaned;
 }
 
-export function normalizeLxLyricResponse(response: any): {
+export function normalizeLxLyricResponse(response: unknown): {
   lyric: string;
   tlyric: string | null;
   rlyric: string | null;
@@ -99,19 +119,20 @@ export function normalizeLxLyricResponse(response: any): {
   qrc: string | null;
   eslrc: string | null;
 } {
-  if (typeof response !== 'object' || response === null) {
+  const record = asRawRecord(response);
+  if (!record) {
     throw new Error('lyric response is not an object');
   }
 
-  const lyric = pickString(response.lyric, response.rawLrc, response.lrc);
-  const tlyric = pickString(response.tlyric, response.translation, response.translateLyric);
-  const rlyric = pickString(response.rlyric, response.romanization);
-  const lxlyric = pickString(response.lxlyric);
-  const yrc = pickString(response.yrc);
-  const qrc = pickString(response.qrc);
-  const eslrc = pickString(response.eslrc, response.enhancedLrc, response.enh_lrc);
+  const lyric = pickString(record.lyric, record.rawLrc, record.lrc);
+  const tlyric = pickString(record.tlyric, record.translation, record.translateLyric);
+  const rlyric = pickString(record.rlyric, record.romanization);
+  const lxlyric = pickString(record.lxlyric);
+  const yrc = pickString(record.yrc);
+  const qrc = pickString(record.qrc);
+  const eslrc = pickString(record.eslrc, record.enhancedLrc, record.enh_lrc);
 
-  const keyList = Object.keys(response).join(',');
+  const keyList = Object.keys(record).join(',');
   log(`[normalizeLxLyricResponse] 插件返回字段 keys=[${keyList}] lyric=${lyric.length} lxlyric=${lxlyric.length} yrc=${yrc.length} qrc=${qrc.length} eslrc=${eslrc.length}`);
   if (lxlyric) log(`[normalizeLxLyricResponse] lxlyric 预览: ${lxlyric.substring(0, 200)}`);
   if (yrc) log(`[normalizeLxLyricResponse] yrc 预览: ${yrc.substring(0, 200)}`);

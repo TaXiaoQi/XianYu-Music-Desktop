@@ -5,6 +5,7 @@ import { cacheLxSongInfo } from "./lxLyricFetcher";
 import { parseIntervalToSeconds } from "../../utils/remoteSong";
 import { pluginApi } from "../tauri/pluginApi";
 import type { AlternativeSourceResultContract } from "../tauri/contracts";
+import { errorMessageText } from "../../utils/errorMessage";
 function buildSongFromRustResult(
     result: AlternativeSourceResultContract,
 ): Song {
@@ -12,7 +13,13 @@ function buildSongFromRustResult(
     const artistNames = result.singer
         ? result.singer.split("、").filter(Boolean)
         : ["未知歌手"];
-    const song: Song = {
+    const song: Song & {
+        _hash?: string | null;
+        _types?: AlternativeSourceResultContract["lxTypes"] | null;
+        _copyrightId?: string | null;
+        _songmid?: string;
+        _source?: string;
+    } = {
         name: result.name,
         title: result.name,
         path: `lx://${result.source}/${result.songmid}`,
@@ -28,12 +35,12 @@ function buildSongFromRustResult(
         cover_thumb_path: result.img || "",
         source_type: "remote",
         remote_source_id: `lx://${result.source}/${result.songmid}`,
-    } as any;
-    (song as any)._hash = result.hash;
-    (song as any)._types = result.lxTypes;
-    (song as any)._copyrightId = result.copyrightId;
-    (song as any)._songmid = result.songmid;
-    (song as any)._source = result.source;
+    };
+    song._hash = result.hash;
+    song._types = result.lxTypes;
+    song._copyrightId = result.copyrightId;
+    song._songmid = result.songmid;
+    song._source = result.source;
     return song;
 }
 function cacheLxItemFromRustResult(
@@ -95,8 +102,8 @@ export async function findAlternativeLxSource(
         if (!result) return null;
         cacheLxItemFromRustResult(result);
         return buildSongFromRustResult(result);
-    } catch (e: any) {
-        console.warn(`[lxSourceFallback] Rust 换源失败: ${e?.message || e}`);
+    } catch (e: unknown) {
+        console.warn(`[lxSourceFallback] Rust 换源失败: ${errorMessageText(e)}`);
         return null;
     }
 }

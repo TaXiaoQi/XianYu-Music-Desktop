@@ -3,6 +3,7 @@ import { fileApi } from '../tauri/fileApi';
 import { readImageBase64 } from '../tauri/pluginApi';
 import { getStoredPlugins } from './pluginEngine';
 import type { Song } from '../../types';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
 interface ShareCacheEntry {
   url?: string;
@@ -15,31 +16,30 @@ function shareCacheKey(song: Song): string {
   return [song?.id, song?.path, song?.title || song?.name].join('|');
 }
 
-function songSourceMap(song: Song): { source: Record<string, any>; info: Record<string, any> } {
-  const raw = (song as any)?.rawData;
-  const source = raw && typeof raw === 'object' ? raw : {};
-  const info = source.musicInfo && typeof source.musicInfo === 'object' ? source.musicInfo : {};
+function songSourceMap(song: Song): { source: Record<string, unknown>; info: Record<string, unknown> } {
+  const source = asRawRecord(song.rawData) ?? {};
+  const info = asRawRecord(source.musicInfo) ?? {};
   return { source, info };
 }
 
 function getSongHash(song: Song): string {
-  const s = song as any;
+  const s = asRawRecord(song) ?? {};
   const { source, info } = songSourceMap(song);
-  return (
-    (s?.hash as string) ||
-    (source?.hash as string) ||
-    (info?.hash as string) ||
-    (source?.songmid as string) ||
-    (source?.mid as string) ||
-    (info?.songmid as string) ||
-    (info?.mid as string) ||
-    ''
-  );
+  const candidate =
+    s.hash ||
+    source.hash ||
+    info.hash ||
+    source.songmid ||
+    source.mid ||
+    info.songmid ||
+    info.mid ||
+    '';
+  return typeof candidate === 'string' ? candidate : String(candidate);
 }
 
 function getSongSource(song: Song): string {
-  const s = song as any;
-  const path = typeof s?.path === 'string' ? s.path : '';
+  const s = asRawRecord(song) ?? {};
+  const path = typeof s.path === 'string' ? s.path : '';
   if (path.startsWith('lx://')) {
     return path.slice('lx://'.length).split('/')[0] || 'local';
   }
@@ -52,17 +52,17 @@ function getSongSource(song: Song): string {
         : '';
     return platform || plugin?.name || pid || 'local';
   }
-  if (s?.source_type === 'local' || s?.sourceType === 'local') return 'local';
+  if (s.source_type === 'local' || s.sourceType === 'local') return 'local';
   const { source, info } = songSourceMap(song);
   const candidate =
-    (s?.source as string) ||
-    (s?.plugin_id as string) ||
-    (source?.source as string) ||
-    (info?.source as string) ||
-    (source?.plugin_id as string) ||
-    (info?.plugin_id as string) ||
+    s.source ||
+    s.plugin_id ||
+    source.source ||
+    info.source ||
+    source.plugin_id ||
+    info.plugin_id ||
     '';
-  return candidate || 'local';
+  return typeof candidate === 'string' && candidate ? candidate : 'local';
 }
 
 function getSongId(song: Song): string {
@@ -115,7 +115,7 @@ function toLocalCoverPath(candidate: string): string {
 }
 
 async function resolveShareCover(song: Song, coverUrl?: string): Promise<string> {
-  const s = song as any;
+  const s = asRawRecord(song) ?? {};
   const log = (...args: unknown[]) => console.warn('[shareCover]', ...args);
   if (coverUrl && isRemoteCoverUrl(coverUrl)) return coverUrl;
   try {
@@ -127,28 +127,28 @@ async function resolveShareCover(song: Song, coverUrl?: string): Promise<string>
       s?.source_type === 'plugin' ||
       s?.sourceType === 'remote' ||
       s?.sourceType === 'plugin';
-    const lookupPath = s?.cue_source_path || song.path;
+    const lookupPath = song.cue_source_path || song.path;
     let rawPath = '';
     if (!isOnline) {
       try {
         rawPath = (await fileApi.getSongCover(lookupPath)) || '';
-      } catch (e: any) {
-        log('getSongCover failed', lookupPath, e?.message || e);
+      } catch (e: unknown) {
+        log('getSongCover failed', lookupPath, pluginErrorText(e));
         rawPath = '';
       }
       if (!rawPath) {
         try {
           rawPath = (await fileApi.getSongCoverThumbnail(lookupPath)) || '';
-        } catch (e: any) {
-          log('getSongCoverThumbnail failed', lookupPath, e?.message || e);
+        } catch (e: unknown) {
+          log('getSongCoverThumbnail failed', lookupPath, pluginErrorText(e));
           rawPath = '';
         }
       }
     }
     if (!rawPath) rawPath = toLocalCoverPath(coverUrl || '');
-    if (!rawPath) rawPath = toLocalCoverPath(s?.cover_thumb_path || '');
+    if (!rawPath) rawPath = toLocalCoverPath(song.cover_thumb_path || '');
     if (!rawPath) {
-      log('no cover path', { coverUrl, cover_thumb_path: s?.cover_thumb_path, songPath: song.path });
+      log('no cover path', { coverUrl, cover_thumb_path: song.cover_thumb_path, songPath: song.path });
       return '';
     }
     const { mime, base64 } = await readImageBase64(rawPath);
@@ -160,8 +160,8 @@ async function resolveShareCover(song: Song, coverUrl?: string): Promise<string>
     const res = await uploadCoverDataUrl(dataUrl);
     log('upload_cover ok', res, 'rawPath=', rawPath, 'dataUrlLen=', dataUrl.length);
     return res || '';
-  } catch (e: any) {
-    log('resolveShareCover failed', e?.message || e);
+  } catch (e: unknown) {
+    log('resolveShareCover failed', pluginErrorText(e));
     return '';
   }
 }
@@ -242,5 +242,5 @@ export function preloadShareUrl(
 }
 
 export function reportShareAction(): void {
-  signedRequest<any>('report_share_action', {}).catch(() => {});
+  signedRequest<unknown>('report_share_action', {}).catch(() => {});
 }

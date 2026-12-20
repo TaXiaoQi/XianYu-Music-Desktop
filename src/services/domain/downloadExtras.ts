@@ -12,6 +12,7 @@ import {
   findLxPluginForSource,
   buildLxSongInfo,
 } from './lxUrlResolver';
+import { pluginErrorText } from './pluginRawData';
 
 export async function fetchLyricText(
   song: Song,
@@ -22,10 +23,12 @@ export async function fetchLyricText(
 
   const playbackStore = usePlaybackStore();
   const playingSong = playbackStore.currentSong;
-  const existingLyric = (song as any).lyrics
-    || (song as any).lyric
-    || (song as any).lyrics_raw
-    || (playingSong?.path === path ? ((playingSong as any).lyrics || (playingSong as any).lyrics_raw) : null)
+  const songRecord = song as Song & { lyrics?: string; lyric?: string };
+  const playingRecord = playingSong as (Song & { lyrics?: string }) | null;
+  const existingLyric = songRecord.lyrics
+    || songRecord.lyric
+    || song.lyrics_raw
+    || (playingSong?.path === path ? (playingRecord?.lyrics || playingSong?.lyrics_raw) : null)
     || null;
 
   const processFormat = (lyricText: string): string => {
@@ -53,7 +56,7 @@ export async function fetchLyricText(
           await ensureLxPluginInstance(matchedPlugin);
           const cachedInfo = resolveLxCachedInfo(song, lxSource, songmid);
           const songInfo = buildLxSongInfo(song, songmid, lxSource, cachedInfo);
-          const result = await lxPluginGetLyric(matchedPlugin, lxSource, songInfo as any);
+          const result = await lxPluginGetLyric(matchedPlugin, lxSource, songInfo);
 
           const preferWordByWord = lyricsStyle === 'word-by-word';
           const wordLyric = result?.lxlyric || result?.yrc || result?.qrc;
@@ -63,8 +66,8 @@ export async function fetchLyricText(
             fetched = processFormat(lyric);
           }
         }
-      } catch (e: any) {
-        console.warn('[Download] 获取歌词失败:', e?.message);
+      } catch (e: unknown) {
+        console.warn('[Download] 获取歌词失败:', pluginErrorText(e));
       }
     }
   }
@@ -114,8 +117,8 @@ async function fetchPluginLyricText(
         .trim();
     }
     return combined;
-  } catch (e: any) {
-    console.warn('[Download][plugin] 获取歌词失败:', e?.message);
+  } catch (e: unknown) {
+    console.warn('[Download][plugin] 获取歌词失败:', pluginErrorText(e));
     return null;
   }
 }
@@ -135,7 +138,7 @@ export async function resolveCoverUrl(song: Song): Promise<string | null> {
       await ensureLxPluginInstance(matchedPlugin);
       const cachedInfo = resolveLxCachedInfo(song, lxSource, songmid);
       const songInfo = buildLxSongInfo(song, songmid, lxSource, cachedInfo);
-      const cover = await lxPluginGetPic(matchedPlugin, lxSource, songInfo as any);
+      const cover = await lxPluginGetPic(matchedPlugin, lxSource, songInfo);
       return cover && /^https?:\/\//.test(cover) ? cover : null;
     } catch {
       return null;

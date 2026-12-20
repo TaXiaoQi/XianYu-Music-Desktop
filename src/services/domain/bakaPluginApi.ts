@@ -16,6 +16,7 @@ import { isBilibiliSource } from './pluginEngineBase';
 import { BakaPluginManager } from './bakaPluginManager';
 import { getLastSandboxError, SANDBOX_AUTH_FAIL_RE } from './pluginSandboxManager';
 import { pickDefaultRecommendTag, type PluginAlbumResult } from './pluginCatalogShared';
+import type { PluginRawItem } from './pluginRawData';
 
 // ==================== 判定 ====================
 
@@ -56,7 +57,7 @@ export async function bakaGetMusicComments(
   source: PluginSource,
   item: PluginSearchResult,
   page: number = 1,
-): Promise<{ isEnd?: boolean; data?: any[] } | null> {
+): Promise<{ isEnd?: boolean; data?: unknown[] } | null> {
   return BakaPluginManager.getMusicComments(source, item, page);
 }
 
@@ -81,7 +82,7 @@ export async function bakaGetRecommendSheets(
 
 export async function bakaGetPlaylistDetail(
   source: PluginSource,
-  sheetItem: any,
+  sheetItem: PluginRawItem,
   page: number = 1,
 ): Promise<{ list: PluginSearchResult[]; isEnd?: boolean }> {
   await ensurePluginInstance(source);
@@ -93,7 +94,7 @@ export async function bakaGetPlaylistDetail(
 
 export async function bakaGetArtistWorks(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
   type: 'music' | 'album' = 'music',
 ): Promise<PluginSearchResult[]> {
@@ -106,11 +107,11 @@ export async function bakaGetArtistWorks(
 
 export async function bakaGetArtistAlbums(
   source: PluginSource,
-  artistItem: any,
+  artistItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginAlbumResult[]> {
   const results = await bakaGetArtistWorks(source, artistItem, page, 'album');
-  return results.map((item: any) => ({
+  return results.map((item) => ({
     id: item.id || '',
     name: item.title || '',
     artist: item.artist || '',
@@ -124,15 +125,15 @@ export async function bakaGetArtistAlbums(
 
 export async function bakaGetArtistInfo(
   source: PluginSource,
-  artistItem: any,
-): Promise<any | null> {
+  artistItem: PluginRawItem,
+): Promise<unknown> {
   await ensurePluginInstance(source);
   return BakaPluginManager.getArtistInfo(source, artistItem);
 }
 
 export async function bakaGetAlbumSongs(
   source: PluginSource,
-  albumItem: any,
+  albumItem: PluginRawItem,
   page: number = 1,
 ): Promise<PluginSearchResult[]> {
   await ensurePluginInstance(source);

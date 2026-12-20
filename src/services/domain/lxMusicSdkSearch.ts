@@ -107,7 +107,7 @@ export async function txSearchAlbumsRaw(
   keyword: string,
   page = 1,
   limit = 30,
-): Promise<Array<Record<string, any>>> {
+): Promise<Array<Record<string, unknown>>> {
   return txSearchAlbumsRawBuiltin(keyword, page, limit);
 }
 

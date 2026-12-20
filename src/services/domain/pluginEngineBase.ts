@@ -1,5 +1,5 @@
 import axios, { type AxiosAdapter, type AxiosRequestConfig } from 'axios';
-import type { PluginRawItem } from './pluginRawData';
+import type { PluginRawItem, PluginSandboxMetadata } from './pluginRawData';
 import qs from 'qs';
 import { ref } from 'vue';
 import type {
@@ -572,10 +572,6 @@ export function getNormalizedCachedUserVariables(pluginId: string): PluginUserVa
 
 // ==================== 沙箱代理实例 ====================
 
-type PluginSandboxMetadata = PluginRawItem
-  & Partial<Omit<IPluginInstance, 'platform' | 'userVariables'>>
-  & { platform?: string | null; userVariables?: unknown };
-
 export function createSandboxProxy(pluginId: string, metadata: PluginSandboxMetadata): IPluginInstance {
   const allMethodNames = [
     'search', 'getMediaSource', 'getMvSource', 'getMusicInfo', 'getLyric',
@@ -591,18 +587,20 @@ export function createSandboxProxy(pluginId: string, metadata: PluginSandboxMeta
 
   const proxy: IPluginInstance & Record<string, unknown> = {
     platform: String(metadata.platform ?? ''),
-    version: metadata.version,
-    appVersion: metadata.appVersion,
-    srcUrl: metadata.srcUrl,
-    author: metadata.author,
-    description: metadata.description,
-    primaryKey: metadata.primaryKey,
-    cacheControl: metadata.cacheControl,
-    supportedSearchType: metadata.supportedSearchType,
-    defaultSearchType: metadata.defaultSearchType,
+    version: metadata.version || undefined,
+    appVersion: metadata.appVersion || undefined,
+    srcUrl: metadata.srcUrl || undefined,
+    author: metadata.author || undefined,
+    description: metadata.description || undefined,
+    primaryKey: metadata.primaryKey ?? undefined,
+    cacheControl: metadata.cacheControl || undefined,
+    supportedSearchType: metadata.supportedSearchType ?? undefined,
+    defaultSearchType: metadata.defaultSearchType || undefined,
     userVariables: normalizePluginUserVariables(metadata.userVariables),
-    hints: metadata.hints,
-    supportedQualities: metadata.supportedQualities,
+    hints: metadata.hints ?? undefined,
+    supportedQualities: Array.isArray(metadata.supportedQualities)
+      ? metadata.supportedQualities.filter((q): q is string => typeof q === 'string')
+      : undefined,
   };
 
   for (const method of availableMethods) {

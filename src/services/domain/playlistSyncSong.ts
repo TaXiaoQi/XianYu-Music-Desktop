@@ -5,6 +5,7 @@ import { isPluginSong } from '../../utils/pluginSong';
 import { isRemoteSong } from '../../utils/remoteSong';
 import { tauriInvoke } from '../tauri/invoke';
 import type { SyncSongPayload, SyncSongType, PlaylistType } from './playlistSyncTypes';
+import { asRawRecord } from './pluginRawData';
 
 export function getCiyuanxiId(): string | null {
   const auth = getStoredAuth();
@@ -68,19 +69,21 @@ function buildOnlineSyncExtra(song: Song): {
   const songmid = parts.slice(1).join('/');
   if (!source || !songmid) return {};
 
-  const anySong = song as any;
-  const rawData = (anySong.rawData as any) || undefined;
+  const songRecord = song as Song & Record<string, unknown>;
+  const rawData = asRawRecord(song.rawData);
 
   const coverThumb =
     typeof song.cover_thumb_path === 'string' ? song.cover_thumb_path : '';
-  const img = (anySong.img as string) || (rawData && (rawData.img as string)) || '';
+  const img = (typeof songRecord.img === 'string' ? songRecord.img : '')
+    || (rawData && typeof rawData.img === 'string' ? rawData.img : '')
+    || '';
   const coverUrl =
     /^https?:/.test(coverThumb) ? coverThumb
     : /^https?:/.test(img) ? img
     : '';
 
-  const rawTypes = anySong._types ?? rawData?._types;
-  const hash = anySong._hash ?? anySong.hash ?? rawData?.hash ?? (source === 'kg' ? songmid : undefined);
+  const rawTypes = songRecord._types ?? rawData?._types;
+  const hash = songRecord._hash ?? songRecord.hash ?? rawData?.hash ?? (source === 'kg' ? songmid : undefined);
 
   const musicInfo: Record<string, unknown> = {
     songId: songmid,
@@ -90,11 +93,11 @@ function buildOnlineSyncExtra(song: Song): {
     source,
     songmid,
     ...(hash != null ? { hash } : {}),
-    copyrightId: anySong._copyrightId ?? anySong.copyrightId ?? rawData?.copyrightId,
-    strMediaMid: anySong._strMediaMid ?? anySong.strMediaMid ?? rawData?.strMediaMid,
-    albumId: anySong._albumId ?? anySong.albumId ?? rawData?.albumId,
-    albumMid: anySong._albumMid ?? anySong.albumMid ?? rawData?.albumMid,
-    interval: anySong.interval ?? rawData?.interval ?? '',
+    copyrightId: songRecord._copyrightId ?? songRecord.copyrightId ?? rawData?.copyrightId,
+    strMediaMid: songRecord._strMediaMid ?? songRecord.strMediaMid ?? rawData?.strMediaMid,
+    albumId: songRecord._albumId ?? songRecord.albumId ?? rawData?.albumId,
+    albumMid: songRecord._albumMid ?? songRecord.albumMid ?? rawData?.albumMid,
+    interval: songRecord.interval ?? rawData?.interval ?? '',
     img: coverUrl,
     ...(rawTypes ? { _types: rawTypes } : {}),
     types: rawData?.types,
@@ -108,8 +111,8 @@ function buildOnlineSyncExtra(song: Song): {
 }
 
 export function songToSyncPayload(song: Song, songHash: string): SyncSongPayload {
-  const payload: any = {
-    ...JSON.parse(JSON.stringify(song)),
+  const payload: Record<string, unknown> = {
+    ...(JSON.parse(JSON.stringify(song)) as Record<string, unknown>),
     syncType: classifySyncSong(song),
     song_hash: songHash,
   };
@@ -119,7 +122,7 @@ export function songToSyncPayload(song: Song, songHash: string): SyncSongPayload
     if (extra.coverUrl) payload.coverUrl = extra.coverUrl;
     if (extra.source) payload.source = extra.source;
   }
-  return payload as SyncSongPayload;
+  return payload as unknown as SyncSongPayload;
 }
 
 const MOBILE_PLATFORM_TO_LX_SOURCE: Record<string, string> = {
@@ -136,7 +139,7 @@ const MOBILE_PLATFORM_TO_LX_SOURCE: Record<string, string> = {
 
 function tryConvertMobilePluginPathToLx(
   path: string,
-  payload: any,
+  payload: SyncSongPayload,
 ): { path: string; lxSource: string | null; songmid: string | null } {
   if (!path.startsWith('plugin://')) return { path, lxSource: null, songmid: null };
   try {
@@ -149,8 +152,8 @@ function tryConvertMobilePluginPathToLx(
     const songId = decodeURIComponent(rawSongId);
     const lxSource = MOBILE_PLATFORM_TO_LX_SOURCE[platform] ?? null;
     if (!lxSource || !songId) return { path, lxSource: null, songmid: null };
-    const musicInfo = payload.musicInfo as Record<string, any> | undefined;
-    const songmid = musicInfo?.songmid || musicInfo?.mid || songId;
+    const musicInfo = asRawRecord((payload as unknown as Record<string, unknown>).musicInfo);
+    const songmid = String(musicInfo?.songmid || musicInfo?.mid || songId);
     const lxPath = `lx://${lxSource}/${encodeURIComponent(songmid)}`;
     return { path: lxPath, lxSource, songmid };
   } catch {
@@ -170,7 +173,8 @@ export function syncPayloadToSong(song: SyncSongPayload): Song {
   const rawDuration = payload.duration || 0;
   const duration = rawDuration > 10000 ? Math.round(rawDuration / 1000) : rawDuration;
 
-  const coverThumbPath = (payload.cover_thumb_path || (payload as any).coverUrl || '') as string;
+  const payloadRecord = payload as unknown as Record<string, unknown>;
+  const coverThumbPath = String(payload.cover_thumb_path || payloadRecord.coverUrl || '');
 
   const { path: resolvedPath, lxSource, songmid } = tryConvertMobilePluginPathToLx(
     payload.path,
@@ -179,7 +183,7 @@ export function syncPayloadToSong(song: SyncSongPayload): Song {
 
   const lxExtra: Record<string, unknown> = {};
   if (lxSource && songmid) {
-    const musicInfo = (payload as any).musicInfo as Record<string, any> | undefined;
+    const musicInfo = asRawRecord(payloadRecord.musicInfo);
     if (musicInfo) {
       if (musicInfo._types) lxExtra._types = musicInfo._types;
       if (musicInfo.hash || musicInfo['320hash']) lxExtra._hash = musicInfo.hash || musicInfo['320hash'];

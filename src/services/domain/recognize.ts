@@ -186,24 +186,28 @@ function mapRecognizeToLxSong(item: RecognizeRawItem): LxSearchResultItem {
         item.singer,
         "未知歌手",
     );
-    const albumRecord =
-        Array.isArray(item.album) && item.album.length > 0 ? item.album[0] : {};
+    const albumRecord: {
+        albumname?: string;
+        albumid?: string | number;
+        album_id?: string | number;
+        sizable_cover?: string;
+    } = Array.isArray(item.album) && item.album.length > 0 ? item.album[0] : {};
     const albumName = pickString(
-        (albumRecord as any).albumname,
+        albumRecord.albumname,
         item.album_name,
         item.albumname,
         "",
     );
     const albumId = pickString(
-        (albumRecord as any).albumid,
-        (albumRecord as any).album_id,
+        albumRecord.albumid,
+        albumRecord.album_id,
         item.album_id,
         item.albumid,
         "",
     );
     const cover = formatCoverUrl(
         item.union_cover,
-        (albumRecord as any).sizable_cover,
+        albumRecord.sizable_cover,
         item.album_sizable_cover,
         item.cover,
     );
@@ -267,7 +271,12 @@ export function buildRecognizeSong(match: RecognizeMatch): Song {
               .map((s) => s.trim())
               .filter(Boolean)
         : ["未知歌手"];
-    const song: Song = {
+    const song: Song & {
+        _hash?: string;
+        _types?: LxSearchResultItem["_types"];
+        _songmid?: string;
+        _source?: LxSearchResultItem["source"];
+    } = {
         name: item.name,
         title: item.name,
         path: `lx://kg/${item.hash || item.songmid}`,
@@ -283,10 +292,10 @@ export function buildRecognizeSong(match: RecognizeMatch): Song {
         cover_thumb_path: item.img || "",
         source_type: "remote",
         remote_source_id: `lx://kg/${item.hash || item.songmid}`,
-    } as Song;
-    (song as any)._hash = item.hash;
-    (song as any)._types = item._types;
-    (song as any)._songmid = item.songmid;
-    (song as any)._source = item.source;
+    };
+    song._hash = item.hash;
+    song._types = item._types;
+    song._songmid = item.songmid;
+    song._source = item.source;
     return song;
 }

@@ -1,4 +1,5 @@
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { errorMessageText } from '../../utils/errorMessage';
 
 import type { DownloadFileNameStyle, DownloadLyricsStyle, DownloadQuality, DownloadQualityFallbackBehavior, Song, QualityKey } from '../../types';
 import { downloadApi } from '../tauri/downloadApi';
@@ -179,20 +180,20 @@ export async function downloadSong(
               await downloadApi.copyStreamCache(playingUrl, baseName(destPath));
               try {
                 await downloadApi.decryptQmcFile(destPath, song.remote_ekey);
-              } catch (decryptErr: any) {
-                console.warn(`[Download] 缓存文件解密失败:`, decryptErr?.message || decryptErr);
+              } catch (decryptErr: unknown) {
+                console.warn(`[Download] 缓存文件解密失败:`, errorMessageText(decryptErr));
               }
               options.onProgress?.(100);
               filePath = destPath;
               hitQuality = q;
               break;
-            } catch (e: any) {
-              console.warn(`[Download] 复制缓存失败，回退到正常下载:`, e?.message || e);
+            } catch (e: unknown) {
+              console.warn(`[Download] 复制缓存失败，回退到正常下载:`, errorMessageText(e));
               options.onProgress?.(0);
             }
           }
-        } catch (e: any) {
-          console.warn('[Download] 缓存复用探测失败，回退到正常下载:', e?.message || e);
+        } catch (e: unknown) {
+          console.warn('[Download] 缓存复用探测失败，回退到正常下载:', errorMessageText(e));
         }
       }
     }
@@ -209,7 +210,7 @@ export async function downloadSong(
         errors.push(`${q}: 返回空链接`);
         continue;
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = errorText(e);
       errors.push(`${q}: 解析失败 ${msg}`);
       console.warn(`[Download] 获取 ${q} 音源失败:`, msg);
@@ -222,7 +223,7 @@ export async function downloadSong(
       filePath = await downloadFromUrl(resolved.url, baseName(destPath), options.onProgress, resolved.ekey, resolved.headers, resolved.cek);
       hitQuality = resolved.quality;
       break;
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = errorText(e);
       errors.push(`${q}: 下载失败 ${msg}`);
       console.warn(`[Download] ${q} 档位下载失败，尝试回退更低音质:`, msg);
@@ -299,8 +300,8 @@ export async function downloadSong(
       if (!metadataEmbedded && result.metadata_error) {
         console.warn('[Download] 元数据嵌入失败:', result.metadata_error);
       }
-    } catch (e: any) {
-      console.warn('[Download] 收尾编排失败:', e?.message);
+    } catch (e: unknown) {
+      console.warn('[Download] 收尾编排失败:', errorMessageText(e));
     }
   }
 
@@ -365,8 +366,8 @@ export async function downloadSongExtras(
       embedCover: false,
     });
     return { lyricsSaved: result.lyrics_saved, coverSaved: result.cover_saved };
-  } catch (e: any) {
-    console.warn('[Download] 收尾编排失败:', e?.message);
+  } catch (e: unknown) {
+    console.warn('[Download] 收尾编排失败:', errorMessageText(e));
     return { lyricsSaved: false, coverSaved: false };
   }
 }

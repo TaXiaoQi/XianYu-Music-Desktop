@@ -1,6 +1,7 @@
 import type { PluginSearchResult } from '../../types';
 import { extractResultList } from './pluginResultMappers';
 import { log } from './pluginEngineBase';
+import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -10,11 +11,12 @@ export const catalogLog = (msg: string) => {
   log(msg);
 };
 
-const describeResult = (r: any): string => {
-  if (!r || typeof r !== 'object') return `type=${typeof r}`;
-  const keys = Object.keys(r).filter(k => k !== 'isEnd').join(',') || '空对象';
+const describeResult = (r: unknown): string => {
+  const record = asRawRecord(r);
+  if (!record) return `type=${typeof r}`;
+  const keys = Object.keys(record).filter(k => k !== 'isEnd').join(',') || '空对象';
   let len = 0;
-  try { len = extractResultList(r).length; } catch { /* ignore */ }
+  try { len = extractResultList(record).length; } catch { /* ignore */ }
   return `keys=[${keys}] extractedLen=${len}`;
 };
 
@@ -38,9 +40,9 @@ export async function retryOnEmpty<T>(
         catalogLog(`${label} 第${i}次为空，${wait}ms后重试(共${attempts}次)`);
         await sleep(wait);
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       lastErr = e;
-      catalogLog(`${label} 第${i}次异常: ${e?.message || e}`);
+      catalogLog(`${label} 第${i}次异常: ${pluginErrorText(e)}`);
       if (i < attempts) {
         catalogLog(`${label} 异常后 ${wait}ms重试(共${attempts}次)`);
         await sleep(wait);
@@ -53,15 +55,16 @@ export async function retryOnEmpty<T>(
   return result as T;
 }
 
-export function extractArtistDescription(raw: any): string {
-  if (!raw || typeof raw !== 'object') return '';
+export function extractArtistDescription(raw: unknown): string {
+  const record = asRawRecord(raw);
+  if (!record) return '';
   const candidates = [
     'artistDesc', 'artistIntro', 'artist_intro', 'briefDesc', 'briefdesc',
     'intro', 'desc', 'description', 'profile', 'bio', 'biography',
     'aDesc', 'aDes',
   ];
   for (const key of candidates) {
-    const v = raw[key];
+    const v = record[key];
     if (typeof v === 'string' && v.trim()) return v.trim();
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const inner = extractArtistDescription(v);
@@ -76,18 +79,26 @@ export function extractArtistDescription(raw: any): string {
 // 等社区插件）→ 首分组首标签兜底；标签须原样回传（如酷我 pinned.digest 决定
 // 取数端点），无可选标签传 null 交插件自身默认。社区插件普遍未对 null 判空
 // （tag.id 直接抛错），绝不能在标签可得时把 null 传下去
-export function pickDefaultRecommendTag(tags: any): any {
-  if (!tags || typeof tags !== 'object') return null;
-  if (tags.defaultTag) return tags.defaultTag;
-  if (Array.isArray(tags.tags) && tags.tags.length > 0) return tags.tags[0];
-  const candidates: any[] = [
-    ...(Array.isArray(tags.pinned) ? tags.pinned : []),
-    ...(Array.isArray(tags.data) && tags.data.length > 0 && tags.data[0] && typeof tags.data[0] === 'object'
-      ? tags.data[0].data || []
-      : []),
+export function pickDefaultRecommendTag(tags: unknown): PluginRawItem | null {
+  const record = asRawRecord(tags);
+  if (!record) return null;
+  if (record.defaultTag) {
+    const defaultTag = asRawRecord(record.defaultTag);
+    if (defaultTag) return defaultTag as PluginRawItem;
+  }
+  if (Array.isArray(record.tags) && record.tags.length > 0) {
+    const firstTag = asRawRecord(record.tags[0]);
+    if (firstTag) return firstTag as PluginRawItem;
+  }
+  const firstGroup = Array.isArray(record.data) && record.data.length > 0 ? asRawRecord(record.data[0]) : null;
+  const groupData = firstGroup && Array.isArray(firstGroup.data) ? firstGroup.data : [];
+  const candidates: unknown[] = [
+    ...(Array.isArray(record.pinned) ? record.pinned : []),
+    ...groupData,
   ];
   for (const candidate of candidates) {
-    if (candidate && typeof candidate === 'object' && candidate.id != null) return candidate;
+    const tag = asRawRecord(candidate);
+    if (tag && tag.id != null) return tag as PluginRawItem;
   }
   return null;
 }
@@ -121,7 +132,7 @@ export interface PluginArtistResult {
   platform: string;
   platformId: string;
   pluginId: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
 }
 
 export interface PluginAlbumResult {
@@ -135,5 +146,5 @@ export interface PluginAlbumResult {
   platform: string;
   platformId: string;
   pluginId: string;
-  rawData?: any;
+  rawData?: PluginRawItem;
 }

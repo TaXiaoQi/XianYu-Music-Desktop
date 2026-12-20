@@ -15,8 +15,18 @@ import {
   type LxPluginState,
 } from './lxPluginEngineBase';
 import { errorText } from '../tauri/invoke';
+import { pluginErrorText } from './pluginRawData';
 
-const _g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {} as any);
+interface LxInstanceGlobalScope {
+  __lxScriptCache?: Map<string, string>;
+  __lxEnsureLock?: Map<string, Promise<LxPluginState | null>>;
+}
+
+const _g = (
+  typeof globalThis !== 'undefined'
+    ? globalThis
+    : (typeof window !== 'undefined' ? window : {})
+) as unknown as LxInstanceGlobalScope;
 if (!_g.__lxScriptCache) {
   _g.__lxScriptCache = new Map<string, string>();
 }
@@ -39,8 +49,8 @@ async function fetchLxPluginScript(filePath: string): Promise<string> {
       try {
         const resp = await fetchWithTimeout(webPath, 5000);
         if (resp.ok) script = await resp.text();
-      } catch (e: any) {
-        log(`[fetchLxPluginScript] 内置插件 fetch 失败: ${filePath} - ${e?.message}`);
+      } catch (e: unknown) {
+        log(`[fetchLxPluginScript] 内置插件 fetch 失败: ${filePath} - ${pluginErrorText(e)}`);
       }
     }
   } else if (filePath.startsWith('http')) {
@@ -50,14 +60,14 @@ async function fetchLxPluginScript(filePath: string): Promise<string> {
         'Accept': '*/*',
       }, undefined, 10000);
       if (resp.status >= 200 && resp.status < 300 && resp.body) script = resp.body;
-    } catch (e: any) {
-      log(`[fetchLxPluginScript] Tauri 代理获取远程脚本失败: ${filePath} - ${e?.message}`);
+    } catch (e: unknown) {
+      log(`[fetchLxPluginScript] Tauri 代理获取远程脚本失败: ${filePath} - ${pluginErrorText(e)}`);
     }
   } else if (filePath) {
     try {
       script = await pluginApi.readPluginFile(filePath);
-    } catch (e: any) {
-      log(`[fetchLxPluginScript] 读取本地文件失败: ${filePath} - ${e?.message}`);
+    } catch (e: unknown) {
+      log(`[fetchLxPluginScript] 读取本地文件失败: ${filePath} - ${pluginErrorText(e)}`);
     }
   }
 
@@ -122,15 +132,6 @@ export async function loadLxPluginFromScript(
       };
     }
 
-    const sandboxState: LxPluginState = {
-      source: null as any,
-      initInfo,
-      status: 'ready',
-      requestHandler: null,
-      lxApi: null,
-      pendingRequests: new Map(),
-    };
-
     const source: PluginSource = {
       id: hash,
       name: scriptInfo.name || '未知插件',
@@ -143,14 +144,21 @@ export async function loadLxPluginFromScript(
       enabled: true,
       sources: Object.keys(initInfo.sources),
     };
-    sandboxState.source = source;
+    const sandboxState: LxPluginState = {
+      source,
+      initInfo,
+      status: 'ready',
+      requestHandler: null,
+      lxApi: null,
+      pendingRequests: new Map(),
+    };
     lxPlugins.set(hash, sandboxState);
     _sandboxedPlugins.add(hash);
 
     log(`=== 落雪插件沙箱加载成功: "${source.name}" (sources: ${Object.keys(initInfo.sources).join(',')}) ===`);
     return source;
-  } catch (e: any) {
-    log(`[loadLxPluginFromScript] 沙箱加载失败，已阻止回退到主线程直接执行: ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[loadLxPluginFromScript] 沙箱加载失败，已阻止回退到主线程直接执行: ${pluginErrorText(e)}`);
     throw e;
   }
 }
@@ -258,8 +266,8 @@ export async function initLxPlugin(source: PluginSource): Promise<boolean> {
       log(`[initLxPlugin] 初始化失败: ${source.name} (sources 为空)`);
       return false;
     }
-  } catch (e: any) {
-    log(`[initLxPlugin] 初始化异常: ${source.name} - ${e?.message}`);
+  } catch (e: unknown) {
+    log(`[initLxPlugin] 初始化异常: ${source.name} - ${pluginErrorText(e)}`);
     return false;
   }
 }

@@ -33,7 +33,7 @@ export function preparePluginBackupImport(
   jsonContent: string,
   installedPlugins: PluginSource[],
 ): PreparedPluginBackupImport {
-  let data: any;
+  let data: unknown;
   try {
     data = JSON.parse(jsonContent);
   } catch {

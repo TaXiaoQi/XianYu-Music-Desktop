@@ -11,6 +11,7 @@ import {
   writePluginIdAliases,
 } from './pluginEngineBase';
 import { errorText } from '../tauri/invoke';
+import { asRawRecord, pluginErrorText } from './pluginRawData';
 
 const PLUGIN_SUBSCRIPTIONS_KEY = 'xianyu_plugin_subscriptions';
 
@@ -224,18 +225,22 @@ export const createPluginSubscriptionService = ({
    * 非 bakav2 形状返回空数组，交回通用 plugins[].url 链路。
    */
   const parseBakav2Subscription = (
-    json: any,
+    json: unknown,
     subUrl: string,
   ): Array<{ url: string; p: string; name?: string; version?: string }> => {
     const isBakav2Url = /\/bakav2(\?|$)/i.test(subUrl.trim());
-    let list: any[] | null = null;
+    let list: unknown[] | null = null;
     if (Array.isArray(json)) {
       list = json;
-    } else if (json && typeof json === 'object') {
-      for (const key of ['plugins', 'plugin', 'packages', 'items', 'providers', 'platforms', 'data']) {
-        if (Array.isArray(json[key]) && json[key].length > 0) {
-          list = json[key];
-          break;
+    } else {
+      const record = asRawRecord(json);
+      if (record) {
+        for (const key of ['plugins', 'plugin', 'packages', 'items', 'providers', 'platforms', 'data']) {
+          const value = record[key];
+          if (Array.isArray(value) && value.length > 0) {
+            list = value;
+            break;
+          }
         }
       }
     }
@@ -248,18 +253,19 @@ export const createPluginSubscriptionService = ({
 
     const out: Array<{ url: string; p: string; name?: string; version?: string }> = [];
     for (const item of list) {
-      if (!item || typeof item !== 'object') continue;
-      const p = String(item.p ?? item.platform ?? item.platformKey ?? item.package ?? '').trim();
+      const record = asRawRecord(item);
+      if (!record) continue;
+      const p = String(record.p ?? record.platform ?? record.platformKey ?? record.package ?? '').trim();
       if (!p) continue;
-      const directUrl = typeof item.url === 'string' && item.url.trim()
-        ? item.url.trim()
+      const directUrl = typeof record.url === 'string' && record.url.trim()
+        ? record.url.trim()
         : (isBakav2Url ? joinP(p) : '');
       if (!directUrl) continue;
       out.push({
         url: directUrl,
         p,
-        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : undefined,
-        version: typeof item.version === 'string' ? item.version : undefined,
+        name: typeof record.name === 'string' && record.name.trim() ? record.name.trim() : undefined,
+        version: typeof record.version === 'string' ? record.version : undefined,
       });
     }
     return out;
@@ -309,9 +315,9 @@ export const createPluginSubscriptionService = ({
           result.failCount++;
           result.errors.push(`${label}: ${r.error}`);
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         result.failCount++;
-        result.errors.push(`${label}: ${e?.message || e}`);
+        result.errors.push(`${label}: ${pluginErrorText(e)}`);
       } finally {
         done++;
         options.onPluginProgress?.(done, total);
@@ -371,9 +377,9 @@ export const createPluginSubscriptionService = ({
                 result.failCount++;
                 result.errors.push(`${item.name || item.p}: ${r.error}`);
               }
-            } catch (e: any) {
+            } catch (e: unknown) {
               result.failCount++;
-              result.errors.push(`${item.name || item.p}: ${e?.message || e}`);
+              result.errors.push(`${item.name || item.p}: ${pluginErrorText(e)}`);
             } finally {
               done++;
               options.onPluginProgress?.(done, total);
@@ -382,9 +388,20 @@ export const createPluginSubscriptionService = ({
           return result;
         }
 
-        const pluginList = Array.isArray(json) ? json : (json.plugins || json.plugin || null);
-        if (Array.isArray(pluginList) && pluginList.length > 0 && pluginList[0]?.url) {
-          const validList = pluginList.filter((item: any) => item?.url);
+        const jsonRecord = asRawRecord(json);
+        const pluginList: unknown = Array.isArray(json) ? json : (jsonRecord?.plugins ?? jsonRecord?.plugin ?? null);
+        const firstPlugin = Array.isArray(pluginList) && pluginList.length > 0 ? asRawRecord(pluginList[0]) : null;
+        if (firstPlugin && typeof firstPlugin.url === 'string' && firstPlugin.url) {
+          const validList = (pluginList as unknown[])
+            .map((value) => {
+              const record = asRawRecord(value);
+              if (!record || typeof record.url !== 'string' || !record.url) return null;
+              return {
+                url: record.url,
+                name: typeof record.name === 'string' ? record.name : undefined,
+              };
+            })
+            .filter((item): item is { url: string; name: string | undefined } => !!item);
           const total = validList.length;
 
           const CONCURRENCY = 5;
@@ -393,7 +410,7 @@ export const createPluginSubscriptionService = ({
           for (let startIdx = 0; startIdx < total; startIdx += CONCURRENCY) {
             const batchIdx = validList
               .slice(startIdx, startIdx + CONCURRENCY)
-              .map((item: any, inner: number) => ({ item, globalIdx: startIdx + inner }));
+              .map((item, inner: number) => ({ item, globalIdx: startIdx + inner }));
             await Promise.all(batchIdx.map(async ({ item, globalIdx }) => {
               try {
                 options.onPluginProgress?.(done, total, item.name);
@@ -406,8 +423,8 @@ export const createPluginSubscriptionService = ({
                 outcomes[globalIdx] = r.ok
                   ? { ok: true, name: r.name || item.name || '' }
                   : { ok: false, error: `${item.name || item.url}: ${r.error}` };
-              } catch (e: any) {
-                outcomes[globalIdx] = { ok: false, error: `${item.name || item.url}: ${e?.message || e}` };
+              } catch (e: unknown) {
+                outcomes[globalIdx] = { ok: false, error: `${item.name || item.url}: ${pluginErrorText(e)}` };
               } finally {
                 done++;
                 options.onPluginProgress?.(done, total);
@@ -456,7 +473,7 @@ export const createPluginSubscriptionService = ({
       let result: SubscriptionInstallResult;
       try {
         result = await installFromSubscriptionUrl(sub.url);
-      } catch (e: any) {
+      } catch (e: unknown) {
         result = { successCount: 0, failCount: 1, names: [], errors: [errorText(e)] };
       }
 

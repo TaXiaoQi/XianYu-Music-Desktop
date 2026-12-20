@@ -6,6 +6,8 @@ import {
   pluginFailurePolicy,
 } from './pluginFailurePolicy';
 import type { LxScriptInfo } from './pluginSandboxTypes';
+import type { LxInitInfo } from './lxPluginEngineBase';
+import { asRawRecord, type PluginSandboxMetadata } from './pluginRawData';
 import type { PluginEngineLogContract } from '../tauri/contracts';
 import { randomizePinnedDeviceIdentity } from './pluginSandbox.deviceIdentity';
 
@@ -31,7 +33,7 @@ interface ManagedEntry {
   pluginId: string;
   format: 'musicfree' | 'lx';
   ready: boolean;
-  instance: any | null;
+  instance: PluginSandboxMetadata | null;
 }
 
 // ==================== 状态 ====================
@@ -78,9 +80,10 @@ async function migrateLegacyStoreOnce(): Promise<void> {
 
     const cookies: Record<string, { value: string; domain: string }> = {};
     try {
-      const rawCookies = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+      const parsedCookies: unknown = JSON.parse(localStorage.getItem('__plugin_cookies') || '{}');
+      const rawCookies = asRawRecord(parsedCookies) ?? {};
       for (const [name, info] of Object.entries(rawCookies)) {
-        const c = info as any;
+        const c = asRawRecord(info);
         if (c && typeof c.value === 'string' && typeof c.domain === 'string') {
           cookies[name] = { value: c.value, domain: c.domain };
         }
@@ -116,7 +119,7 @@ export async function loadMusicFreeInSandbox(
   pluginId: string,
   script: string,
   userVariables: Record<string, string>,
-): Promise<any> {
+): Promise<PluginSandboxMetadata> {
   if (_entries.has(pluginId)) {
     await destroySandbox(pluginId);
   }
@@ -137,9 +140,9 @@ export async function loadMusicFreeInSandbox(
     pluginId,
     format: 'musicfree',
     ready: true,
-    instance: result.metadata || null,
+    instance: (asRawRecord(result.metadata) ?? null) as PluginSandboxMetadata | null,
   });
-  return result.metadata;
+  return (asRawRecord(result.metadata) ?? {}) as PluginSandboxMetadata;
 }
 
 export function linkSandboxAlias(aliasId: string, targetId: string): void {
@@ -153,7 +156,7 @@ export async function loadLxInSandbox(
   pluginId: string,
   script: string,
   scriptInfo: LxScriptInfo,
-): Promise<any> {
+): Promise<LxInitInfo | null> {
   if (_entries.has(pluginId)) {
     await destroySandbox(pluginId);
   }
@@ -172,12 +175,12 @@ export async function loadLxInSandbox(
     pluginId,
     format: 'lx',
     ready: true,
-    instance: result.metadata || null,
+    instance: (asRawRecord(result.metadata) ?? null) as PluginSandboxMetadata | null,
   });
-  return result.metadata;
+  return (asRawRecord(result.metadata) ?? null) as LxInitInfo | null;
 }
 
-function toCloneableArgs(args: any[]): any[] {
+function toCloneableArgs(args: unknown[]): unknown[] {
   return args.map((arg) => {
     if (arg === null || arg === undefined) return arg;
     const type = typeof arg;
@@ -258,9 +261,9 @@ function markAuthFailure(pluginId: string, msg: string): void {
 export async function callSandboxMethod(
   pluginId: string,
   method: string,
-  args: any[],
+  args: unknown[],
   timeout = 30000,
-): Promise<any> {
+): Promise<unknown> {
   const sandboxId = resolveSandboxId(pluginId);
   const entry = _entries.get(sandboxId);
   if (!entry) {
@@ -319,7 +322,7 @@ export function isSandboxReady(pluginId: string): boolean {
   return !!entry?.ready;
 }
 
-export function getSandboxInstance(pluginId: string): any | null {
+export function getSandboxInstance(pluginId: string): PluginSandboxMetadata | null {
   const entry = _entries.get(resolveSandboxId(pluginId));
   return entry?.instance || null;
 }

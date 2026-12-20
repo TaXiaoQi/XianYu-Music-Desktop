@@ -13,6 +13,8 @@ import {
   setUserVarsProvider,
 } from './pluginSandboxManager';
 import { hostSha256Hex } from '../tauri/hostCryptoApi';
+import type { BakaComment } from './bakaPluginManagerBase';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
 // ==================== animemusic/1 插件引擎 ====================
 // 复用 musicfree 沙箱加载（__xyLoadMusicFree 已识别 instance.format === 'animemusic/1'
@@ -23,11 +25,48 @@ export function isAnimePluginScript(script: string): boolean {
   return /["']animemusic\/1["']/.test(script);
 }
 
+interface AnimeLyricLine {
+  lrc?: string | null;
+  translation?: string | null;
+  romanization?: string | null;
+}
+
 interface AnimeEnvelope {
   ok?: boolean;
   action?: string;
   error?: { code?: string; message?: string; supported?: string[] };
-  [key: string]: any;
+  url?: string | null;
+  quality?: string | number | null;
+  lrc?: string | null;
+  translation?: string | null;
+  romanization?: string | null;
+  line?: AnimeLyricLine | null;
+  word?: AnimeLyricLine | null;
+  list?: PluginRawItem[] | null;
+  hot?: PluginRawItem[] | null;
+  hasMore?: boolean;
+  page?: number | string;
+  total?: number | string;
+  id?: string | number;
+  title?: string;
+  name?: string;
+  cover?: string;
+  creator?: string;
+  desc?: string;
+  intro?: string;
+  avatar?: string;
+  artist?: string;
+  platforms?: unknown[];
+}
+
+interface AnimeMetadata extends PluginRawItem {
+  pluginName?: string | null;
+  platforms?: unknown[] | null;
+  version?: string | null;
+  author?: string | null;
+  description?: string | null;
+  supportedQualities?: unknown[] | null;
+  userVariables?: unknown;
 }
 
 async function animeCall(
@@ -96,7 +135,7 @@ const ANIME_PLATFORM_KEYS = ['kg', 'kw', 'wy', 'tx', 'mg', 'bilibili'];
 
 // 聚合插件必须传 platform；_animePlatform 在搜索/目录结果注入（resetMediaItem
 // 会覆盖 platform 字段），兜底识别 rawData/顶层 platform（仅接受合法平台码）
-function resolveAnimePlatform(musicItem: any, singlePlatform: string | null): string | undefined {
+function resolveAnimePlatform(musicItem: PluginRawItem | null | undefined, singlePlatform: string | null): string | undefined {
   const fromItem = musicItem?._animePlatform;
   if (typeof fromItem === 'string' && fromItem && fromItem !== 'all') return fromItem;
   const raw = musicItem?.rawData;
@@ -111,15 +150,15 @@ function resolveAnimePlatform(musicItem: any, singlePlatform: string | null): st
 }
 
 // 目录条目 id：桌面端可能传 PluginSearchResult（id 在顶层/rawData/platformId）
-function pickAnimeId(item: any): string {
+function pickAnimeId(item: PluginRawItem | null | undefined): string {
   if (!item) return '';
-  if (item.id != null && item.id !== '') return item.id;
-  if (item.rawData?.id != null && item.rawData.id !== '') return item.rawData.id;
-  if (item.platformId != null && item.platformId !== '') return item.platformId;
+  if (item.id != null && item.id !== '') return String(item.id);
+  if (item.rawData?.id != null && item.rawData.id !== '') return String(item.rawData.id);
+  if (typeof item.platformId === 'string' && item.platformId !== '') return item.platformId;
   return '';
 }
 
-function injectAnimePlatform(item: any, singlePlatform: string | null): any {
+function injectAnimePlatform(item: PluginRawItem, singlePlatform: string | null): PluginRawItem {
   const p = item?.platform || singlePlatform;
   return p && p !== 'all' ? { ...item, _animePlatform: p } : { ...item };
 }
@@ -129,46 +168,49 @@ function envToList(env: AnimeEnvelope | null, singlePlatform: string | null) {
   const list = Array.isArray(env?.list) ? env!.list : [];
   return {
     isEnd: env?.hasMore === false ? true : undefined,
-    list: list.map((item: any) => injectAnimePlatform(item, singlePlatform)),
+    list: list.map((item) => injectAnimePlatform(item, singlePlatform)),
   };
 }
 
 // am 评论条目 → musicfree/Baka 风格（user→nickName、content→comment、
 // likes→like、time 字符串→createAt 毫秒、floors→replies 楼中楼）
-function normalizeAnimeComment(c: any): any {
-  if (!c || typeof c !== 'object') return { nickName: '', comment: '' };
-  const out: any = {
-    nickName: String(c.user || c.nickname || c.userName || ''),
-    avatar: c.avatar || undefined,
-    comment: String(c.content || c.text || ''),
-    like: typeof c.likes === 'number' ? c.likes : (typeof c.like === 'number' ? c.like : undefined),
-    location: c.location || undefined,
+function normalizeAnimeComment(c: unknown): BakaComment {
+  const record = asRawRecord(c);
+  if (!record) return { nickName: '', comment: '' };
+  const out: BakaComment = {
+    nickName: String(record.user || record.nickname || record.userName || ''),
+    avatar: typeof record.avatar === 'string' ? record.avatar : undefined,
+    comment: String(record.content || record.text || ''),
+    like: typeof record.likes === 'number' ? record.likes : (typeof record.like === 'number' ? record.like : undefined),
+    location: typeof record.location === 'string' ? record.location : undefined,
   };
-  const t = c.time;
+  const t = record.time;
   if (typeof t === 'number') {
     out.createAt = t;
   } else if (typeof t === 'string' && t) {
     const ms = Date.parse(t.includes('T') ? t : t.replace(' ', 'T'));
     if (Number.isFinite(ms)) out.createAt = ms;
   }
-  if (Array.isArray(c.floors) && c.floors.length) {
-    out.replies = c.floors.map(normalizeAnimeComment);
+  if (Array.isArray(record.floors) && record.floors.length) {
+    out.replies = record.floors.map(normalizeAnimeComment);
   }
   return out;
 }
 
-function createAnimeInstance(pluginId: string, metadata: any) {
+function createAnimeInstance(pluginId: string, metadata: AnimeMetadata) {
   const pluginLabel = metadata.pluginName || pluginId;
   const singlePlatform: string | null = metadata.platform && metadata.platform !== 'all'
     ? String(metadata.platform)
     : null;
 
-  const inst: any = {
-    platform: metadata.platform,
-    version: metadata.version,
-    author: metadata.author,
-    description: metadata.description,
-    supportedQualities: Array.isArray(metadata.supportedQualities) ? metadata.supportedQualities : [],
+  const inst = {
+    platform: String(metadata.platform ?? ''),
+    version: metadata.version || undefined,
+    author: metadata.author || undefined,
+    description: metadata.description || undefined,
+    supportedQualities: Array.isArray(metadata.supportedQualities)
+      ? metadata.supportedQualities.filter((q): q is string => typeof q === 'string')
+      : [],
     supportedSearchType: ['music'],
     defaultSearchType: 'music',
     format: 'anime',
@@ -195,7 +237,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const list = Array.isArray(env.list) ? env.list : [];
       return {
         isEnd: env.hasMore === false ? true : undefined,
-        list: list.map((item: any) => ({
+        list: list.map((item) => ({
           ...item,
           platform: item.platform || metadata.platform,
           _animePlatform: item.platform || metadata.platform,
@@ -204,7 +246,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
     },
 
     // 返回 {url, quality}；失败抛错由 pluginGetMusicInfo 统一降级重试
-    async getMediaSource(musicItem: any, quality: string) {
+    async getMediaSource(musicItem: PluginRawItem, quality: string) {
       const params: Record<string, unknown> = {
         id: musicItem?.id,
         quality: toAnimeQuality(String(quality || '')),
@@ -222,7 +264,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
     },
 
     // 返回 musicfree 风格 {lyric, tlyric, rlyric, lxlyric}；逐字走增强 LRC 直通 lxlyric
-    async getLyric(musicItem: any) {
+    async getLyric(musicItem: PluginRawItem) {
       const base: Record<string, unknown> = { id: musicItem?.id };
       if (musicItem?.title || musicItem?.name) base.title = musicItem.title || musicItem.name;
       if (musicItem?.artist) base.artist = musicItem.artist;
@@ -233,8 +275,8 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const p = resolveAnimePlatform(musicItem, singlePlatform);
       if (p) base.platform = p;
 
-      let line: any = null;
-      let word: any = null;
+      let line: AnimeLyricLine | null = null;
+      let word: AnimeLyricLine | null = null;
 
       const wordHasTiming = (lrc: unknown): boolean => (
         typeof lrc === 'string' && /<\d{1,3}:\d{2}(?:\.\d{1,3})?>/.test(lrc)
@@ -284,9 +326,9 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const wordLrc = word?.lrc ? String(word.lrc) : '';
       const hasWordTiming = /<\d{1,3}:\d{2}(?:\.\d{1,3})?>/.test(wordLrc);
       return {
-        lyric: String(line.lrc || ''),
-        tlyric: String(line.translation || ''),
-        rlyric: String(line.romanization || ''),
+        lyric: String(line?.lrc || ''),
+        tlyric: String(line?.translation || ''),
+        rlyric: String(line?.romanization || ''),
         lxlyric: wordLrc && hasWordTiming ? wordLrc : '',
       };
     },
@@ -298,21 +340,21 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const supported = ['wy', 'kg', 'kw'];
       const targets = singlePlatform
         ? [singlePlatform]
-        : (Array.isArray(metadata.platforms) ? metadata.platforms : []).filter((p: string) => supported.includes(p));
+        : (Array.isArray(metadata.platforms) ? metadata.platforms.map(String) : []).filter((p) => supported.includes(p));
       const queryPlatforms = targets.length ? targets : supported;
       const groups = await Promise.all(queryPlatforms.map(async (p: string) => {
         try {
           const env = await animeCall(pluginId, 'toplist', queryPlatforms.length > 1 ? { platform: p } : {});
           const list = Array.isArray(env?.list) ? env!.list : [];
-          return list.map((item: any) => injectAnimePlatform(item, singlePlatform));
+          return list.map((item) => injectAnimePlatform(item, singlePlatform));
         } catch {
-          return [] as any[];
+          return [] as PluginRawItem[];
         }
       }));
       return groups.flat();
     },
 
-    async getTopListDetail(topListItem: any, page: number = 1) {
+    async getTopListDetail(topListItem: PluginRawItem, page: number = 1) {
       const params: Record<string, unknown> = { id: pickAnimeId(topListItem), page: page || 1, limit: 30 };
       const p = resolveAnimePlatform(topListItem, singlePlatform);
       if (p) params.platform = p;
@@ -324,7 +366,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
     },
 
     // 歌单详情+歌曲
-    async getMusicSheetInfo(sheetItem: any, page: number = 1) {
+    async getMusicSheetInfo(sheetItem: PluginRawItem, page: number = 1) {
       const params: Record<string, unknown> = { id: pickAnimeId(sheetItem), page: page || 1, limit: 30 };
       const p = resolveAnimePlatform(sheetItem, singlePlatform);
       if (p) params.platform = p;
@@ -366,12 +408,12 @@ function createAnimeInstance(pluginId: string, metadata: any) {
         creator: first.creator || '',
         desc: first.desc || '',
         total,
-        list: list.map((item: any) => injectAnimePlatform(item, singlePlatform)),
+        list: list.map((item) => injectAnimePlatform(item, singlePlatform)),
       };
     },
 
     // 歌手热门歌曲（music）/ 歌手专辑列表（album）
-    async getArtistWorks(artistItem: any, page: number = 1, type: string = 'music') {
+    async getArtistWorks(artistItem: PluginRawItem, page: number = 1, type: string = 'music') {
       const params: Record<string, unknown> = { id: pickAnimeId(artistItem), page: page || 1, limit: 30 };
       const p = resolveAnimePlatform(artistItem, singlePlatform);
       if (p) params.platform = p;
@@ -383,13 +425,13 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const out = envToList(env, singlePlatform);
       if (type === 'album') {
         // 桌面端专辑卡片取 title 字段，am 专辑卡只有 name，这里补别名
-        out.list = out.list.map((item: any) => (!item.title && item.name ? { ...item, title: item.name } : item));
+        out.list = out.list.map((item) => (!item.title && item.name ? { ...item, title: item.name } : item));
       }
       return out;
     },
 
     // 歌手简介：artist 动作 desc 常为空，空时补一发 artistDesc
-    async getArtistInfo(artistItem: any) {
+    async getArtistInfo(artistItem: PluginRawItem) {
       const params: Record<string, unknown> = { id: pickAnimeId(artistItem) };
       const p = resolveAnimePlatform(artistItem, singlePlatform);
       if (p) params.platform = p;
@@ -410,7 +452,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
     },
 
     // 专辑详情+歌曲（kw 平台上游无歌曲列表，空 list 由宿主 search 兜底）
-    async getAlbumInfo(albumItem: any, page: number = 1) {
+    async getAlbumInfo(albumItem: PluginRawItem, page: number = 1) {
       const params: Record<string, unknown> = { id: pickAnimeId(albumItem), page: page || 1, limit: 30 };
       const p = resolveAnimePlatform(albumItem, singlePlatform);
       if (p) params.platform = p;
@@ -422,7 +464,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
     },
 
     // 歌曲评论（am 仅 wy/bilibili 有真实评论，其余平台空结果不报错）
-    async getMusicComments(musicItem: any, page: number = 1) {
+    async getMusicComments(musicItem: PluginRawItem, page: number = 1) {
       const pageNum = page || 1;
       const params: Record<string, unknown> = { id: pickAnimeId(musicItem), page: pageNum, limit: 20 };
       const p = resolveAnimePlatform(musicItem, singlePlatform);
@@ -441,7 +483,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
 
     // MV：mvSearch 按歌名匹配 → mvUrl 取直链。宿主把空结果视为「无 MV」
     // （非异常），因此搜索无命中时返回 null 而非抛错，避免探测误判存疑
-    async getMvSource(musicItem: any, quality?: string) {
+    async getMvSource(musicItem: PluginRawItem, quality?: string) {
       const title = String(musicItem?.title || musicItem?.name || '').trim();
       if (!title) return null;
       const params: Record<string, unknown> = { keyword: title, limit: 10 };
@@ -454,7 +496,7 @@ function createAnimeInstance(pluginId: string, metadata: any) {
       const list = Array.isArray(env.list) ? env.list : [];
       const t = title.toLowerCase();
       const artist = musicItem?.artist ? String(musicItem.artist).toLowerCase() : '';
-      let best: any = null;
+      let best: PluginRawItem | null = null;
       let bestScore = 0;
       for (const it of list) {
         const itTitle = String(it.title || '').toLowerCase();
@@ -495,7 +537,7 @@ export async function loadAnimePluginFromScript(
   setUserVarsProvider((pid: string) => getPluginUserVariableValues(pid));
 
   const userVars = getPluginUserVariableValues(userVarsPluginId || hash);
-  const metadata = await loadMusicFreeInSandbox(hash, script, userVars);
+  const metadata: AnimeMetadata = await loadMusicFreeInSandbox(hash, script, userVars);
 
   if (!metadata?.platform) {
     const keys = metadata ? Object.keys(metadata).join(',') : String(metadata);

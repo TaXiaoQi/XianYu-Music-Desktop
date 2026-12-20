@@ -2,23 +2,30 @@ import {
   STRINGIFIED_TRACK_ID_BACKUP_VERSION,
   type SupportedPluginBackupFormat,
 } from './pluginBackupTypes';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
+
+interface DetectedBackupSheet {
+  name?: string;
+  title?: string;
+  musicList?: PluginRawItem[];
+}
 
 interface DetectedBackup {
   format: SupportedPluginBackupFormat;
-  sheets: any[];
+  sheets: DetectedBackupSheet[];
   version: number | null;
   restoreStringifiedIds: boolean;
 }
 
-function inferFormatFromSongFields(sheets: any[]): SupportedPluginBackupFormat | null {
+function inferFormatFromSongFields(sheets: DetectedBackupSheet[]): SupportedPluginBackupFormat | null {
   let bakaScore = 0;
   let mfScore = 0;
   let sampleCount = 0;
   const MAX_SAMPLES = 50;
 
   for (const sheet of sheets) {
-    const musicList = Array.isArray(sheet?.musicList) ? sheet.musicList : [];
+    const musicList: PluginRawItem[] = Array.isArray(sheet?.musicList) ? sheet.musicList : [];
     for (const song of musicList) {
       if (sampleCount >= MAX_SAMPLES) break;
       sampleCount++;
@@ -42,60 +49,69 @@ function inferFormatFromSongFields(sheets: any[]): SupportedPluginBackupFormat |
   return null;
 }
 
-function getBackupIdentityFields(data: any): string[] {
+function getBackupIdentityFields(data: unknown): string[] {
+  const root = asRawRecord(data);
+  const nested = asRawRecord(root?.data);
   return [
-    data?.author,
-    data?.creator,
-    data?.exportedBy,
-    data?.appName,
-    data?.app,
-    data?.data?.author,
-    data?.data?.creator,
-    data?.schema,
+    root?.author,
+    root?.creator,
+    root?.exportedBy,
+    root?.appName,
+    root?.app,
+    nested?.author,
+    nested?.creator,
+    root?.schema,
   ]
     .filter((field): field is string => typeof field === 'string')
     .map(field => field.normalize('NFKC').trim().toLowerCase());
 }
 
-function hasToskysunSignature(data: any): boolean {
+function hasToskysunSignature(data: unknown): boolean {
   return getBackupIdentityFields(data).some(field => field.includes('toskysun'));
 }
 
-function hasMusicFreeAuthorSignature(data: any): boolean {
+function hasMusicFreeAuthorSignature(data: unknown): boolean {
   return getBackupIdentityFields(data).some(field => field.includes('时迁酱'));
 }
 
-function flattenLxMeta(rawSong: any): any {
-  if (!rawSong?.meta || typeof rawSong.meta !== 'object') return rawSong;
-  const { meta, ...rest } = rawSong;
+function flattenLxMeta(rawSong: PluginRawItem): PluginRawItem {
+  const meta = asRawRecord(rawSong?.meta) as PluginRawItem | null;
+  if (!meta) return rawSong;
+  const { meta: _meta, ...rest } = rawSong;
   return {
     ...meta,
-    qualities: meta._qualitys ?? rest.qualities,
+    qualities: asRawRecord(meta._qualitys) ?? rest.qualities,
     img: meta.picUrl ?? rest.img,
     localPath: meta.filePath ?? rest.localPath,
     ...rest,
   };
 }
 
-export function detectBackup(data: any): DetectedBackup {
-  const version = typeof data?.version === 'number' ? data.version : null;
+export function detectBackup(data: unknown): DetectedBackup {
+  const root = asRawRecord(data);
+  const rootData = asRawRecord(root?.data);
+  const version = typeof root?.version === 'number' ? root.version : null;
 
-  const lxData = data?.type === 'myList' && data?.data ? data.data
-    : data?.type === 'allData_v3' && data?.data?.lists ? data.data.lists
-    : data;
+  const lxData = root?.type === 'myList' && root?.data ? rootData
+    : root?.type === 'allData_v3' && rootData?.lists ? rootData.lists
+    : root;
 
-  const lxBackupType = data?.type;
-  const lxBackupLists: any[] | null =
-    (lxBackupType === 'allData_v2' || lxBackupType === 'allData') && Array.isArray(data?.playList)
-      ? data.playList
-      : (lxBackupType === 'playList_v3' || lxBackupType === 'playList_v2' || lxBackupType === 'playList') && Array.isArray(data?.data)
-        ? data.data
+  const lxBackupType = typeof root?.type === 'string' ? root.type : undefined;
+  const lxBackupLists: unknown[] | null =
+    (lxBackupType === 'allData_v2' || lxBackupType === 'allData') && Array.isArray(root?.playList)
+      ? root.playList as unknown[]
+      : (lxBackupType === 'playList_v3' || lxBackupType === 'playList_v2' || lxBackupType === 'playList') && Array.isArray(root?.data)
+        ? root.data as unknown[]
         : null;
   if (lxBackupLists) {
-    const sheets: any[] = [];
+    const sheets: DetectedBackupSheet[] = [];
     for (const list of lxBackupLists) {
-      if (!Array.isArray(list?.list) || list.list.length === 0) continue;
-      sheets.push({ name: list.name || '未命名歌单', musicList: list.list.map(flattenLxMeta) });
+      const listRecord = asRawRecord(list);
+      if (!listRecord || !Array.isArray(listRecord.list) || listRecord.list.length === 0) continue;
+      sheets.push({
+        name: String(listRecord.name || '未命名歌单'),
+        musicList: (listRecord.list as PluginRawItem[]).map(flattenLxMeta),
+      });
     }
     return { format: 'lxmusic', sheets, version: null, restoreStringifiedIds: false };
   }
@@ -104,28 +120,36 @@ export function detectBackup(data: any): DetectedBackup {
     throw new Error('未找到可导入的歌单');
   }
 
-  if (Array.isArray(lxData?.defaultList) || Array.isArray(lxData?.loveList) || Array.isArray(lxData?.userList)) {
-    const sheets: any[] = [];
-    if (Array.isArray(lxData.loveList) && lxData.loveList.length > 0) {
-      sheets.push({ name: '我的收藏', musicList: lxData.loveList.map(flattenLxMeta) });
+  const lxDataRecord = asRawRecord(lxData);
+  if (lxDataRecord && (Array.isArray(lxDataRecord.defaultList) || Array.isArray(lxDataRecord.loveList) || Array.isArray(lxDataRecord.userList))) {
+    const sheets: DetectedBackupSheet[] = [];
+    if (Array.isArray(lxDataRecord.loveList) && lxDataRecord.loveList.length > 0) {
+      sheets.push({ name: '我的收藏', musicList: (lxDataRecord.loveList as PluginRawItem[]).map(flattenLxMeta) });
     }
-    if (Array.isArray(lxData.userList)) {
-      for (const list of lxData.userList) {
-        if (Array.isArray(list?.list) && list.list.length > 0) {
-          sheets.push({ name: list.name || '未命名歌单', musicList: list.list.map(flattenLxMeta) });
+    if (Array.isArray(lxDataRecord.userList)) {
+      for (const list of lxDataRecord.userList) {
+        const listRecord = asRawRecord(list);
+        if (listRecord && Array.isArray(listRecord.list) && listRecord.list.length > 0) {
+          sheets.push({
+            name: String(listRecord.name || '未命名歌单'),
+            musicList: (listRecord.list as PluginRawItem[]).map(flattenLxMeta),
+          });
         }
       }
     }
-    if (Array.isArray(lxData.defaultList) && lxData.defaultList.length > 0) {
-      sheets.push({ name: '试听列表', musicList: lxData.defaultList.map(flattenLxMeta) });
+    if (Array.isArray(lxDataRecord.defaultList) && lxDataRecord.defaultList.length > 0) {
+      sheets.push({ name: '试听列表', musicList: (lxDataRecord.defaultList as PluginRawItem[]).map(flattenLxMeta) });
     }
     return { format: 'lxmusic', sheets, version: null, restoreStringifiedIds: false };
   }
 
-  if (typeof data?.schema === 'string' && data.schema.startsWith('bakamusic')) {
-    const sheets = Array.isArray(data?.data?.musicSheets) ? data.data.musicSheets
-      : Array.isArray(data?.musicSheets) ? data.musicSheets
-      : [];
+  const schema = typeof root?.schema === 'string' ? root.schema : '';
+  if (schema.startsWith('bakamusic')) {
+    const sheets: DetectedBackupSheet[] = Array.isArray(rootData?.musicSheets)
+      ? rootData.musicSheets as DetectedBackupSheet[]
+      : Array.isArray(root?.musicSheets)
+        ? root.musicSheets as DetectedBackupSheet[]
+        : [];
     return {
       format: 'bakamusic',
       sheets,
@@ -134,8 +158,12 @@ export function detectBackup(data: any): DetectedBackup {
     };
   }
 
-  const nestedSheets = Array.isArray(data?.data?.musicSheets) ? data.data.musicSheets : null;
-  const topLevelSheets = Array.isArray(data?.musicSheets) ? data.musicSheets : null;
+  const nestedSheets: DetectedBackupSheet[] | null = Array.isArray(rootData?.musicSheets)
+    ? rootData.musicSheets as DetectedBackupSheet[]
+    : null;
+  const topLevelSheets: DetectedBackupSheet[] | null = Array.isArray(root?.musicSheets)
+    ? root.musicSheets as DetectedBackupSheet[]
+    : null;
   const identifiedSheets = nestedSheets ?? topLevelSheets ?? [];
 
   if (hasToskysunSignature(data)) {

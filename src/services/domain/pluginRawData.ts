@@ -8,6 +8,7 @@ export interface PluginRawItem {
   songmid?: string | number | null;
   mid?: string | number | null;
   songId?: string | number | null;
+  platformId?: string | number | null;
   song_id?: string | number | null;
   songid?: string | number | null;
   format?: string | null;
@@ -37,6 +38,14 @@ export interface PluginRawItem {
   songname?: string | null;
   artist?: string | null;
   singer?: string | string[];
+  singerList?: unknown[] | null;
+  localPath?: string | null;
+  meta?: PluginRawItem | null;
+  qualitys?: Record<string, unknown> | null;
+  _qualitys?: Record<string, unknown> | null;
+  filePath?: string | null;
+  album_id?: string | number | null;
+  copyrightId?: string | null;
   artists?: Array<string | { name?: string }>;
   ar?: Array<{ name?: string }>;
   album?:
@@ -90,6 +99,7 @@ export interface PluginRawItem {
   source?: string | null;
   _lxSource?: string | null;
   _lxPlaylistId?: string | null;
+  _animePlatform?: string | null;
   _isTopList?: boolean;
   _isAlbum?: boolean;
   _importedTracks?: PluginRawItem[];
@@ -98,6 +108,18 @@ export interface PluginRawItem {
   _availableMethods?: string[];
   _bakaV2?: boolean;
   pluginName?: string | null;
+  /** 插件清单 / 沙箱加载元数据（Rust 侧 manifest） */
+  version?: string | null;
+  appVersion?: string | null;
+  srcUrl?: string | null;
+  cacheControl?: string | null;
+  primaryKey?: string[] | null;
+  defaultSearchType?: string | null;
+  supportedSearchType?: string[] | null;
+  userVariables?: unknown;
+  hints?: Record<string, string[]> | null;
+  supportedQualities?: unknown[] | null;
+  platforms?: unknown[] | null;
   /** 媒体解析结果（getMediaSource / getMvSource / getLyric）常见字段 */
   url?: string | null;
   headers?: Record<string, string> | null;
@@ -145,6 +167,9 @@ export interface PluginRawItem {
   detail?: PluginRawItem;
   songInfo?: PluginRawItem;
 }
+
+/** 沙箱 / 插件清单元数据（loadMusicFreeInSandbox 返回形状） */
+export interface PluginSandboxMetadata extends PluginRawItem {}
 
 /** 将未知值收窄为普通键值对象（数组/null/原始值返回 null） */
 export function asRawRecord(value: unknown): Record<string, unknown> | null {
