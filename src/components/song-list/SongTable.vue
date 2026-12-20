@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onUnmounted, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { dragSession } from '../../composables/dragState';
 import type { Song } from '../../types';
-import { listScrollCache, songTableViewportCoverSnapshotCache } from '../../caches/imageCaches';
+import { scheduleCloudHeadMetaBatch } from '../../features/playback/cloudHeadMeta';
 import { useLibraryCollections } from '../../features/collections/useLibraryCollections';
-import { scheduleCloudHeadMetaBatch, cloudMetaEntryFor, cloudMetaMap } from '../../features/playback/cloudHeadMeta';
-import { getDisplayCoverUrl, tryProxyImage } from '../../utils/coverProxy';
 import { useSettings } from '../../features/settings/useSettings';
 import { useRoute, useRouter } from 'vue-router';
 import { INDEX_KEYS } from '../../utils/alphabetIndex';
@@ -17,103 +14,43 @@ import { useLibraryRuntimeActions } from '../../features/library/useLibraryRunti
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { usePlayerLibraryView } from '../../features/library/usePlayerLibraryView';
 import { usePlayerViewState } from '../../composables/usePlayerViewState';
-import { useListScrollMemory } from '../../composables/useListScrollMemory';
 import { subscribeWindowResizeSettled } from '../../composables/windowResizeCoordinator';
 import { useSongTableAlphabetIndex } from '../../composables/useSongTableAlphabetIndex';
 import { useSongTableLibraryState } from '../../features/library/useSongTableLibraryState';
 import { useLibraryStore } from '../../features/library/store';
-import { DEFAULT_SCROLLBAR_HOT_ZONE_PX, isPointerNearVerticalScrollbar } from '../../utils/scrollbarActivity';
 import { useSongDetailCache } from '../../composables/useSongDetailCache';
-import { getDownloadRecord, loadDownloadHistory } from '../../services/domain/downloadHistory';
 import { CircleCheck, Download } from 'lucide-vue-next';
 import { useDownloadStore } from '../../features/download/store';
-import { downloadToLocal } from '../../composables/useDownloadToLocal';
-import { isDownloadableOnlineSong } from '../../services/domain/downloadService';
+import { dragSession } from '../../composables/dragState';
 import { getSongSourceTag } from '../../utils/remoteSong';
+import {
+  rowDuration,
+  artistChips,
+  titleTextOf,
+  padRowIndex,
+  isStreamSong,
+} from '../../composables/songTableCells';
+import {
+  useSongTableDownloads,
+} from '../../composables/useSongTableDownloads';
+import {
+  useSongTableVirtualScroll,
+} from '../../composables/useSongTableVirtualScroll';
+import {
+  useSongTableCoverSnapshot,
+} from '../../composables/useSongTableCoverSnapshot';
+import {
+  useSongTableHeroState,
+} from '../../composables/useSongTableHeroState';
+import {
+  useSongTableRowMotion,
+} from '../../composables/useSongTableRowMotion';
 
 /**
  * 歌曲表格主组件
  * —— 虚拟滚动渲染、分段懒加载、封面/评论/下载标记、字母索引导航、拖拽排序位移动画。
  * 本文件为桌面端独立实现：对外 props/emits/expose 契约保持不变。
  */
-
-// ==================== 空态与扫描英雄卡的固定文案 ====================
-const HERO_TITLE_INTERRUPTED = '\u8fd9\u6bb5\u97f3\u4e50\u4e4b\u65c5\u6682\u65f6\u88ab\u6253\u65ad\u4e86';
-const HERO_TITLE_DONE = '\u4e07\u7c41\u4ff1\u5bc2\uff0c\u9759\u5f85\u4e50\u8d77\u3002';
-const HERO_TITLE_NO_SONGS = '\u8fd9\u6b21\u6ca1\u6709\u53d1\u73b0\u53ef\u5bfc\u5165\u7684\u6b4c\u66f2';
-const HERO_TITLE_PENDING = '\u5373\u5c06\u5f00\u59cb\u7f8e\u5999\u7684\u97f3\u4e50\u4e4b\u65c5...';
-const HERO_NOTE_NO_SONGS = '\u672a\u53d1\u73b0\u6b4c\u66f2';
-const HERO_NOTE_INTERRUPTED = '\u5bfc\u5165\u5df2\u4e2d\u65ad';
-const HERO_DETAIL_DONE = '\u73b0\u5728\u53ef\u4ee5\u5f00\u59cb\u6d4f\u89c8\u3001\u641c\u7d22\u548c\u64ad\u653e';
-const HERO_DETAIL_ERROR = '\u91cd\u65b0\u626b\u63cf\u540e\u4f1a\u7ee7\u7eed\u5efa\u7acb\u97f3\u4e50\u5e93';
-const HERO_DETAIL_PREP = '\u6b63\u5728\u51c6\u5907\u5bfc\u5165';
-const ONBOARDING_HINT = '\u97f3\u4e50\u5e93\u7a7a\u7a7a\u5982\u4e5f\uff0c\u5feb\u53bb\u6dfb\u52a0\u4f60\u7684\u672c\u5730\u97f3\u4e50\u5427';
-const CHECKING_TITLE = '\u6b63\u5728\u68c0\u67e5\u4f60\u7684\u97f3\u4e50\u5e93...';
-const CHECKING_DESC = '\u542f\u52a8\u540e\u4f1a\u5728\u540e\u53f0\u5feb\u901f\u6838\u5bf9\u76ee\u5f55\u53d8\u5316\uff0c\u4e0d\u4f1a\u6253\u65ad\u5f53\u524d\u6d4f\u89c8\u3002';
-const SCAN_FAIL_TITLE = '\u6682\u65f6\u65e0\u6cd5\u8bfb\u53d6\u4f60\u7684\u97f3\u4e50\u5e93';
-const SCAN_EMPTY_TITLE = '\u672a\u5728\u5f53\u524d\u97f3\u4e50\u5e93\u4e2d\u53d1\u73b0\u53ef\u5bfc\u5165\u97f3\u9891';
-const SCAN_FAIL_DESC = '\u4f60\u53ef\u4ee5\u524d\u5f80\u8bbe\u7f6e\u4e2d\u7684\u97f3\u4e50\u5e93\u9875\u91cd\u65b0\u626b\u63cf\uff0c\u6216\u68c0\u67e5\u76ee\u5f55\u662f\u5426\u4ecd\u7136\u53ef\u8bbf\u95ee\u3002';
-const SCAN_EMPTY_DESC = '\u53ef\u4ee5\u5c1d\u8bd5\u91cd\u65b0\u9009\u62e9\u6587\u4ef6\u5939\uff0c\u6216\u786e\u8ba4\u76ee\u5f55\u4e2d\u5305\u542b\u53d7\u652f\u6301\u7684\u97f3\u9891\u6587\u4ef6\u3002';
-const LIB_COUNT_SUFFIX = '\u9996\u5df2\u5165\u5e93';
-
-// ==================== 布局与滚动参数 ====================
-const ROW_PX = 72;                 // 单行固定高度（像素）
-const RENDER_OVERSCAN_ROWS = 20;   // 视口上下额外预渲染的行数
-const SEG_PAD_ROWS = 4;            // 每个分段在视口容量之外再补的行数
-const SEG_MIN_BATCH = 20;          // 分段加载的单批下限
-const LOAD_MORE_TRIGGER_ROWS = 10; // 距离底部多少行时触发追加分段
-const SNAPSHOT_MAX_PATHS = 72;     // 封面快照最多记录多少条路径
-
-// ==================== 在线歌曲下载状态 ====================
-const savedStreamPaths = ref<Set<string>>(new Set());
-const savedStreamFormats = ref<Map<string, string>>(new Map());
-let savedQueryTicket = 0;
-
-const isStreamSong = (song: Song) => {
-  const p = song?.path ?? '';
-  return p.startsWith('lx://') || p.startsWith('plugin://');
-};
-
-// 从文件名末尾取扩展名（大写）
-const extOfLocalFile = (fileName: string) => {
-  const dot = fileName.lastIndexOf('.');
-  if (dot < 0 || dot === fileName.length - 1) return '';
-  return fileName.slice(dot + 1).toUpperCase();
-};
-
-// 重新汇总已下载的在线歌曲（带请求票号防竞态）
-const refreshSavedDownloads = async (rows: Song[]) => {
-  const ticket = ++savedQueryTicket;
-  await loadDownloadHistory();
-  if (ticket !== savedQueryTicket) return;
-
-  const saved = new Set<string>();
-  const exts = new Map<string, string>();
-  rows.forEach((row) => {
-    if (!isStreamSong(row)) return;
-    const rec = getDownloadRecord(row.path);
-    if (!rec) return;
-    saved.add(row.path);
-    const file = rec.fileName ?? (rec as { localPath?: string }).localPath ?? '';
-    const ext = extOfLocalFile(file);
-    if (ext) exts.set(row.path, ext);
-  });
-  savedStreamPaths.value = saved;
-  savedStreamFormats.value = exts;
-};
-
-// 从歌曲名 / 路径里解析音频扩展名
-const extFromName = (value: string | undefined) => {
-  if (!value) return '';
-  const base = value.split(/[\\/]/).pop() ?? '';
-  const hit = /\.([A-Za-z0-9]+)$/.exec(base);
-  return hit?.[1] ?? '';
-};
-
-const extLabelOf = (song: Song) => {
-  const raw = song.format?.trim() || extFromName(song.name) || extFromName(song.path);
-  return raw ? raw.replace(/^\./, '').toUpperCase() : '';
-};
 
 // ==================== 全局 store / 组合式依赖 ====================
 const { settings: appPrefs } = useSettings();
@@ -162,18 +99,6 @@ watch(
   { immediate: true },
 );
 
-// 行时长：歌曲本体没有（网盘行普遍 0）时回落头部探测结果（响应式，
-// 探测完成该行自动刷新——对齐移动端行组件 watch cloudHeadMetaProvider）
-const rowDuration = (song: Song): number => {
-  if (song.duration > 0 || !song.path?.startsWith('cloud://')) return song.duration;
-  return cloudMetaEntryFor(song.path)?.durationSecs ?? song.duration;
-};
-
-// 探测结果落表后补种可见行封面（行时长由模板响应式自动刷新）
-watch(cloudMetaMap, () => {
-  applyCoverUrls(rowsForRender.value);
-});
-
 const {
   currentViewMode, localSortMode, folderSortMode, activeRootPath, currentFolderFilter,
 } = usePlayerViewState();
@@ -191,301 +116,88 @@ function handleFavoriteClick(song: Song) {
 const router = useRouter();
 const route = useRoute();
 const { openHomeArtist } = useHomeNavigation(router);
-const {
-  coverCache, loadCover, touchCoverPaths, preloadPriorityCovers, primeCoverPath,
-} = useCoverCache();
+const songCoverCache = useCoverCache();
+const { preloadPriorityCovers } = songCoverCache;
 const { loadSongDetail } = useSongDetailCache();
 
 const dlStore = useDownloadStore();
-const isFetchingSong = (song: Song) =>
-  dlStore.isDownloading && dlStore.downloadingSongPath === song.path;
-
-const startSongDownload = (song: Song) => {
-  if (!isDownloadableOnlineSong(song)) return;
-  void downloadToLocal(song);
-};
-
-// ==================== 核心状态 ====================
-const tableRootEl = ref<HTMLElement | null>(null);
-const scrollBodyEl = ref<HTMLElement | null>(null);
-const scrollPos = ref(0);
-const viewportH = ref(600);
-const hostOffset = ref(0);
-const segRenderedRows = ref(0);
-const scrollbarHot = ref(false);
-const scrollbarBusy = ref(false);
-const scrollbarAwake = computed(() => scrollbarHot.value || scrollbarBusy.value);
-const coverUrlMap = reactive(new Map<string, string>());
-const commentMemo = reactive(new Map<string, string>());
-const pendingCommentPaths = new Set<string>();
-let activeCoverPaths = new Set<string>();
-let scrollbarHideTimer: number | null = null;
-
-// 页面滚动模式下，实际滚动宿主可能是外层容器
-const scrollHost = computed(() =>
-  props.pageScrollMode ? (props.scrollContainerRef ?? null) : scrollBodyEl.value,
-);
-
-// 仅记忆三类路由的滚动位置
-const normalizeMemoryRoute = (path: string) =>
-  ['/', '/favorites', '/recent'].includes(path) ? path : '/';
-const memoryRoute = ref(normalizeMemoryRoute(route.path));
-
-watch(
-  () => route.path,
-  (path) => {
-    if (!['/', '/favorites', '/recent'].includes(path)) {
-      return;
-    }
-    memoryRoute.value = path;
-  },
-  { immediate: true },
-);
-
-// 视口容量 → 分段批量
-const rowsPerViewport = () => Math.max(
-  1,
-  Math.ceil(viewportH.value / ROW_PX) + SEG_PAD_ROWS,
-);
-const segBatchRows = () => Math.max(
-  SEG_MIN_BATCH,
-  rowsPerViewport(),
-);
-
-// 滚动记忆键：路由 + 作用域 + 排序方式
-const scrollMemoryKey = computed(() =>
-  [
-    'song-table',
-    memoryRoute.value,
-    props.memoryScopeKey,
-    localSortMode.value,
-    folderSortMode.value,
-  ].join('::'),
-);
-
-// 回卷到首个分段
-const rewindSegment = () => {
-  segRenderedRows.value = Math.min(totalRows.value, segBatchRows());
-  scrollPos.value = 0;
-  // 页面滚动模式下若已有历史滚动缓存，则不强制归零
-  if (props.pageScrollMode && listScrollCache.get(scrollMemoryKey.value) !== undefined) {
-    return;
-  }
-  if (scrollHost.value) {
-    scrollHost.value.scrollTop = 0;
-  }
-};
-
-// 追加一个分段
-const growSegment = () => {
-  if (segRenderedRows.value >= totalRows.value) return;
-  segRenderedRows.value = Math.min(
-    totalRows.value,
-    segRenderedRows.value + segBatchRows(),
-  );
-};
-
-// 保证至少铺满一个分段
-const fillSegmentFloor = () => {
-  if (segRenderedRows.value === 0 && totalRows.value > 0) {
-    rewindSegment();
-    return;
-  }
-  if (segRenderedRows.value < segBatchRows()) {
-    segRenderedRows.value = Math.min(totalRows.value, segBatchRows());
-  }
-};
-
-// 数据源总行数（优先使用路径列表）
-const totalRows = computed(() => props.songPaths?.length ?? props.songs.length);
-
-// 当前已渲染分段对应的歌曲数组
-const segSongs = computed<Song[]>(() => {
-  if (totalRows.value === 0) return [];
-  const limit = segRenderedRows.value || rowsPerViewport();
-  const cut = Math.min(totalRows.value, limit);
-
-  if (props.songPaths && props.resolveSongByPath) {
-    return props.songPaths
-      .slice(0, cut)
-      .map(path => props.resolveSongByPath?.(path) ?? null)
-      .filter((song): song is Song => !!song);
-  }
-  return props.songs.slice(0, cut);
+const {
+  savedStreamPaths,
+  isFetchingSong,
+  startSongDownload,
+  refreshSavedDownloads,
+  formatCellOf,
+  downloadingTitle,
+  savedTitleOf,
+  fetchTitleOf,
+  resetSavedDownloads,
+} = useSongTableDownloads({
+  dlStore,
+  downloadCompletedAsLocal: () => props.downloadCompletedAsLocal ?? false,
 });
 
-// 监听数据源变化：识别“追加”与“重置”两种形态
-let lastLen = -1;
-let lastHead = '';
-let lastTail = '';
-watch(() => props.songPaths ?? props.songs, (rows) => {
-  const len = rows.length;
-  const headRaw = len > 0 ? rows[0] : '';
-  const tailRaw = len > 0 ? rows[len - 1] : '';
-  const headKey = typeof headRaw === 'string' ? headRaw : headRaw?.path ?? '';
-  const tailKey = typeof tailRaw === 'string' ? tailRaw : tailRaw?.path ?? '';
+const {
+  tableRootEl,
+  scrollBodyEl,
+  scrollPos,
+  viewportH,
+  hostOffset,
+  scrollbarHot,
+  scrollbarBusy,
+  scrollbarAwake,
+  scrollHost,
+  scrollMemoryKey,
+  totalRows,
+  segSongs,
+  viewportData,
+  virtualPadTop,
+  virtualPadBottom,
+  rowsForRender,
+  fillSegmentFloor,
+  readScrollTop,
+  measureViewport,
+  probeScrollbarZone,
+  handleScrollEvent,
+  stopScrollbarTimer,
+  stashScrollPos,
+  regainScrollPos,
+} = useSongTableVirtualScroll({
+  songPaths: () => props.songPaths,
+  songs: () => props.songs,
+  resolveSongByPath: () => props.resolveSongByPath,
+  pageScrollMode: () => props.pageScrollMode ?? false,
+  scrollContainerRef: () => props.scrollContainerRef ?? null,
+  disableScrollMemory: () => props.disableScrollMemory ?? false,
+  memoryScopeKey: () => props.memoryScopeKey,
+  indexOffset: () => props.indexOffset,
+  localSortMode,
+  folderSortMode,
+  routePath: () => route.path,
+  onLoadMore: () => emit('load-more'),
+  onRowsChanged: resetSavedDownloads,
+});
 
-  if (len === lastLen && headKey === lastHead && tailKey === lastTail) {
-    return;
-  }
-
-  const appending = len > lastLen && headKey === lastHead && lastLen >= 0;
-  lastLen = len;
-  lastHead = headKey;
-  lastTail = tailKey;
-
-  if (appending) {
-    segRenderedRows.value = Math.min(totalRows.value, Math.max(segRenderedRows.value, segBatchRows()));
-  } else {
-    rewindSegment();
-  }
-  savedStreamPaths.value = new Set();
-  savedStreamFormats.value = new Map();
-}, { immediate: true });
-
-// ==================== 封面 / 评论 / 推荐理由 ====================
-const coverUrlFor = (path: string | undefined) => {
-  if (!path) {
-    return '';
-  }
-  const raw = coverUrlMap.get(path) ?? coverCache.get(path) ?? '';
-  if (!raw) {
-    return '';
-  }
-  return getDisplayCoverUrl(raw, (dataUrl) => {
-    coverUrlMap.set(path, dataUrl);
-  });
-};
-
-// 在线封面直链被防盗链拦截时（WebView2 默认携带 tauri.localhost Referer），
-// 降级走 Rust 图片代理重试，与 OnlineSongList 的处理保持一致
-const handleCoverError = (e: Event) => {
-  const img = e.target as HTMLImageElement;
-  const src = img.src;
-  if (!src || src.startsWith('data:')) return;
-  const host = img.closest('[data-cover-path]') as HTMLElement | null;
-  const path = host?.dataset.coverPath;
-  void tryProxyImage(src).then((dataUrl) => {
-    if (dataUrl && path) {
-      coverUrlMap.set(path, dataUrl);
-    }
-  });
-};
-
-const commentOf = (song: Song) =>
-  song.comment?.trim() || commentMemo.get(song.path)?.trim() || '';
-
-const showsComment = (song: Song) =>
-  appPrefs.value.showSongComments && commentOf(song).length > 0;
-
-const reasonOf = (song: Song) => props.songReasons?.get(song.path)?.trim() || '';
-
-// 预取视口内歌曲的详情评论
-const prefetchComments = (rows: Song[]) => {
-  if (!appPrefs.value.showSongComments) {
-    return;
-  }
-  rows.forEach((song) => {
-    const p = song.path;
-    if (!p || song.comment?.trim() || commentMemo.has(p) || pendingCommentPaths.has(p)) {
-      return;
-    }
-    pendingCommentPaths.add(p);
-    void loadSongDetail(p)
-      .then((detail) => {
-        commentMemo.set(p, detail?.comment?.trim() ?? '');
-      })
-      .catch(() => {
-        commentMemo.set(p, '');
-      })
-      .finally(() => {
-        pendingCommentPaths.delete(p);
-      });
-  });
-};
-
-const readScrollTop = () => {
-  if (scrollHost.value) {
-    scrollPos.value = scrollHost.value.scrollTop;
-  }
-};
-
-const measureViewport = () => {
-  if (scrollHost.value) {
-    viewportH.value = scrollHost.value.clientHeight;
-  }
-  fillSegmentFloor();
-};
-
-// 页面滚动模式下测量列表相对滚动宿主的偏移
-const trackHostOffset = () => {
-  const inner = scrollBodyEl.value;
-  const outer = scrollHost.value;
-  if (props.pageScrollMode && inner && outer && inner !== outer) {
-    hostOffset.value = Math.max(0, inner.getBoundingClientRect().top - outer.getBoundingClientRect().top);
-  } else {
-    hostOffset.value = 0;
-  }
-};
-
-// 重放已缓存的视口封面快照
-const replayCoverSnapshot = (key = scrollMemoryKey.value) => {
-  if (!key) {
-    return;
-  }
-  const snap = songTableViewportCoverSnapshotCache.get(key);
-  if (!snap || snap.length === 0) {
-    return;
-  }
-  preloadPriorityCovers(snap);
-};
-
-// 同步可见行的封面地址（缓存 → 持久化 → 异步加载）
-const applyCoverUrls = (rows: Song[]) => {
-  const live = new Set(rows.map(song => song.path).filter(Boolean));
-  activeCoverPaths = live;
-
-  Array.from(coverUrlMap.keys()).forEach((p) => {
-    if (!live.has(p)) {
-      coverUrlMap.delete(p);
-    }
-  });
-
-  touchCoverPaths(Array.from(live));
-
-  rows.forEach((song) => {
-    const p = song.path;
-    if (!p) {
-      return;
-    }
-    const hit = coverCache.get(p);
-    if (hit) {
-      coverUrlMap.set(p, hit);
-      return;
-    }
-    const seeded = primeCoverPath(
-      p,
-      song.cover_thumb_path
-        || cloudMetaEntryFor(p)?.coverPath
-        || (song as any).coverUrl,
-    );
-    if (seeded) {
-      coverUrlMap.set(p, seeded);
-      return;
-    }
-    void loadCover(p).then((url) => {
-      if (!url || !activeCoverPaths.has(p)) {
-        return;
-      }
-      coverUrlMap.set(p, url);
-    });
-  });
-};
-
-const warmViewportCovers = () => {
-  applyCoverUrls(rowsForRender.value);
-  preloadPriorityCovers(rowsForRender.value.map(song => song.path));
-};
+const {
+  coverUrlFor,
+  handleCoverError,
+  commentOf,
+  showsComment,
+  reasonOf,
+  prefetchComments,
+  replayCoverSnapshot,
+  applyCoverUrls,
+  warmViewportCovers,
+  stashCoverSnapshot,
+  clearCoverState,
+} = useSongTableCoverSnapshot({
+  coverCache: songCoverCache,
+  appPrefs,
+  songReasons: () => props.songReasons,
+  loadSongDetail,
+  rowsForRender: () => rowsForRender.value,
+  scrollMemoryKey: () => scrollMemoryKey.value,
+  scrollHost: () => scrollHost.value,
+});
 
 // 恢复滚动位置后重放封面与量高（含一帧后的二次校准）
 const resumeViewportState = async () => {
@@ -502,127 +214,6 @@ const resumeViewportState = async () => {
     replayCoverSnapshot();
     warmViewportCovers();
   });
-};
-
-// 记录当前视口（含上下缓冲一屏）内的封面路径快照
-const stashCoverSnapshot = (key = scrollMemoryKey.value) => {
-  if (!key || !scrollHost.value) {
-    return;
-  }
-  const host = scrollHost.value;
-  const box = host.getBoundingClientRect();
-  const pad = host.clientHeight;
-  const topEdge = box.top - pad;
-  const bottomEdge = box.bottom + pad;
-  const picked: string[] = [];
-  const seen = new Set<string>();
-
-  host.querySelectorAll<HTMLElement>('[data-cover-path]').forEach((el) => {
-    if (picked.length >= SNAPSHOT_MAX_PATHS) {
-      return;
-    }
-    const p = el.dataset.coverPath;
-    if (!p || seen.has(p)) {
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    if (rect.bottom < topEdge || rect.top > bottomEdge) {
-      return;
-    }
-    if (!coverUrlMap.get(p) && !coverCache.get(p)) {
-      return;
-    }
-    seen.add(p);
-    picked.push(p);
-  });
-
-  if (picked.length > 0) {
-    songTableViewportCoverSnapshotCache.set(key, picked);
-    return;
-  }
-  songTableViewportCoverSnapshotCache.delete(key);
-};
-
-// 滚动位置记忆
-const {
-  saveScrollPosition: stashScrollPos,
-  restoreScrollPosition: regainScrollPos,
-} = useListScrollMemory(scrollMemoryKey, scrollHost, { disabled: props.disableScrollMemory });
-
-// 页面滚动模式下，数据就绪后尝试恢复历史滚动位置
-watch(
-  () => (props.pageScrollMode ? totalRows.value : -1),
-  (count) => {
-    if (props.pageScrollMode && count > 0 && listScrollCache.get(scrollMemoryKey.value) !== undefined) {
-      void regainScrollPos();
-    }
-  },
-);
-
-// ==================== 虚拟滚动窗口计算 ====================
-const viewportData = computed(() => {
-  const rows = Array.isArray(segSongs.value) ? segSongs.value : [];
-  const count = rows.length;
-  const first = Math.floor(scrollPos.value / ROW_PX);
-  const visible = Math.ceil(viewportH.value / ROW_PX);
-  const from = Math.max(0, first - RENDER_OVERSCAN_ROWS);
-  const to = Math.min(count, first + visible + RENDER_OVERSCAN_ROWS);
-
-  return {
-    items: rows.slice(from, to).map((song, i) => ({
-      ...song,
-      virtualIndex: from + i + (props.indexOffset ?? 0),
-    })),
-    paddingTop: from * ROW_PX,
-    paddingBottom: (count - to) * ROW_PX,
-  };
-});
-
-const virtualPadTop = computed(() => `${viewportData.value?.paddingTop ?? 0}px`);
-const virtualPadBottom = computed(() => `${viewportData.value?.paddingBottom ?? 0}px`);
-const rowsForRender = computed(() => viewportData.value?.items ?? []);
-
-// ==================== 滚动条热区与滚动联动 ====================
-const stopScrollbarTimer = () => {
-  if (scrollbarHideTimer !== null) {
-    window.clearTimeout(scrollbarHideTimer);
-    scrollbarHideTimer = null;
-  }
-};
-
-const wakeScrollbar = () => {
-  scrollbarBusy.value = true;
-  stopScrollbarTimer();
-  scrollbarHideTimer = window.setTimeout(() => {
-    scrollbarBusy.value = false;
-    scrollbarHideTimer = null;
-  }, 900);
-};
-
-const probeScrollbarZone = (event: MouseEvent | PointerEvent) => {
-  if (!scrollHost.value) {
-    scrollbarHot.value = false;
-    return;
-  }
-  scrollbarHot.value = isPointerNearVerticalScrollbar(
-    event.clientX,
-    scrollHost.value.getBoundingClientRect(),
-    DEFAULT_SCROLLBAR_HOT_ZONE_PX,
-  );
-};
-
-const handleScrollEvent = (event: Event) => {
-  const el = event.target as HTMLElement;
-  scrollPos.value = el.scrollTop;
-  trackHostOffset();
-  // 接近底部时先补分段，分段耗尽再请求外部加载更多
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_PX * LOAD_MORE_TRIGGER_ROWS) {
-    growSegment();
-    if (segRenderedRows.value >= totalRows.value) {
-      emit('load-more');
-    }
-  }
-  wakeScrollbar();
 };
 
 // ==================== 字母索引导航 ====================
@@ -681,20 +272,6 @@ const onTableMouseLeave = () => {
   stopScrollbarTimer();
 };
 
-// 外层滚动容器切换时重挂滚动监听
-watch(
-  () => props.scrollContainerRef,
-  (el, _oldEl, onCleanup) => {
-    if (!el) return;
-    el.addEventListener('scroll', handleScrollEvent, { passive: true });
-    trackHostOffset();
-    onCleanup(() => {
-      el.removeEventListener('scroll', handleScrollEvent);
-    });
-  },
-  { immediate: true },
-);
-
 // 视口行变化 → 封面同步立即执行；预取/预热/下载标记推迟到可见区间稳定后一次，
 // 避免滚动中每个中间区间都朝冷缓存发一轮并发 burst（各列表首滚卡顿 2s 的主因）
 const VIEWPORT_PREFETCH_IDLE_MS = 150;
@@ -718,28 +295,6 @@ watch(
       viewportPrefetchIdleTimer = null;
       runViewportPrefetch();
     }, VIEWPORT_PREFETCH_IDLE_MS);
-  },
-  { immediate: true },
-);
-
-// 打开评论展示开关时补拉一次
-watch(
-  () => appPrefs.value.showSongComments,
-  (enabled) => {
-    if (enabled) {
-      prefetchComments(rowsForRender.value);
-    }
-  },
-);
-
-// 记忆键切换：存旧快照、取新快照
-watch(
-  scrollMemoryKey,
-  (newKey, oldKey) => {
-    if (oldKey && oldKey !== newKey) {
-      stashCoverSnapshot(oldKey);
-    }
-    replayCoverSnapshot(newKey);
   },
   { immediate: true },
 );
@@ -782,112 +337,47 @@ const dragChipVisible = computed(() => {
   return ['folder', 'playlist', 'all', 'artist', 'album', 'genre', 'year'].includes(currentViewMode.value);
 });
 
-const {
-  showHeroScanCard: heroCardVisible,
-  hasSearchQuery: queryActive,
-  showLibraryOnboarding: needOnboarding,
-  showFolderEmpty: folderIsEmpty,
-  showLibraryChecking: scanChecking,
-  showLibraryEmptyResult: scanEmptyResult,
-  libraryScanPercent: scanPercentRaw,
-  libraryScanPhaseLabel: heroPhaseLabel,
-  libraryScanFolderLabel: scanFolderHint,
-  heroScanStatus: scanStatus,
-  emptyStateMessage: emptyStateText,
-  retryHeroLibraryScan: redoScan,
-} = useSongTableLibraryState({
+const libraryState = useSongTableLibraryState({
   currentViewMode,
   searchQuery: libSearchText,
   librarySongs: libSongs,
   addLibraryFolder,
   scanLibrary,
 });
+const {
+  showHeroScanCard: heroCardVisible,
+  hasSearchQuery: queryActive,
+  showFolderEmpty: folderIsEmpty,
+  showLibraryChecking: scanChecking,
+  showLibraryEmptyResult: scanEmptyResult,
+  showLibraryOnboarding: needOnboarding,
+  emptyStateMessage: emptyStateText,
+  heroScanStatus: scanStatus,
+  libraryScanPhaseLabel: heroPhaseLabel,
+  retryHeroLibraryScan: redoScan,
+} = libraryState;
 
-// 英雄卡文案与百分比
-const heroTitle = computed(() => {
-  if (scanStatus.value === 'error') {
-    return HERO_TITLE_INTERRUPTED;
-  }
-  if (scanStatus.value === 'success') {
-    return libSongs.value.length > 0 ? HERO_TITLE_DONE : HERO_TITLE_NO_SONGS;
-  }
-  return HERO_TITLE_PENDING;
+const {
+  heroTitle,
+  heroPercent,
+  heroPercentLabel,
+  heroNote,
+  heroDetail,
+  emptyHint,
+  checkingTitle,
+  checkingDesc,
+  emptyScanTitle,
+  emptyScanDesc,
+} = useSongTableHeroState({
+  libraryState,
+  libSongs,
+  scanProgress,
+  lastScanError,
 });
-
-const heroPercent = computed(() => {
-  if (scanStatus.value === 'success') {
-    return 100;
-  }
-  return Math.round(scanPercentRaw.value);
-});
-
-const heroPercentLabel = computed(() => `${heroPercent.value}%`);
-
-const heroNote = computed(() => {
-  const progress = scanProgress.value;
-  if (progress && progress.total > 0) {
-    return `${progress.current} / ${progress.total}`;
-  }
-  if (scanStatus.value === 'success') {
-    return libSongs.value.length > 0 ? `${libSongs.value.length} ${LIB_COUNT_SUFFIX}` : HERO_NOTE_NO_SONGS;
-  }
-  if (scanStatus.value === 'error') {
-    return HERO_NOTE_INTERRUPTED;
-  }
-  return heroPhaseLabel.value;
-});
-
-const heroDetail = computed(() => {
-  const progress = scanProgress.value;
-  if (progress && progress.total > 0) {
-    const folderPath = progress.folder_path?.trim();
-    return folderPath || heroPhaseLabel.value;
-  }
-  if (scanStatus.value === 'success') {
-    return HERO_DETAIL_DONE;
-  }
-  if (scanStatus.value === 'error') {
-    return HERO_DETAIL_ERROR;
-  }
-  return scanFolderHint.value || HERO_DETAIL_PREP;
-});
-
-// 空态文案
-const emptyHint = computed(() =>
-  needOnboarding.value ? ONBOARDING_HINT : emptyStateText.value);
-const checkingTitle = CHECKING_TITLE;
-const checkingDesc = CHECKING_DESC;
-const emptyScanTitle = computed(() =>
-  lastScanError.value ? SCAN_FAIL_TITLE : SCAN_EMPTY_TITLE);
-const emptyScanDesc = computed(() =>
-  lastScanError.value ? SCAN_FAIL_DESC : SCAN_EMPTY_DESC);
-
-// 歌手名集合：优先使用拆分后的多歌手字段
-const artistChips = (song: Song) =>
-  (Array.isArray(song.artist_names) && song.artist_names.length > 0 ? song.artist_names : [song.artist]).filter(Boolean);
 
 const gotoArtist = (artistName: string) => {
   void openHomeArtist(artistName);
 };
-
-// 行内格式列文案：已下载为本地时显示真实容器格式
-const formatCellOf = (song: Song) => {
-  if (props.downloadCompletedAsLocal && savedStreamPaths.value.has(song.path)) {
-    return savedStreamFormats.value.get(song.path) || extLabelOf(song);
-  }
-  return extLabelOf(song);
-};
-
-// 下载图标悬浮文案
-const downloadingTitle = () => `下载中 ${Math.floor(dlStore.progress)}%`;
-const savedTitleOf = (song: Song) => `已下载：${song.title || song.name}`;
-const fetchTitleOf = (song: Song) => `下载：${song.title || song.name}`;
-
-// 标题列：无 title 时回退到去除扩展名的文件名
-const titleTextOf = (song: Song) => song.title || song.name.replace(/\.[^/.]+$/, '');
-
-// 序号不足两位时补 0
-const padRowIndex = (idx: number) => (idx + 1 < 10 ? `0${idx + 1}` : idx + 1);
 
 // ==================== 生命周期 ====================
 let disposeWindowResize: (() => void) | null = null;
@@ -920,14 +410,10 @@ onBeforeUnmount(() => {
   }
   stashCoverSnapshot();
   stopScrollbarTimer();
-  coverUrlMap.clear();
-  commentMemo.clear();
-  pendingCommentPaths.clear();
-  activeCoverPaths = new Set<string>();
+  clearCoverState();
 });
 
 onUnmounted(() => {
-  clearTimeout(enterTimer);
   if (viewportPrefetchIdleTimer !== null) {
     clearTimeout(viewportPrefetchIdleTimer);
     viewportPrefetchIdleTimer = null;
@@ -937,89 +423,17 @@ onUnmounted(() => {
 
 defineExpose({ containerRef: scrollBodyEl });
 
-// ==================== 拖拽排序的行位移动画 ====================
-const draggingPath = computed(() => {
-  if (!dragSession.active || !dragSession.songs.length) return '';
-  return dragSession.songs[0]?.path ?? '';
+const {
+  enterAnimating,
+  rowEnterStyle,
+  rowShiftStyle,
+  playRowEnterAnimation,
+} = useSongTableRowMotion({
+  songPaths: () => props.songPaths,
+  songs: () => props.songs,
+  staggerEnter: () => props.staggerEnter ?? false,
+  viewportH,
 });
-
-const draggingPos = computed(() => {
-  if (!draggingPath.value) return -1;
-  if (props.songPaths) {
-    return props.songPaths.findIndex(p => p === draggingPath.value);
-  }
-  return props.songs.findIndex(song => song.path === draggingPath.value);
-});
-
-const DRAG_EASE = 'transform 0.2s cubic-bezier(0.2, 0, 0, 1)';
-
-// ==================== 入场逐行动画（staggerEnter 开启时） ====================
-// 对齐歌手/专辑/榜单页手法，但表格行密集，节奏收紧（快进快出不让用户等）。
-const ROW_ENTER_BASE_DELAY = 40;
-const ROW_ENTER_STAGGER = 40;
-const ROW_ENTER_DURATION = 400;
-const enterAnimating = ref(false);
-let enterTimer: ReturnType<typeof setTimeout> | undefined;
-
-function playRowEnterAnimation() {
-  if (!props.staggerEnter) return;
-  clearTimeout(enterTimer);
-  enterAnimating.value = true;
-  const rows = Math.ceil(viewportH.value / ROW_PX) + RENDER_OVERSCAN_ROWS * 2 + 1;
-  enterTimer = setTimeout(() => {
-    enterAnimating.value = false;
-  }, ROW_ENTER_BASE_DELAY + Math.max(0, rows - 1) * ROW_ENTER_STAGGER + ROW_ENTER_DURATION + 120);
-}
-
-const rowEnterStyle = (rowOffset: number): Record<string, string | number> | undefined =>
-  enterAnimating.value
-    ? { animationDelay: `${ROW_ENTER_BASE_DELAY + rowOffset * ROW_ENTER_STAGGER}ms` }
-    : undefined;
-
-const rowShiftStyle = (rowIdx: number, rowPath: string): Record<string, string | number> => {
-  const base: Record<string, string | number> = { height: `${ROW_PX}px` };
-
-  if (!dragSession.active || dragSession.insertIndex === -1) {
-    return base;
-  }
-
-  const fromIdx = draggingPos.value;
-  const toIdx = dragSession.insertIndex;
-
-  // 被拖拽行本身：按插入点位移并隐藏
-  if (rowPath === draggingPath.value) {
-    return {
-      ...base,
-      transform: `translateY(${(toIdx - fromIdx) * 100}%)`,
-      transition: DRAG_EASE,
-      opacity: 0,
-      zIndex: 0,
-    };
-  }
-
-  // 其余行：落在受影响区间内的让出位置
-  let shift = 0;
-  if (toIdx > fromIdx && rowIdx > fromIdx && rowIdx <= toIdx) {
-    shift = -100;
-  }
-  if (toIdx < fromIdx && rowIdx >= toIdx && rowIdx < fromIdx) {
-    shift = 100;
-  }
-
-  if (shift !== 0) {
-    return {
-      ...base,
-      transform: `translateY(${shift}%)`,
-      transition: DRAG_EASE,
-      zIndex: 1,
-    };
-  }
-
-  return {
-    ...base,
-    transition: DRAG_EASE,
-  };
-};
 </script>
 
 <template>
