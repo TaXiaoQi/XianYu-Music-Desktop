@@ -14,6 +14,110 @@ import { buildKugouCoverUrl } from './lxSearchKg';
 import { fetchWySheetAllTracks } from './playlistImportWy';
 import { decodeName, formatSingerName } from '../../utils/musicFormat';
 import type { LxSourceId } from './lxMusicSdkTypes';
+import { pluginErrorText, type PluginRawItem } from './pluginRawData';
+
+// ==================== 上游接口条目形状（字段命名随平台差异，仅声明本文件读取的字段） ====================
+
+interface TxAlbumEntry {
+  songInfo?: { id?: string | number | null; mid?: string | number | null };
+}
+
+interface TxMusicuResponse {
+  req?: { data?: { songList?: unknown[]; songlist?: unknown[] } };
+}
+
+interface TxCdListEntry {
+  songlist?: unknown[];
+}
+
+interface KwSongItem {
+  rid?: string | number;
+  id?: string | number;
+  musicrid?: string | number;
+  name?: string;
+  artist?: string;
+  album?: string;
+  albummName?: string;
+  albumid?: string | number;
+  duration?: string;
+  pic?: string | null;
+  albumpic?: string | null;
+}
+
+interface KwMusicListBody {
+  musiclist?: KwSongItem[];
+  total?: string | number;
+}
+
+interface KwSheetPageResponse extends KwMusicListBody {
+  errcode?: number;
+  result?: string;
+  info?: KwMusicListBody;
+}
+
+interface KgItem {
+  hash?: string;
+  audio_id?: string | number;
+  album_audio_id?: string | number;
+  mixsongid?: string | number;
+  songname?: string;
+  singername?: string;
+  filename?: string;
+  duration?: string | number;
+  album_name?: string;
+  album_id?: string | number;
+  ori_img_url?: string;
+  trans_param?: { union_cover?: string };
+  imgurl?: string;
+}
+
+interface WyArtistItem {
+  name?: string;
+}
+
+interface WyAlbumItem {
+  id?: string | number;
+  name?: string;
+  picUrl?: string;
+}
+
+interface WySongItem {
+  id?: string | number;
+  name?: string;
+  album?: WyAlbumItem;
+  al?: WyAlbumItem;
+  artists?: WyArtistItem[];
+  ar?: WyArtistItem[];
+  duration?: number;
+  dt?: number;
+}
+
+interface MgItem {
+  albumImgs?: Array<{ img?: string }>;
+  albumPic?: string;
+  img3?: string;
+  img2?: string;
+  img1?: string;
+  duration?: number;
+  length?: string | number;
+  songTime?: string | number;
+  playTime?: string | number;
+  timeLength?: string | number;
+  songLength?: string | number;
+  lengthOfTrack?: string | number;
+  songId?: string | number;
+  id?: string | number;
+  name?: string;
+  songName?: string;
+  singerList?: Array<{ name?: string } | string>;
+  singers?: Array<{ name?: string } | string>;
+  artists?: Array<{ name?: string } | string>;
+  singer?: string;
+  album?: string;
+  albumName?: string;
+  albumId?: string | number;
+  copyrightId?: string;
+}
 
 function buildSimpleLxItem(
   source: LxSourceId,
@@ -51,7 +155,7 @@ function isValidAlbumId(source: LxSourceId, albumId: string): boolean {
 
 // 咪咕 queryMusicListSongs 条目封面：albumImgs[0].img → albumPic/img3/img2/img1，
 // http(s) 原样、// 补 http:、裸路径补 d.musicapp.migu.cn 前缀（对齐 Rust mg.rs pick_cover_url）
-function mgCoverUrl(item: any): string | null {
+function mgCoverUrl(item: MgItem): string | null {
   const imgs = item?.albumImgs;
   let raw = Array.isArray(imgs) && imgs.length > 0 ? String(imgs[0]?.img ?? '') : '';
   if (!raw) raw = String(item?.albumPic ?? item?.img3 ?? item?.img2 ?? item?.img1 ?? '');
@@ -63,8 +167,8 @@ function mgCoverUrl(item: any): string | null {
 
 // 咪咕时长：候选字段顺序取第一个有效值；"mm:ss"/"hh:mm:ss" 逐段 ×60 累加，
 // 数字 ≥1000 按毫秒折算、否则按秒，返回秒（对齐 Rust mg.rs pick_duration_seconds）
-function mgLengthSeconds(item: any): number {
-  for (const key of ['duration', 'length', 'songTime', 'playTime', 'timeLength', 'songLength', 'lengthOfTrack']) {
+function mgLengthSeconds(item: MgItem): number {
+  for (const key of ['duration', 'length', 'songTime', 'playTime', 'timeLength', 'songLength', 'lengthOfTrack'] as const) {
     const v = item?.[key];
     if (v == null || v === '') continue;
     if (typeof v === 'string' && v.includes(':')) {
@@ -85,7 +189,7 @@ function mgLengthSeconds(item: any): number {
 
 export async function lxGetAlbumSongs(
   source: LxSourceId,
-  albumRawData: any,
+  albumRawData: PluginRawItem,
   page = 1,
   limit = 30,
 ): Promise<LxSearchResultItem[]> {
@@ -101,7 +205,7 @@ const ALBUM_MAX_PAGES = 100;
 const TX_ALBUM_PAGE_SIZE = 999;
 
 async function txAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
-  const songList: any[] = [];
+  const songList: unknown[] = [];
   const pageSignatures = new Set<string>();
   let total: number | null = null;
 
@@ -129,8 +233,8 @@ async function txAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
     if (Number.isFinite(reported) && reported > 0) {
       total = Math.max(total || 0, reported);
     }
-    const entries = data.songList;
-    const signature = JSON.stringify(entries.map((item: any) => item?.songInfo?.id ?? item?.songInfo?.mid));
+    const entries: TxAlbumEntry[] = data.songList;
+    const signature = JSON.stringify(entries.map((item) => item?.songInfo?.id ?? item?.songInfo?.mid));
     if (entries.length && pageSignatures.has(signature)) throw new Error('QQ专辑接口重复返回同一页，请重试');
     pageSignatures.add(signature);
     if (!entries.length && total !== null && begin < total) throw new Error('QQ专辑分页提前结束，请重试');
@@ -155,11 +259,11 @@ async function kwAlbumAllSongs(albumId: string, albumName: string): Promise<LxSe
       Cookie: 'kw_token=ABCDEF',
       Referer: 'http://www.kuwo.cn/',
     });
-    const musicList: any[] = data?.data?.musicList || [];
-    out.push(...musicList.map((m: any) => buildSimpleLxItem(
+    const musicList: KwSongItem[] = data?.data?.musicList || [];
+    out.push(...musicList.map((m) => buildSimpleLxItem(
       'kw', String(m.rid || m.id), m.name || '', m.artist || '',
       m.album || albumName, m.albumid || albumId,
-      formatPlayTime(parseInt(m.duration) || 0), m.pic || null,
+      formatPlayTime(parseInt(m.duration || '') || 0), m.pic || null,
     )));
     if (musicList.length < rn) break;
   }
@@ -173,9 +277,9 @@ async function kgAlbumAllSongs(albumId: string): Promise<LxSearchResultItem[]> {
   for (let page = 1; page <= ALBUM_MAX_PAGES; page++) {
     const url = `http://mobilecdn.kugou.com/api/v3/album/song?albumid=${albumId}&page=${page}&pagesize=${pagesize}`;
     const data = await httpGetJson(url, KG_V3_HEADERS);
-    const infoList: any[] = data?.data?.info || [];
+    const infoList: KgItem[] = data?.data?.info || [];
     out.push(...infoList
-      .map((item: any) => kgItemToLx(item))
+      .map((item) => kgItemToLx(item))
       .filter((item): item is LxSearchResultItem => item !== null));
     if (infoList.length < pagesize) break;
   }
@@ -190,8 +294,8 @@ async function mgAlbumAllSongs(albumId: string, albumName: string): Promise<LxSe
   for (let pageNo = 1; pageNo <= ALBUM_MAX_PAGES * 3; pageNo++) {
     const url = `https://m.music.migu.cn/migu/remoting/cms_album_song_list_tag?albumId=${albumId}&pageNo=${pageNo}&pageSize=${pageSize}`;
     const data = await httpGetJson(url);
-    const list: any[] = data?.resultList || data?.list || [];
-    out.push(...list.map((item: any) => buildSimpleLxItem(
+    const list: MgItem[] = data?.resultList || data?.list || [];
+    out.push(...list.map((item) => buildSimpleLxItem(
       'mg', String(item.songId || item.id), item.name || item.songName || '',
       formatSingerName(item.singerList || item.singers),
       item.album || item.albumName || albumName, item.albumId || albumId,
@@ -214,7 +318,7 @@ const KG_V3_HEADERS = {
   Referer: 'https://www.kugou.com/',
 };
 
-function kgItemToLx(item: any, opts: { durationMs?: boolean } = {}): LxSearchResultItem | null {
+function kgItemToLx(item: KgItem, opts: { durationMs?: boolean } = {}): LxSearchResultItem | null {
   const hash = String(item?.hash || '');
   const songmid = String(item?.audio_id ?? item?.album_audio_id ?? item?.mixsongid ?? '') || hash;
   if (!hash && !songmid) return null;
@@ -253,10 +357,10 @@ async function kgSheetTracksV9(playlistId: string): Promise<LxSearchResultItem[]
   );
   const match = html.match(/global\.data\s*=\s*(\[[\s\S]+]);/);
   if (!match) throw new Error('v9 页面未找到 global.data');
-  const arr = JSON.parse(match[1]) as any[];
+  const arr: unknown = JSON.parse(match[1]);
   if (!Array.isArray(arr)) throw new Error('v9 页面 global.data 不是数组');
   const list = arr
-    .map((item) => kgItemToLx(item, { durationMs: true }))
+    .map((item) => kgItemToLx(item as KgItem, { durationMs: true }))
     .filter((item): item is LxSearchResultItem => item !== null);
   if (!list.length) throw new Error('v9 页面歌曲列表为空');
   return list;
@@ -264,7 +368,7 @@ async function kgSheetTracksV9(playlistId: string): Promise<LxSearchResultItem[]
 
 async function lxGetAlbumSongsBuiltin(
   source: LxSourceId,
-  albumRawData: any,
+  albumRawData: PluginRawItem,
   page = 1,
   limit = 30,
 ): Promise<LxSearchResultItem[]> {
@@ -286,8 +390,8 @@ async function lxGetAlbumSongsBuiltin(
         // 主路径：GetAlbumSongList 按 999/页翻页取全（QQ 插件专辑同款逻辑）
         try {
           return await txAlbumAllSongs(albumId);
-        } catch (e: any) {
-          console.warn(`[LxMusicSdk] TX album ${albumId}: 全量翻页失败(${e?.message || e})，回退单页接口`);
+        } catch (e: unknown) {
+          console.warn(`[LxMusicSdk] TX album ${albumId}: 全量翻页失败(${pluginErrorText(e)})，回退单页接口`);
         }
         // 兜底：原单页请求
         const requestData = {
@@ -304,9 +408,9 @@ async function lxGetAlbumSongsBuiltin(
           JSON.stringify(requestData),
           { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; EBG-AN10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.5304.141 Mobile Safari/537.36', 'Content-Type': 'application/json', 'Referer': 'https://y.qq.com/' },
         );
-        const songList: any[] = resp?.req?.data?.songList || [];
+        const songList: unknown[] = resp?.req?.data?.songList || [];
         if (songList.length === 0) console.warn(`[LxMusicSdk] TX album ${albumId}: empty songList`);
-        return txHandleResult(songList.map((s: any) => s.songInfo || s));
+        return txHandleResult(songList.map((s) => (s as TxAlbumEntry).songInfo || s));
       }
       case 'wy': {
         const url = `https://music.163.com/api/album/${albumId}`;
@@ -314,14 +418,14 @@ async function lxGetAlbumSongsBuiltin(
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           Referer: 'https://music.163.com', Cookie: 'MUSIC_A=1',
         });
-        const songs: any[] = data?.songs || [];
+        const songs: WySongItem[] = data?.songs || [];
         if (songs.length === 0) console.warn(`[LxMusicSdk] WY album ${albumId}: empty songs`);
-        return songs.map((song: any) => {
+        return songs.map((song) => {
           const al = song.album || {};
           const ar = song.artists || [];
           return buildSimpleLxItem(
             'wy', String(song.id), song.name || '',
-            ar.map((s: any) => s.name).join('、'),
+            ar.map((s) => s.name).join('、'),
             al.name || albumName, al.id || albumId,
             formatPlayTime((song.duration || 0) / 1000),
             al.picUrl || null,
@@ -348,9 +452,9 @@ async function txSheetTracksWebFallback(
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1',
     'Referer': 'https://y.qq.com/',
   });
-  const cdlist: any[] = result?.data?.cdlist || [];
-  const first: any = cdlist[0] || {};
-  const songAll: any[] = first.songlist || [];
+  const cdlist: TxCdListEntry[] = result?.data?.cdlist || [];
+  const first: TxCdListEntry = cdlist[0] || {};
+  const songAll: unknown[] = first.songlist || [];
   const start = (page - 1) * limit;
   const songlist = songAll.slice(start, start + limit);
   if (songlist.length === 0) console.warn(`[LxMusicSdk] TX playlist web fallback ${playlistId}: empty songlist`);
@@ -367,8 +471,8 @@ async function txSheetTracksFullFetch(playlistId: string): Promise<LxSearchResul
     Cookie: 'uin=0',
   });
   const result = JSON.parse(text.replace(/callback\(|MusicJsonCallback\(|jsonCallback\(|\)$/g, ''));
-  const cdlist: any[] = result?.cdlist || result?.data?.cdlist || [];
-  const songAll: any[] = cdlist[0]?.songlist || [];
+  const cdlist: TxCdListEntry[] = result?.cdlist || result?.data?.cdlist || [];
+  const songAll: unknown[] = cdlist[0]?.songlist || [];
   if (!songAll.length) throw new Error('empty songlist');
   return txHandleResult(songAll);
 }
@@ -378,7 +482,7 @@ async function txSheetTracksFullFetch(playlistId: string): Promise<LxSearchResul
 const KW_SHEET_PAGE_SIZE = 80;
 const KW_SHEET_MAX_PAGES = 200;
 
-async function kwSheetPageNewApi(playlistId: string, pn: number, rn: number): Promise<any> {
+async function kwSheetPageNewApi(playlistId: string, pn: number, rn: number): Promise<KwSheetPageResponse> {
   const rand = () => Math.floor(Math.random() * 100000000);
   const data = await httpGetJson(
     `http://nplserver.kuwo.cn/pl.svc?op=pl3_getlist&pid=${playlistId}&pn=${pn}&rn=${rn}` +
@@ -393,7 +497,7 @@ async function kwSheetPageNewApi(playlistId: string, pn: number, rn: number): Pr
   return data;
 }
 
-async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Promise<any> {
+async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Promise<KwSheetPageResponse> {
   const data = await httpGetJson(
     `http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=${playlistId}&pn=${pn}&rn=${rn}` +
     `&encode=utf8&keyset=pl2012&vipver=MUSIC_9.1.1.2_BCS2&newver=1`,
@@ -405,12 +509,12 @@ async function kwSheetPageOldApi(playlistId: string, pn: number, rn: number): Pr
   return data;
 }
 
-function kwSheetItemToLx(m: any): LxSearchResultItem {
+function kwSheetItemToLx(m: KwSongItem): LxSearchResultItem {
   const albumpic = typeof m.albumpic === 'string' ? m.albumpic.replace('/120/', '/500/') : '';
   return buildSimpleLxItem(
     'kw', String(m.id ?? '').replace(/^MUSIC_/i, ''), m.name || '', m.artist || '',
     m.album || m.albummName || '', m.albumid || '',
-    formatPlayTime(parseInt(m.duration) || 0), albumpic || m.pic || null,
+    formatPlayTime(parseInt(m.duration || '') || 0), albumpic || m.pic || null,
   );
 }
 
@@ -428,11 +532,11 @@ async function kwSheetAllTracks(playlistId: string): Promise<LxSearchResultItem[
         const data = useNewApi
           ? await kwSheetPageNewApi(playlistId, page - 1, KW_SHEET_PAGE_SIZE)
           : await kwSheetPageOldApi(playlistId, page - 1, KW_SHEET_PAGE_SIZE);
-        const body = useNewApi ? data.info : data;
-        const songs: any[] = body.musiclist;
+        const body: KwMusicListBody = (useNewApi ? data.info : data) ?? {};
+        const songs: KwSongItem[] = body.musiclist ?? [];
         const total = Number(body.total);
         totalPage = Number.isFinite(total) && total >= 0 ? Math.ceil(total / KW_SHEET_PAGE_SIZE) : Infinity;
-        const signature = JSON.stringify(songs.map((s: any) => s.id ?? s.musicrid));
+        const signature = JSON.stringify(songs.map((s) => s.id ?? s.musicrid));
         if (songs.length && pageSignatures.has(signature)) throw new Error('酷我歌单分页重复，请重试');
         pageSignatures.add(signature);
         if (!songs.length && totalPage !== Infinity && page <= totalPage) {
@@ -459,7 +563,7 @@ async function kwSheetAllTracks(playlistId: string): Promise<LxSearchResultItem[
 
 export async function lxGetPlaylistTracks(
   source: LxSourceId,
-  playlistRawData: any,
+  playlistRawData: PluginRawItem,
   page = 1,
   limit = 100,
 ): Promise<{ list: LxSearchResultItem[]; isEnd: boolean }> {
@@ -491,15 +595,15 @@ export async function lxGetPlaylistTracks(
           const start = (page - 1) * limit;
           const slice = all.slice(start, start + limit);
           return { list: slice, isEnd: start + slice.length >= all.length };
-        } catch (e: any) {
-          console.warn(`[LxMusicSdk] KG playlist ${playlistId}: v9 页面全量失败(${e?.message || e})，回退 v3 分页`);
+        } catch (e: unknown) {
+          console.warn(`[LxMusicSdk] KG playlist ${playlistId}: v9 页面全量失败(${pluginErrorText(e)})，回退 v3 分页`);
         }
         const url = `http://mobilecdn.kugou.com/api/v3/song/special/getSongList?specialid=${playlistId}&page=${page}&pagesize=${limit}`;
         const data = await httpGetJson(url, KG_V3_HEADERS);
-        const infoList: any[] = data?.data?.info || [];
+        const infoList: KgItem[] = data?.data?.info || [];
         if (infoList.length === 0) console.warn(`[LxMusicSdk] KG playlist ${playlistId}: empty info list`);
         const list = infoList
-          .map((item: any) => kgItemToLx(item))
+          .map((item) => kgItemToLx(item))
           .filter((item): item is LxSearchResultItem => item !== null);
         // 优先按上游 total 判定结尾，避免单页上限小于请求 pagesize 时提前截断
         const total = Number(data?.data?.total);
@@ -516,8 +620,8 @@ export async function lxGetPlaylistTracks(
           const start = (page - 1) * limit;
           const slice = all.slice(start, start + limit);
           return { list: slice, isEnd: start + slice.length >= all.length };
-        } catch (e: any) {
-          console.warn(`[LxMusicSdk] TX playlist ${playlistId}: qzone 全量接口异常(${e?.message || e})，回退 Mobile 分页`);
+        } catch (e: unknown) {
+          console.warn(`[LxMusicSdk] TX playlist ${playlistId}: qzone 全量接口异常(${pluginErrorText(e)})，回退 Mobile 分页`);
         }
         const requestData = {
           comm: { ct: '24', cv: '0' },
@@ -537,7 +641,7 @@ export async function lxGetPlaylistTracks(
           const list = await txSheetTracksWebFallback(playlistId, page, limit);
           return { list, isEnd: list.length < limit };
         };
-        let resp: any;
+        let resp: TxMusicuResponse;
         try {
           const sign = await zzcSign(JSON.stringify(requestData));
           resp = await httpPostJson(
@@ -545,10 +649,10 @@ export async function lxGetPlaylistTracks(
             JSON.stringify(requestData),
             { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; EBG-AN10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.5304.141 Mobile Safari/537.36', 'Content-Type': 'application/json', 'Referer': 'https://y.qq.com/' },
           );
-        } catch (e: any) {
-          return fallback(`Mobile 接口异常(${e?.message || e})`);
+        } catch (e: unknown) {
+          return fallback(`Mobile 接口异常(${pluginErrorText(e)})`);
         }
-        const songlist: any[] = resp?.req?.data?.songlist || [];
+        const songlist: unknown[] = resp?.req?.data?.songlist || [];
         if (songlist.length === 0) return fallback('empty songlist');
         const list = txHandleResult(songlist);
         return { list, isEnd: list.length < limit };
@@ -569,8 +673,8 @@ export async function lxGetPlaylistTracks(
             const slice = list.slice(start, start + limit);
             return { list: slice, isEnd: start + slice.length >= list.length };
           }
-        } catch (e: any) {
-          console.warn(`[LxMusicSdk] WY playlist ${playlistId}: 全量主路径失败(${e?.message || e})，回退 v6 分页`);
+        } catch (e: unknown) {
+          console.warn(`[LxMusicSdk] WY playlist ${playlistId}: 全量主路径失败(${pluginErrorText(e)})，回退 v6 分页`);
         }
         const offset = (page - 1) * limit;
         const url = `https://music.163.com/api/v6/playlist/detail?id=${playlistId}&n=${limit}&offset=${offset}`;
@@ -578,14 +682,14 @@ export async function lxGetPlaylistTracks(
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           Referer: 'https://music.163.com', Cookie: 'MUSIC_A=1',
         });
-        const tracks: any[] = data?.playlist?.tracks || [];
+        const tracks: WySongItem[] = data?.playlist?.tracks || [];
         if (tracks.length === 0) console.warn(`[LxMusicSdk] WY playlist ${playlistId}: empty tracks`);
-        const list = tracks.map((song: any) => {
+        const list = tracks.map((song) => {
           const al = song.album || song.al || {};
           const ar = song.artists || song.ar || [];
           return buildSimpleLxItem(
             'wy', String(song.id), song.name || '',
-            ar.map((s: any) => s.name).join('、'),
+            ar.map((s) => s.name).join('、'),
             al.name || '', al.id || '',
             formatPlayTime((song.duration || song.dt || 0) / 1000),
             al.picUrl || null,
@@ -605,9 +709,9 @@ export async function lxGetPlaylistTracks(
           Referer: 'https://m.music.migu.cn/',
         });
         if (data?.code && data.code !== '000000') throw new Error(`MG playlist ${playlistId}: code=${data.code}`);
-        const rawList: any[] = data?.list || [];
+        const rawList: MgItem[] = data?.list || [];
         if (rawList.length === 0) console.warn(`[LxMusicSdk] MG playlist ${playlistId}: empty list`);
-        const list = rawList.map((item: any) => buildSimpleLxItem(
+        const list = rawList.map((item) => buildSimpleLxItem(
           'mg', String(item.songId || item.id), item.songName || item.name || '',
           formatSingerName(item.artists) || formatSingerName(String(item.singer ?? '').split('|').join('、')),
           item.album || item.albumName || '', item.albumId || '',
