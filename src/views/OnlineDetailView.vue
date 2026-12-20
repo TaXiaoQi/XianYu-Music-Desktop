@@ -26,47 +26,16 @@ import { launchFlyingCover } from '../composables/useFlyingCover';
 import { useHomeNavigation } from '../composables/useHomeNavigation';
 import { showLoginRequiredDialog } from '../composables/useBanDialog';
 import { downloadFavorites as downloadUserFavorites } from '../services/domain/favoritesSync';
-import {
-  fetchWyTrackMetaByIds,
-  fetchQqTrackMetaByIds,
-  fetchKwTrackMetaByIds,
-  fetchKgTrackMetaByIds,
-  type WyTrackMetaPatch,
-} from '../services/domain/playlistImport';
-import { fileSyncDownload as downloadUserPlaylists, syncPayloadToSong, firstRemoteSongCover } from '../services/domain/playlistSync';
+import { fileSyncDownload as downloadUserPlaylists, firstRemoteSongCover } from '../services/domain/playlistSync';
 import { getCiyuanxiId } from '../services/domain/playlistSync';
-import { getSongAlbumKey } from '../features/library/playerLibraryViewShared';
 import { getDisplayCoverUrl } from '../utils/coverProxy';
-import {
-  pluginGetArtistWorks,
-  pluginGetArtistAlbums,
-  pluginGetArtistInfo,
-  pluginGetAlbumSongs,
-  pluginGetPlaylistDetail,
-  pluginGetPlaylistDetailWithEnd,
-  pluginGetCover,
-  pluginArtistSearch,
-  pluginAlbumSearch,
-  type PluginAlbumResult,
-} from '../services/domain/pluginEngine';
-import {
-  lxSearch,
-  lxGetAlbumSongs,
-  lxGetPlaylistTracks,
-  lxCatalogSearch,
-  lxGetPic,
-  type LxSourceId,
-  type LxSearchResultItem,
-  type LxAlbumSearchResult,
-  type LxArtistSearchResult,
-} from '../services/domain/lxMusicSdk';
-import { ensureLxPluginInstance, lxPluginGetPic } from '../services/domain/lxPluginEngine';
+import { pluginGetArtistInfo } from '../services/domain/pluginEngine';
 import { getStoredPlugins, pluginsVersion } from '../services/domain/pluginEngine';
-import { lxToplistFetchTracks } from '../services/domain/lxToplist';
 import { cacheLxSong } from '../services/domain/lxSongCache';
 import { cacheLxSongInfo } from '../services/domain/lxLyricFetcher';
 import { parseIntervalToSeconds } from '../utils/remoteSong';
-import { extractDurationMs } from '../services/domain/pluginResultMappers';
+import { errorText } from '../services/tauri/invoke';
+import type { LxSearchResultItem } from '../services/domain/lxMusicSdk';
 
 import ArtistDetailHeader from '../components/headers/ArtistDetailHeader.vue';
 import AlbumDetailHeader from '../components/headers/AlbumDetailHeader.vue';
@@ -74,7 +43,24 @@ import DetailHeader from '../components/headers/DetailHeader.vue';
 import SongContextMenu from '../components/overlays/SongContextMenu.vue';
 import { type ArtistTabId } from '../utils/artistTabsOrder';
 import { useSongContextActions } from '../composables/useSongContextActions';
-import { errorText } from '../services/tauri/invoke';
+import {
+  createOnlineDetailSongMappers,
+} from '../features/onlineDetail/songMappers';
+import {
+  useOnlineDetailCoverBackfill,
+} from '../features/onlineDetail/coverBackfill';
+import {
+  useOnlineDetailEngineLoaders,
+} from '../features/onlineDetail/engineLoaders';
+import {
+  useOnlineDetailDrilldown,
+} from '../features/onlineDetail/drilldown';
+import type {
+  OnlineDetailAlbumRow,
+  OnlineDetailGridItem,
+  OnlineDetailSongRow,
+  UserPlaylistSnapshot,
+} from '../features/onlineDetail/onlineDetailRows';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
 
@@ -107,7 +93,7 @@ const detailMemoryKey = computed(() => {
   return `${engine}::${resolveOnlineCollectionPlatformId(c) || c.title || ''}`;
 });
 const navToken = computed(() => String(route.query.d ?? ''));
-const songs = ref<any[]>([]);
+const songs = ref<OnlineDetailSongRow[]>([]);
 
 // 收藏歌单的本地缓存（缓存优先、后台刷新；离线/音源挂时兜底）
 const sheetCacheKey = computed(() =>
@@ -123,7 +109,7 @@ const persistSheetCache = () => {
 const restoreSheetCache = () => {
   const key = sheetCacheKey.value;
   if (!key || songs.value.length > 0) return false;
-  const cached = localStore.getJson<{ songs?: any[] }>(key);
+  const cached = localStore.getJson<{ songs?: OnlineDetailSongRow[] }>(key);
   const list = cached?.songs;
   if (!Array.isArray(list) || list.length === 0) return false;
   songs.value = list;
@@ -163,13 +149,11 @@ const handleDetailEnter = () => {
   };
   requestAnimationFrame(step);
 };
-const albums = ref<any[]>([]);
+const albums = ref<OnlineDetailAlbumRow[]>([]);
 const isBatchMode = ref(false);
 const selectedPaths = ref<Set<string>>(new Set());
 const artistActiveTab = ref<ArtistTabId>('songs');
 let restoringArtistState = false;
-
-let loadVersion = 0;
 
 const {
   showContextMenu,
@@ -249,7 +233,7 @@ const targetUsername = computed(() => {
 
 const viewedFavorites = ref<Song[]>([]);
 
-const viewedPlaylists = ref<Array<{ id: string; name: string; cloudCoverUrl?: string; songs?: any[] }>>([]);
+const viewedPlaylists = ref<UserPlaylistSnapshot[]>([]);
 
 const userModeLoading = ref(false);
 
@@ -266,10 +250,10 @@ const userPlaylistItems = computed(() =>
   })),
 );
 
-const gridItems = computed<any[]>(() => (isUserMode.value ? userPlaylistItems.value : albums.value));
+const gridItems = computed<OnlineDetailGridItem[]>(() => (isUserMode.value ? userPlaylistItems.value : albums.value as OnlineDetailGridItem[]));
 
 const gridCoverDisplayMap = ref(new Map<string, string>());
-function getGridItemCover(item: any): string {
+function getGridItemCover(item: OnlineDetailGridItem): string {
   const url = isUserMode.value ? (item.cover || '') : (item.coverUrl || '');
   if (!url) return '';
   const cached = gridCoverDisplayMap.value.get(url);
@@ -325,84 +309,19 @@ async function loadUserModeData() {
   }
 }
 
-function mfResultToSong(item: PluginSearchResult): Song {
-  const artistNames = item.artist ? item.artist.split(/[、,/&]/).filter(Boolean).map(s => s.trim()) : ['未知歌手'];
-
-  let album = item.album || '';
-  if (!album && item.rawData) {
-    const raw = item.rawData;
-    album = raw.al?.name || raw.album?.name || raw.albumName || '';
-  }
-  if (!album && detailType.value === 'album' && title.value) {
-    album = title.value;
-  }
-  album = album || '未知专辑';
-
-  let durationMs = item.duration || 0;
-  if ((!durationMs || durationMs <= 0) && item.rawData) {
-    durationMs = extractDurationMs(item.rawData);
-  }
-
-  return {
-    name: item.title,
-    title: item.title,
-    path: `plugin://${item.platform}/${item.id}`,
-    artist: item.artist || '未知歌手',
-    artist_names: artistNames,
-    effective_artist_names: artistNames,
-    album,
-    album_artist: item.artist || '未知歌手',
-    album_key: `${album}-${item.artist || '未知歌手'}`,
-    is_various_artists_album: false,
-    collapse_artist_credits: false,
-    duration: Math.floor((durationMs || 0) / 1000),
-    cover_thumb_path: item.coverUrl || '',
-    source_type: 'plugin',
-    remote_source_id: `plugin://${item.platform}/${item.id}`,
-    rawData: item,
-  } as any;
-}
-
-function lxResultToSong(item: LxSearchResultItem): Song {
-  const artistNames = item.singer ? item.singer.split('、').filter(Boolean) : ['未知歌手'];
-  const songDuration = parseIntervalToSeconds(item.interval);
-  const album = item.albumName || (detailType.value === 'album' ? title.value : '') || '未知专辑';
-  return {
-    name: item.name,
-    title: item.name,
-    path: `lx://${item.source}/${item.songmid}`,
-    artist: item.singer || '未知歌手',
-    artist_names: artistNames,
-    effective_artist_names: artistNames,
-    album,
-    album_artist: item.singer || '未知歌手',
-    album_key: `${album}-${item.singer || '未知歌手'}`,
-    is_various_artists_album: false,
-    collapse_artist_credits: false,
-    duration: songDuration,
-    cover_thumb_path: item.img || '',
-    source_type: 'remote',
-    remote_source_id: `lx://${item.source}/${item.songmid}`,
-    _hash: item.hash,
-    _types: item._types,
-    _copyrightId: item.copyrightId,
-    _songmid: item.songmid,
-    _source: item.source,
-    _songId: item.songId,
-    _strMediaMid: item.strMediaMid,
-    _albumMid: item.albumMid,
-    _albumId: item.albumId,
-    rawData: item,
-  } as any;
-}
+const songMappers = createOnlineDetailSongMappers({
+  isAlbumType: () => detailType.value === 'album',
+  albumTitle: () => title.value,
+});
+const { mfResultToSong, lxResultToSong } = songMappers;
 
 const songList = computed<Song[]>(() => {
   if (detailType.value === 'playlist' && ctx.value?.rawData?.userPlaylistSongs) {
     return songs.value as Song[];
   }
   return isLxEngine.value
-    ? songs.value.map((item: LxSearchResultItem) => lxResultToSong(item))
-    : songs.value.map((item: PluginSearchResult) => mfResultToSong(item));
+    ? songs.value.map((item) => lxResultToSong(item as LxSearchResultItem))
+    : songs.value.map((item) => mfResultToSong(item as PluginSearchResult));
 });
 
 const currentSongs = computed<Song[]>(() =>
@@ -411,404 +330,51 @@ const currentSongs = computed<Song[]>(() =>
 
 // 列表渲染不做外层分页：全量数据交给 SongTable 内部分段渲染（滚动追加，单批下限 20 行）
 
-let mfCoverFetchVersion = 0;
-const MF_COVER_CONCURRENCY = 3;
+const coverBackfill = useOnlineDetailCoverBackfill({
+  songs,
+  getCtx: () => ctx.value,
+});
+const {
+  fetchMissingMfCovers,
+  backfillMfTrackMeta,
+  fetchMissingLxCovers,
+  cancelCoverFetches,
+} = coverBackfill;
 
-async function fetchMissingMfCovers(afterBatch?: Promise<void>) {
-  if (!ctx.value) return;
-  const { pluginSource } = ctx.value;
-  if (!pluginSource) return;
-  const version = ++mfCoverFetchVersion;
+const { loadData, cancelDataLoads } = useOnlineDetailEngineLoaders({
+  songs,
+  albums,
+  artistActiveTab,
+  loading,
+  hasInitialLoad,
+  getCtx: () => ctx.value,
+  detailType: () => detailType.value,
+  isLxEngine: () => isLxEngine.value,
+  isUserMode: () => isUserMode.value,
+  title: () => title.value,
+  showToast,
+  restoreSheetCache,
+  persistSheetCache,
+  fetchMissingMfCovers,
+  backfillMfTrackMeta,
+  fetchMissingLxCovers,
+});
 
-  if (afterBatch) {
-    try { await afterBatch; } catch { /* 忽略，继续逐首兜底 */ }
-    if (version !== mfCoverFetchVersion) return;
-  }
-
-  const pending: { index: number; item: PluginSearchResult }[] = [];
-  songs.value.forEach((item, index) => {
-    if ((!item.coverUrl || !item.duration) && item.rawData) {
-      pending.push({ index, item });
-    }
-  });
-  if (pending.length === 0) return;
-
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < pending.length) {
-      const { index, item } = pending[cursor++];
-      if (version !== mfCoverFetchVersion) return;
-      try {
-        const cover = await pluginGetCover(pluginSource, item);
-        if (version !== mfCoverFetchVersion) return;
-        const current = songs.value[index];
-        if (!current) continue;
-        const patch: Record<string, any> = {};
-        if (cover) {
-          patch.coverUrl = String(cover).replace(/^http:\/\//i, 'https://');
-        }
-        if (item.duration && !current.duration) patch.duration = item.duration;
-        if (Object.keys(patch).length > 0) {
-          songs.value[index] = { ...current, ...patch };
-        }
-      } catch { /* ignore */ }
-    }
-  };
-
-  const workers = Array.from({ length: Math.min(MF_COVER_CONCURRENCY, pending.length) }, () => worker());
-  void Promise.all(workers);
-}
-
-let mfMetaFetchVersion = 0;
-
-function extractMfSongId(s: PluginSearchResult, isQQ: boolean, isKugou: boolean): string {
-  const raw = s.rawData || {};
-  if (isQQ) {
-    return String(s.id || s.platformId || raw.songmid || raw.mid || raw.songMid || '').trim();
-  }
-  if (isKugou) {
-    for (const c of [s.id, s.platformId, raw.hash, raw.Hash, raw.FileHash, raw.fileHash, raw.mixsongid, raw.MixSongID, raw.audioId, raw.Audioid]) {
-      if (c === undefined || c === null) continue;
-      const n = String(c).trim();
-      if (n) return n;
-    }
-    return '';
-  }
-  for (const c of [s.id, s.platformId, raw.rid, raw.musicrid, raw.MUSICRID, raw.musicRid, raw.musicId]) {
-    if (c === undefined || c === null) continue;
-    const n = String(c).replace(/^MUSIC_/i, '').trim();
-    if (n) return n;
-  }
-  return '';
-}
-
-async function backfillMfTrackMeta(onBatchReady?: () => void) {
-  const c = ctx.value;
-  const pluginSource = c?.pluginSource;
-  if (!c || !pluginSource) { onBatchReady?.(); return; }
-  const sources = pluginSource.sources || [];
-  const name = pluginSource.name || '';
-  const isNetease = sources.includes('wy') || /网易云|netease/i.test(name);
-  const isQQ = sources.includes('tx') || /qq|企鹅/i.test(name);
-  const isKuwo = sources.includes('kw') || /酷我|kuwo/i.test(name);
-  const isKugou = sources.includes('kg') || /酷狗|kugou/i.test(name);
-  if (!isNetease && !isQQ && !isKuwo && !isKugou) { onBatchReady?.(); return; }
-
-  const version = ++mfMetaFetchVersion;
-  const idOk = (id: string) => {
-    if (isQQ) return /^[0-9A-Za-z]{6,32}$/.test(id);
-    if (isKugou) return /^[0-9A-Fa-f]{32}$/.test(id) || /^\d+$/.test(id);
-    return /^\d+$/.test(id);
-  };
-  const pending = songs.value
-    .map((s: PluginSearchResult) => ({ s, id: extractMfSongId(s, isQQ, isKugou) }))
-    .filter(({ s, id }) => (!s.coverUrl || !s.duration) && idOk(id));
-  if (pending.length === 0) { onBatchReady?.(); return; }
-
-  const kgAlbumId = c.type === 'album' && c.rawData
-    ? String(c.rawData.albumId ?? c.rawData.albumid ?? c.rawData.AlbumID ?? c.rawData.id ?? '')
-    : '';
-
-  const applyPatches = (map: ReadonlyMap<string, WyTrackMetaPatch>) => {
-    if (map.size === 0 || version !== mfMetaFetchVersion) return;
-    songs.value = songs.value.map((s: PluginSearchResult) => {
-      const patch = map.get(extractMfSongId(s, isQQ, isKugou));
-      if (!patch) return s;
-      const upd: Record<string, any> = {};
-      if (!s.coverUrl && patch.coverUrl) upd.coverUrl = patch.coverUrl.replace(/^http:\/\//i, 'https://');
-      if (!s.duration && patch.durationMs) upd.duration = patch.durationMs;
-      return Object.keys(upd).length > 0 ? { ...s, ...upd } : s;
-    });
-  };
-
-  try {
-    const patches = isNetease
-      ? await fetchWyTrackMetaByIds(pending.map(item => item.id))
-      : isQQ
-        ? await fetchQqTrackMetaByIds(pending.map(item => item.id))
-        : isKugou
-          ? await fetchKgTrackMetaByIds(
-              pending.map(item => ({ id: item.id, title: item.s.title, artist: item.s.artist })),
-              kgAlbumId,
-            )
-          : await fetchKwTrackMetaByIds(
-              pending.map(item => ({ id: item.id, title: item.s.title, artist: item.s.artist })),
-              {
-                sheetId: c.type === 'playlist' ? String(c.rawData?.id ?? '') : '',
-                artistId: c.type === 'artist' ? String(c.rawData?.id ?? '') : '',
-                onPatches: (m) => {
-                  applyPatches(m);
-                  onBatchReady?.();
-                },
-              },
-            );
-
-    applyPatches(patches);
-  } finally {
-    onBatchReady?.();
-  }
-}
-
-let lxCoverFetchVersion = 0;
-const LX_COVER_CONCURRENCY = 3;
-
-async function fetchMissingLxCovers() {
-  if (!ctx.value) return;
-  const version = ++lxCoverFetchVersion;
-
-  const pending: { index: number; item: LxSearchResultItem }[] = [];
-  songs.value.forEach((item: LxSearchResultItem, index: number) => {
-    if (!item.img) pending.push({ index, item });
-  });
-  if (pending.length === 0) return;
-
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < pending.length) {
-      const { index, item } = pending[cursor++];
-      if (version !== lxCoverFetchVersion) return;
-      try {
-        const context = ctx.value;
-        let cover: string | null = null;
-        if (context?.engineType === 'lx' && context.pluginSource && context.lxSourceId) {
-          await ensureLxPluginInstance(context.pluginSource);
-          cover = await lxPluginGetPic(context.pluginSource, context.lxSourceId, item);
-        }
-        if (!cover) cover = await lxGetPic(item);
-        if (version !== lxCoverFetchVersion) return;
-        if (cover && songs.value[index]) {
-          songs.value[index] = { ...songs.value[index], img: cover };
-        }
-      } catch { /* ignore */ }
-    }
-  };
-
-  const workers = Array.from({ length: Math.min(LX_COVER_CONCURRENCY, pending.length) }, () => worker());
-  void Promise.all(workers);
-}
-
-function deriveAlbumsFromMfSongs(songResults: PluginSearchResult[]): PluginAlbumResult[] {
-  const albumMap = new Map<string, PluginAlbumResult>();
-  for (const song of songResults) {
-    const albumName = song.album || '';
-    if (!albumName) continue;
-    const key = albumName.toLowerCase();
-    const existing = albumMap.get(key);
-    if (existing) {
-      existing.songCount = (existing.songCount ?? 0) + 1;
-      if (!existing.coverUrl && song.coverUrl) existing.coverUrl = song.coverUrl;
-      continue;
-    }
-    albumMap.set(key, {
-      id: String(song.rawData?.albumId || song.rawData?.al?.id || albumName),
-      name: albumName,
-      artist: song.artist || '',
-      coverUrl: song.coverUrl || '',
-      platform: song.platform || '',
-      platformId: String(song.rawData?.albumId || song.rawData?.al?.id || albumName),
-      pluginId: '',
-      rawData: song.rawData,
-    });
-  }
-  return [...albumMap.values()];
-}
-
-async function loadData(page = 1) {
-  if (!ctx.value) return;
-  if (isUserMode.value) return;
-  const version = ++loadVersion;
-  // 缓存优先：先展示上次结果，随后的在线拉取失败时列表仍有内容兜底
-  if (page === 1) restoreSheetCache();
-  loading.value = true;
-  try {
-    const userPlSongs = ctx.value.rawData?.userPlaylistSongs;
-    if (detailType.value === 'playlist' && Array.isArray(userPlSongs)) {
-      if (version !== loadVersion) return;
-      const restored = (page === 1 ? userPlSongs : [...songs.value, ...userPlSongs]).map(syncPayloadToSong);
-      songs.value = restored;
-      const lookup = libraryStore.songLookup;
-      restored.forEach(song => {
-        if (!lookup.has(song.path) && song.path) {
-          libraryStore.setExtraSong(song);
-        }
-      });
-    } else if (isLxEngine.value && ctx.value.lxSourceId) {
-      await loadLxData(page, version);
-    } else {
-      await loadMfData(page, version);
-    }
-  } catch (e: any) {
-    showToast(`加载失败: ${e?.message || e}`, 'error');
-  } finally {
-    if (version === loadVersion) {
-      loading.value = false;
-    }
-    hasInitialLoad.value = true;
-  }
-
-  if (ctx.value?.rawData?.userPlaylistSongs && detailType.value === 'playlist') return;
-  if (version !== loadVersion) return;
-  if (isLxEngine.value) {
-    if (songs.value.some((s: LxSearchResultItem) => !s.img)) {
-      void fetchMissingLxCovers();
-    }
-  } else {
-    let signalBatchReady: (() => void) | null = null;
-    const batchReady = new Promise<void>(resolve => { signalBatchReady = resolve; });
-    void backfillMfTrackMeta(() => signalBatchReady?.());
-    if (songs.value.some((s: PluginSearchResult) => !s.coverUrl || !s.duration)) {
-      void fetchMissingMfCovers(batchReady);
-    }
-  }
-}
-
-// ==================== LX (落雪) 引擎数据加载 ====================
-
-async function loadLxData(page: number, version: number) {
-  if (!ctx.value?.lxSourceId) return;
-  const source = ctx.value.lxSourceId as LxSourceId;
-  const { type, rawData } = ctx.value;
-
-  if (type === 'artist') {
-    if (artistActiveTab.value === 'songs') {
-      const result = await lxSearch(source, title.value, page);
-      if (version !== loadVersion) return;
-      if (page === 1) songs.value = result.list;
-      else songs.value = [...songs.value, ...result.list];
-    } else if (artistActiveTab.value === 'albums') {
-      const albumResults = await lxCatalogSearch(source, title.value, 'album', page) as LxAlbumSearchResult[];
-      if (version !== loadVersion) return;
-      if (page === 1) albums.value = albumResults;
-      else albums.value = [...albums.value, ...albumResults];
-    }
-  } else if (type === 'album') {
-    let results = await lxGetAlbumSongs(source, rawData, page);
-    if (results.length === 0 && page === 1) {
-      console.warn(`[OnlineDetail] LX album direct API empty, falling back to search for "${title.value}"`);
-      const albumNameNorm = title.value.trim().toLowerCase();
-      const searchResult = await lxSearch(source, title.value, page);
-      results = searchResult.list.filter((s: LxSearchResultItem) => {
-        const songAlbumNorm = (s.albumName || '').trim().toLowerCase();
-        return songAlbumNorm === albumNameNorm || songAlbumNorm.includes(albumNameNorm) || albumNameNorm.includes(songAlbumNorm);
-      });
-      if (results.length === 0) {
-        results = searchResult.list;
-      }
-    }
-    if (version !== loadVersion) return;
-    if (page === 1) songs.value = results;
-    else songs.value = [...songs.value, ...results];
-  } else if (type === 'playlist') {
-    // lx 榜单（lx_toplist 兜底模块）：条目与 lx_search 结果同构，播放链路复用
-    if (rawData?._isTopList) {
-      const lxSource = String(rawData?._lxSource || rawData?.source || source);
-      const toplistId = String(rawData?.id ?? ctx.value?.platformId ?? '');
-      if (toplistId) {
-        if (page === 1) {
-          let allTracks: LxSearchResultItem[] = [];
-          let currentPage = 1;
-          const MAX_PAGES = 50;
-          while (currentPage <= MAX_PAGES) {
-            const { list, isEnd } = await lxToplistFetchTracks(lxSource, toplistId, currentPage);
-            if (version !== loadVersion) return;
-            if (list.length === 0) break;
-            allTracks = [...allTracks, ...list];
-            if (isEnd) break;
-            currentPage++;
-          }
-          songs.value = allTracks;
-        } else {
-          const { list } = await lxToplistFetchTracks(lxSource, toplistId, page);
-          if (version !== loadVersion) return;
-          songs.value = [...songs.value, ...list];
-        }
-        persistSheetCache();
-      }
-      return;
-    }
-    if (page === 1) {
-      let allTracks: LxSearchResultItem[] = [];
-      let currentPage = 1;
-      const MAX_PAGES = 50;
-      while (currentPage <= MAX_PAGES) {
-        const { list, isEnd } = await lxGetPlaylistTracks(source, rawData, currentPage);
-        if (version !== loadVersion) return;
-        if (list.length === 0) break;
-        allTracks = [...allTracks, ...list];
-        if (isEnd) break;
-        currentPage++;
-      }
-      songs.value = allTracks;
-    } else {
-      const { list } = await lxGetPlaylistTracks(source, rawData, page);
-      if (version !== loadVersion) return;
-      songs.value = [...songs.value, ...list];
-    }
-    if (songs.value.length === 0 && page === 1) {
-      console.warn(`[OnlineDetail] LX playlist direct API empty, falling back to search for "${title.value}"`);
-      const searchResult = await lxSearch(source, title.value, page);
-      if (version !== loadVersion) return;
-      songs.value = searchResult.list;
-    }
-    persistSheetCache();
-  }
-}
-
-// ==================== MusicFree 引擎数据加载 ====================
-
-async function loadMfData(page: number, version: number) {
-  if (!ctx.value) return;
-  const { type, rawData, pluginSource } = ctx.value;
-  if (!pluginSource) return;
-
-  if (type === 'artist') {
-    if (artistActiveTab.value === 'songs') {
-      const results = await pluginGetArtistWorks(pluginSource, rawData, page);
-      if (version !== loadVersion) return;
-      if (page === 1) songs.value = results;
-      else songs.value = [...songs.value, ...results];
-    } else if (artistActiveTab.value === 'albums') {
-      let albumResults = await pluginGetArtistAlbums(pluginSource, rawData, page);
-      if (albumResults.length === 0 && page === 1) {
-        console.warn(`[OnlineDetail] MF getArtistWorks('album') empty, trying pluginAlbumSearch for "${title.value}"`);
-        albumResults = await pluginAlbumSearch(pluginSource, title.value, page);
-      }
-      if (albumResults.length === 0 && page === 1) {
-        console.warn(`[OnlineDetail] MF pluginAlbumSearch empty, deriving albums from songs for "${title.value}"`);
-        const songResults = await pluginGetArtistWorks(pluginSource, rawData, page);
-        albumResults = deriveAlbumsFromMfSongs(songResults);
-      }
-      if (version !== loadVersion) return;
-      if (page === 1) albums.value = albumResults;
-      else albums.value = [...albums.value, ...albumResults];
-    }
-  } else if (type === 'album') {
-    const results = await pluginGetAlbumSongs(pluginSource, rawData, page);
-    if (version !== loadVersion) return;
-    if (page === 1) songs.value = results;
-    else songs.value = [...songs.value, ...results];
-  } else if (type === 'playlist') {
-    if (page === 1) {
-      let allSongs: PluginSearchResult[] = [];
-      let currentPage = 1;
-      const MAX_PAGES = 50;
-      while (currentPage <= MAX_PAGES) {
-        const { songs: pageSongs, isEnd } = await pluginGetPlaylistDetailWithEnd(pluginSource, rawData, currentPage);
-        if (version !== loadVersion) return;
-        if (pageSongs.length === 0) break;
-        allSongs = [...allSongs, ...pageSongs];
-        if (isEnd) break;
-        currentPage++;
-      }
-      songs.value = allSongs;
-    } else {
-      const results = await pluginGetPlaylistDetail(pluginSource, rawData, page);
-      if (version !== loadVersion) return;
-      songs.value = [...songs.value, ...results];
-    }
-    persistSheetCache();
-  }
-}
+const {
+  handleOnlineViewArtist,
+  handleOnlineViewAlbum,
+  handleAlbumClick,
+  handleUserPlaylistClick,
+} = useOnlineDetailDrilldown({
+  getCtx: () => ctx.value,
+  isUserMode: () => isUserMode.value,
+  isLxEngine: () => isLxEngine.value,
+  showToast,
+  pushDetail: (context) => pushDetail(context),
+  openHomeArtist,
+  openHomeAlbum,
+  viewedPlaylists,
+});
 
 async function handlePlayAll() {
   if (!ctx.value || currentSongs.value.length === 0) {
@@ -821,7 +387,7 @@ async function handlePlayAll() {
 
     if (isLxEngine.value) {
       for (const song of currentSongs.value) {
-        const lxItem = (song as any).rawData as LxSearchResultItem | undefined;
+        const lxItem = song.rawData as LxSearchResultItem | undefined;
         if (!lxItem) continue;
         cacheLxSong(lxItem);
         const dur = parseIntervalToSeconds(lxItem.interval);
@@ -849,8 +415,8 @@ async function handlePlayAll() {
     addSongsToQueue(currentSongs.value);
 
     await playSong(firstSong, { preserveQueue: true });
-  } catch (e: any) {
-    showToast(`播放失败: ${e?.message || e}`, 'error');
+  } catch (e: unknown) {
+    showToast(`播放失败: ${errorText(e)}`, 'error');
   }
 }
 
@@ -922,158 +488,6 @@ function captureState(): OnlineDetailStateCache {
   return state;
 }
 
-async function handleOnlineViewArtist(song: Song) {
-  if (!ctx.value) return;
-  const artistName = song.effective_artist_names?.[0] || song.artist_names?.[0] || song.artist || '';
-  if (!artistName || artistName === '未知歌手') {
-    showToast('当前歌曲缺少歌手信息', 'info');
-    return;
-  }
-
-  if (isUserMode.value) {
-    void openHomeArtist(artistName);
-    return;
-  }
-
-  try {
-    if (isLxEngine.value && ctx.value.lxSourceId) {
-      const source = ctx.value.lxSourceId as LxSourceId;
-      const results = await lxCatalogSearch(source, artistName, 'artist', 1) as LxArtistSearchResult[];
-      if (results.length === 0) {
-        showToast('未找到该歌手', 'info');
-        return;
-      }
-      const artist = results[0];
-      pushDetail({
-        type: 'artist',
-        title: artist.name,
-        subtitle: artist.songCount ? `${artist.songCount} 首歌曲` : '',
-        coverUrl: artist.avatarUrl,
-        pluginSource: ctx.value.pluginSource,
-        rawData: artist.rawData,
-        platformId: (artist as any).platformId || artist.id,
-        engineType: 'lx',
-        lxSourceId: ctx.value.lxSourceId,
-      });
-    } else {
-      if (!ctx.value.pluginSource) {
-        showToast('当前歌曲缺少歌手信息', 'info');
-        return;
-      }
-      const results = await pluginArtistSearch(ctx.value.pluginSource, artistName, 1);
-      if (results.length === 0) {
-        showToast('未找到该歌手', 'info');
-        return;
-      }
-      const artist = results[0];
-      pushDetail({
-        type: 'artist',
-        title: artist.name,
-        subtitle: artist.description || (artist.songCount ? `${artist.songCount} 首歌曲` : ''),
-        description: artist.description || '',
-        coverUrl: artist.avatarUrl,
-        pluginSource: ctx.value.pluginSource,
-        rawData: artist.rawData,
-        platformId: artist.platformId || artist.id,
-        engineType: 'musicfree',
-      });
-    }
-  } catch (e: any) {
-    showToast(`查看歌手失败: ${e?.message || e}`, 'error');
-  }
-}
-
-async function handleOnlineViewAlbum(song: Song) {
-  if (!ctx.value) return;
-  const albumName = song.album || '';
-  if (!albumName || albumName === '未知专辑') {
-    showToast('当前歌曲缺少专辑信息', 'info');
-    return;
-  }
-
-  if (isUserMode.value) {
-    void openHomeAlbum(getSongAlbumKey(song));
-    return;
-  }
-
-  try {
-    if (isLxEngine.value && ctx.value.lxSourceId) {
-      const source = ctx.value.lxSourceId as LxSourceId;
-      const results = await lxCatalogSearch(source, albumName, 'album', 1) as LxAlbumSearchResult[];
-      if (results.length === 0) {
-        showToast('未找到该专辑', 'info');
-        return;
-      }
-      const album = results[0];
-      pushDetail({
-        type: 'album',
-        title: album.name,
-        subtitle: album.artist,
-        coverUrl: album.coverUrl,
-        pluginSource: ctx.value.pluginSource,
-        rawData: album.rawData,
-        platformId: (album as any).platformId || album.id,
-        engineType: 'lx',
-        lxSourceId: ctx.value.lxSourceId,
-      });
-    } else {
-      if (!ctx.value.pluginSource) {
-        showToast('当前歌曲缺少专辑信息', 'info');
-        return;
-      }
-      const results = await pluginAlbumSearch(ctx.value.pluginSource, albumName, 1);
-      if (results.length === 0) {
-        showToast('未找到该专辑', 'info');
-        return;
-      }
-      const album = results[0];
-      pushDetail({
-        type: 'album',
-        title: album.name,
-        subtitle: album.artist,
-        coverUrl: album.coverUrl,
-        pluginSource: ctx.value.pluginSource,
-        rawData: album.rawData,
-        platformId: album.platformId || album.id,
-        engineType: 'musicfree',
-      });
-    }
-  } catch (e: any) {
-    showToast(`查看专辑失败: ${e?.message || e}`, 'error');
-  }
-}
-
-function handleAlbumClick(album: any) {
-  if (!ctx.value) return;
-  if (!ctx.value.pluginSource) return;
-  const isLx = isLxEngine.value && ctx.value.lxSourceId;
-  pushDetail({
-    type: 'album',
-    title: album.name,
-    subtitle: album.artist,
-    coverUrl: album.coverUrl,
-    pluginSource: ctx.value.pluginSource,
-    rawData: album.rawData,
-    platformId: album.platformId || album.id,
-    ...(isLx ? { engineType: 'lx' as const, lxSourceId: ctx.value.lxSourceId } : { engineType: 'musicfree' as const }),
-  });
-}
-
-function handleUserPlaylistClick(playlistId: string) {
-  const playlist = viewedPlaylists.value.find(p => p.id === playlistId);
-  if (!playlist) return;
-  const songs = playlist.songs ?? [];
-  pushDetail({
-    type: 'playlist',
-    title: playlist.name,
-    subtitle: `${songs.length} 首歌曲`,
-    coverUrl: playlist.cloudCoverUrl || firstRemoteSongCover(songs) || '',
-    engineType: 'musicfree',
-    rawData: { userPlaylistSongs: songs },
-    platformId: playlist.id,
-  });
-}
-
 function handleBack() {
   if (onlineDetailStore.canPopDetail()) {
     const frame = onlineDetailStore.popDetail();
@@ -1111,10 +525,8 @@ onMounted(() => {
 });
 
 function cancelPendingTasks() {
-  loadVersion += 1;
-  mfCoverFetchVersion += 1;
-  lxCoverFetchVersion += 1;
-  mfMetaFetchVersion += 1;
+  cancelDataLoads();
+  cancelCoverFetches();
 }
 
 function resetContentState() {
@@ -1150,10 +562,13 @@ function restoreFrame(state: OnlineDetailStateCache) {
   void nextTick(() => { restoringArtistState = false; });
   pendingScrollTop = state.scrollTop;
   if (isLxEngine.value) {
-    if (songs.value.some((s: LxSearchResultItem) => !s.img)) {
+    if (songs.value.some((s) => !(s as LxSearchResultItem).img)) {
       void fetchMissingLxCovers();
     }
-  } else if (songs.value.some((s: PluginSearchResult) => !s.coverUrl || !s.duration)) {
+  } else if (songs.value.some((s) => {
+    const mf = s as PluginSearchResult;
+    return !mf.coverUrl || !mf.duration;
+  })) {
     void fetchMissingMfCovers();
   }
 }
@@ -1211,6 +626,7 @@ watch(
   },
   { immediate: true },
 );
+
 </script>
 
 <template>
