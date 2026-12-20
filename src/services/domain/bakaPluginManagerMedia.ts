@@ -318,8 +318,8 @@ export class BakaPluginMedia extends BakaPluginCore {
       if (isQqMusicPluginSource(source, item.platform)) {
         const hostMedia = await qqHostResolveMediaUrl({
           id: musicItem.id,
-          songmid: musicItem.songmid,
-          mediaMid: (musicItem as any).media_mid || (musicItem as any).strMediaMid || (musicItem as any).str_media_mid,
+          songmid: typeof musicItem.songmid === 'number' ? String(musicItem.songmid) : musicItem.songmid,
+          mediaMid: musicItem.media_mid || musicItem.strMediaMid || musicItem.str_media_mid,
           quality,
         }).catch(() => null);
         if (hostMedia) {

@@ -17,6 +17,9 @@ export interface PluginRawItem {
   hash?: string | null;
   audioId?: string | number | null;
   audio_id?: string | number | null;
+  media_mid?: string | null;
+  strMediaMid?: string | null;
+  str_media_mid?: string | null;
   artistId?: string | number | null;
   singerId?: string | number | null;
   albumCount?: number | string | null;
@@ -47,7 +50,13 @@ export interface PluginRawItem {
   coverUrl?: string | null;
   cover_url?: string | null;
   coverImg?: string | null;
+  coverImgUrl?: string | null;
+  albumPic?: string | null;
+  picture?: string | null;
+  author?: string | null;
   img?: string | null;
+  imgurl?: string | null;
+  imgUrl?: string | null;
   pic?: string | null;
   picurl?: string | null;
   picUrl?: string | null;
@@ -55,6 +64,14 @@ export interface PluginRawItem {
   durationMs?: number | null;
   interval?: string | number | null;
   dt?: number | string | null;
+  time?: string | number | null;
+  length?: string | number | null;
+  dur?: string | number | null;
+  len?: string | number | null;
+  timelength?: string | number | null;
+  songTime?: string | number | null;
+  durationSeconds?: number | null;
+  intervalSeconds?: number | null;
   playCount?: number | null;
   playcount?: number | null;
   trackCount?: number | null;
@@ -75,6 +92,7 @@ export interface PluginRawItem {
   raw?: PluginRawItem;
   song?: PluginRawItem;
   music?: PluginRawItem;
+  musicInfo?: PluginRawItem;
   data?: PluginRawItem;
   detail?: PluginRawItem;
   songInfo?: PluginRawItem;

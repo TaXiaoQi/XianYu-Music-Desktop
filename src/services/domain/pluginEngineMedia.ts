@@ -222,11 +222,11 @@ async function runPluginGetMusicInfo(
   if (!result || typeof result !== 'object') {
     // QQ 系插件取链后端不可用时（musicUrl 全档 E_API_500 / 歌曲级错误），
     // 宿主直接用 song_id 走签名 vkey 取免费档直链，保证能播。
-    if (isQqMusicPluginSource(source, musicItem.platform)) {
+    if (isQqMusicPluginSource(source, musicItem.platform ?? undefined)) {
       const hostMedia = await qqHostResolveMediaUrl({
         id: musicItem.id,
-        songmid: musicItem.songmid,
-        mediaMid: (musicItem as any).media_mid || (musicItem as any).strMediaMid || (musicItem as any).str_media_mid,
+        songmid: typeof musicItem.songmid === 'number' ? String(musicItem.songmid) : musicItem.songmid,
+        mediaMid: musicItem.media_mid || musicItem.strMediaMid || musicItem.str_media_mid,
         quality,
       }).catch(() => null);
       if (hostMedia) {

@@ -531,15 +531,15 @@ export async function mfGetArtistAlbums(
     const covers = await extractCoverUrls(list);
     return list.map((item, i) => {
       resetMediaItem(item, source.name);
-      const id = item.id || item.albumId || '';
+      const id = String(item.id || item.albumId || '');
       const name = stripHtmlTags(item.title || item.name || item.album || '');
       const artist = extractArtist(item);
       return {
         id,
         name,
         artist,
-        coverUrl: covers[i],
-        platform: item.platform || source.name,
+        coverUrl: covers[i] || '',
+        platform: String(item.platform || source.name),
         platformId: id,
         pluginId: source.id,
         rawData: item,

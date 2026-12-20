@@ -1,24 +1,27 @@
 import type { PluginPlaylistSearchResult, PluginSearchResult, PluginSource, QualityKey } from '../../types';
 import { qualityKeyToBakaPluginQuality } from '../../types';
 import { extractNeteasePicId, neteasePicIdToUrl, normalizeKuwoCoverUrl } from '../../utils/coverUrl';
+import { asRawRecord, type PluginRawItem } from './pluginRawData';
 
 export const stripHtmlTags = (str: unknown): string => {
   if (!str || typeof str !== 'string') return '';
   return str.replace(/<[^>]*>/g, '');
 };
 
-const extractCoverFromNode = (node: any): string => {
+const extractCoverFromNode = (node: PluginRawItem): string => {
   if (!node || typeof node !== 'object') return '';
   const raw = node.rawData || node.raw || node;
-  let url =
+  let url: unknown =
     node.artwork || node.cover || node.coverImg || node.coverUrl || node.cover_url || node.pic || node.picurl || node.img || node.imgurl || node.imgUrl || node.albumPic || node.picture ||
     raw.artwork || raw.cover || raw.coverImg || raw.coverUrl || raw.cover_url || raw.pic || raw.picurl || raw.img || raw.imgurl || raw.imgUrl || raw.albumPic || raw.picture || '';
 
   if (url && typeof url !== 'string') url = '';
 
+  const nodeAlbum = node.album && typeof node.album === 'object' ? node.album : undefined;
+  const rawAlbum = raw.album && typeof raw.album === 'object' ? raw.album : undefined;
   if (!url && (node.al?.picUrl || raw.al?.picUrl)) url = node.al?.picUrl || raw.al?.picUrl;
-  if (!url && (node.album?.picUrl || raw.album?.picUrl)) url = node.album?.picUrl || raw.album?.picUrl;
-  if (!url && (node.album?.blurPicUrl || raw.album?.blurPicUrl)) url = node.album?.blurPicUrl || raw.album?.blurPicUrl;
+  if (!url && (nodeAlbum?.picUrl || rawAlbum?.picUrl)) url = nodeAlbum?.picUrl || rawAlbum?.picUrl;
+  if (!url && (nodeAlbum?.blurPicUrl || rawAlbum?.blurPicUrl)) url = nodeAlbum?.blurPicUrl || rawAlbum?.blurPicUrl;
   if (!url && (node.coverImgUrl || raw.coverImgUrl)) url = node.coverImgUrl || raw.coverImgUrl;
   if (!url && (node.picUrl || raw.picUrl)) url = node.picUrl || raw.picUrl;
 
@@ -29,26 +32,29 @@ const extractCoverFromNode = (node: any): string => {
   return typeof url === 'string' ? url : '';
 };
 
-const NESTED_ITEM_KEYS = ['song', 'data', 'music', 'musicInfo', 'detail'];
+const NESTED_ITEM_KEYS = ['song', 'data', 'music', 'musicInfo', 'detail'] as const;
 
-export const extractCoverUrl = async (item: any): Promise<string> => extractCoverUrlBuiltin(item);
+export const extractCoverUrl = async (item: unknown): Promise<string> => extractCoverUrlBuiltin(item);
 
 // 列表边界批量取封面：内置纯同步实现，逐项执行
-export const extractCoverUrls = async (items: any[]): Promise<string[]> =>
+export const extractCoverUrls = async (items: unknown[]): Promise<string[]> =>
   items.map(item => extractCoverUrlBuiltin(item));
 
-const extractCoverUrlBuiltin = (item: any): string => {
-  if (!item || typeof item !== 'object') return '';
-  let url = extractCoverFromNode(item);
+const extractCoverUrlBuiltin = (item: unknown): string => {
+  const record = asRawRecord(item) as PluginRawItem | null;
+  if (!record) return '';
+  let url = extractCoverFromNode(record);
   for (const k of NESTED_ITEM_KEYS) {
-    if (!url && item[k] && typeof item[k] === 'object') {
-      url = extractCoverFromNode(item[k]);
+    const nested = record[k];
+    if (!url && nested && typeof nested === 'object') {
+      url = extractCoverFromNode(nested as PluginRawItem);
     }
   }
-  if (!url && item.rawData && typeof item.rawData === 'object') {
+  if (!url && record.rawData && typeof record.rawData === 'object') {
     for (const k of NESTED_ITEM_KEYS) {
-      if (item.rawData[k] && typeof item.rawData[k] === 'object') {
-        url = extractCoverFromNode(item.rawData[k]);
+      const nested = record.rawData[k];
+      if (nested && typeof nested === 'object') {
+        url = extractCoverFromNode(nested as PluginRawItem);
         if (url) break;
       }
     }
@@ -62,7 +68,7 @@ const extractCoverUrlBuiltin = (item: any): string => {
   return typeof url === 'string' ? url : '';
 };
 
-export const resetMediaItem = (mediaItem: any, pluginName: string): any => {
+export const resetMediaItem = (mediaItem: PluginRawItem, pluginName: string): PluginRawItem => {
   if (!mediaItem) return mediaItem;
   return {
     ...mediaItem,
@@ -74,13 +80,14 @@ export const qualityKeyToPluginString = (quality: QualityKey): string => (
   qualityKeyToBakaPluginQuality(quality)
 );
 
-export const toPluginSearchResult = async (item: any, source: PluginSource): Promise<PluginSearchResult> => {
-  return buildPluginSearchResult(item, source, await extractCoverUrl(item));
+export const toPluginSearchResult = async (item: unknown, source: PluginSource): Promise<PluginSearchResult> => {
+  const record = (asRawRecord(item) ?? {}) as PluginRawItem;
+  return buildPluginSearchResult(record, source, await extractCoverUrl(record));
 };
 
 // 列表边界批量组装：封面一次 call_many 批量预取后再逐项组装，避免逐项 IPC
 export const toPluginSearchResults = async (
-  list: any[],
+  list: PluginRawItem[],
   source: PluginSource,
 ): Promise<PluginSearchResult[]> => {
   if (!Array.isArray(list) || list.length === 0) return [];
@@ -89,11 +96,11 @@ export const toPluginSearchResults = async (
 };
 
 const buildPluginSearchResult = (
-  item: any,
+  item: PluginRawItem,
   source: PluginSource,
   coverUrl: string,
 ): PluginSearchResult => {
-  const id = item.id || item.songId || item.musicId || '';
+  const id = String(item.id || item.songId || item.musicId || '');
   const title = stripHtmlTags(item.title || item.name || item.songname || '');
   const artist = extractArtist(item);
   const album = extractAlbum(item);
@@ -106,26 +113,26 @@ const buildPluginSearchResult = (
     album,
     coverUrl,
     duration,
-    platform: item.platform || source.name,
+    platform: String(item.platform || source.name),
     platformId: id,
     pluginId: source.id,
     rawData: item,
   };
 };
 
-export const extractArtist = (item: any): string => {
+export const extractArtist = (item: PluginRawItem): string => {
   if (item.artist && typeof item.artist === 'string') return stripHtmlTags(item.artist);
   if (item.singer && typeof item.singer === 'string') return stripHtmlTags(item.singer);
   if (Array.isArray(item.artists)) {
-    return stripHtmlTags(item.artists.map((a: any) => typeof a === 'string' ? a : (a?.name || '')).filter(Boolean).join('/'));
+    return stripHtmlTags(item.artists.map((a) => typeof a === 'string' ? a : (a?.name || '')).filter(Boolean).join('/'));
   }
   if (Array.isArray(item.ar)) {
-    return stripHtmlTags(item.ar.map((a: any) => a?.name || '').filter(Boolean).join('/'));
+    return stripHtmlTags(item.ar.map((a) => a?.name || '').filter(Boolean).join('/'));
   }
   return '';
 };
 
-export const extractAlbum = (item: any): string => {
+export const extractAlbum = (item: PluginRawItem): string => {
   if (typeof item.album === 'string') return stripHtmlTags(item.album);
   if (item.album?.name) return stripHtmlTags(item.album.name);
   if (item.albumName) return stripHtmlTags(item.albumName);
@@ -133,7 +140,7 @@ export const extractAlbum = (item: any): string => {
   return '';
 };
 
-export const parseDuration = (val: any): number => {
+export const parseDuration = (val: unknown): number => {
   if (val === null || val === undefined || val === '') return 0;
   if (typeof val === 'number') {
     if (!Number.isFinite(val) || val <= 0) return 0;
@@ -161,11 +168,14 @@ export const parseDuration = (val: any): number => {
   return 0;
 };
 
-export const extractDurationMs = (item: any): number => {
-  if (!item || typeof item !== 'object') return 0;
-  const targets = [item, item.rawData, item.raw, item.song, item.music, item.data, item.detail].filter(Boolean);
+export const extractDurationMs = (item: unknown): number => {
+  const record = asRawRecord(item) as PluginRawItem | null;
+  if (!record) return 0;
+  const targets = [record, record.rawData, record.raw, record.song, record.music, record.data, record.detail]
+    .filter(Boolean) as PluginRawItem[];
 
   for (const t of targets) {
+    const albumRecord = t.album && typeof t.album === 'object' ? t.album : undefined;
     const candidates = [
       t.duration,
       t.durationMs,
@@ -180,8 +190,8 @@ export const extractDurationMs = (item: any): number => {
       t.durationSeconds,
       t.intervalSeconds,
       t.al?.dt,
-      t.album?.dt,
-      t.album?.duration,
+      albumRecord?.dt,
+      albumRecord?.duration,
       t.song?.duration,
       t.music?.duration,
       t.data?.duration,
@@ -199,20 +209,21 @@ export const extractDurationMs = (item: any): number => {
   return 0;
 };
 
-export const extractArtistAvatarUrl = async (item: any): Promise<string> => {
-  if (!item || typeof item !== 'object') return '';
+export const extractArtistAvatarUrl = async (item: unknown): Promise<string> => {
+  const record = asRawRecord(item);
+  if (!record) return '';
   const candidates = [
     'avatarUrl', 'avatar', 'avatar_url', 'picUrl', 'pic_url', 'pic',
     'img1v1Url', 'img1v1', 'headUrl', 'head_url', 'face', 'artistPic',
     'artist_pic', 'coverUrl', 'cover', 'img',
   ];
   for (const key of candidates) {
-    const v = item[key];
+    const v = record[key];
     if (typeof v === 'string' && v) return v;
   }
   for (const key of candidates) {
-    const inner = item[key];
-    if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+    const inner = asRawRecord(record[key]);
+    if (inner) {
       const url =
         (typeof inner.url === 'string' && inner.url)
         || (typeof inner.picUrl === 'string' && inner.picUrl)
@@ -223,23 +234,26 @@ export const extractArtistAvatarUrl = async (item: any): Promise<string> => {
   return extractCoverUrl(item);
 };
 
-export const extractIsEnd = (result: any): boolean | undefined => {
-  if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;
-  if (typeof result.isEnd === 'boolean') return result.isEnd;
-  if (typeof result.is_end === 'boolean') return result.is_end;
-  for (const key of Object.keys(result)) {
-    const v = result[key];
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      if (typeof v.isEnd === 'boolean') return v.isEnd;
-      if (typeof v.is_end === 'boolean') return v.is_end;
+export const extractIsEnd = (result: unknown): boolean | undefined => {
+  const record = asRawRecord(result);
+  if (!record) return undefined;
+  if (typeof record.isEnd === 'boolean') return record.isEnd;
+  if (typeof record.is_end === 'boolean') return record.is_end;
+  for (const key of Object.keys(record)) {
+    const nested = asRawRecord(record[key]);
+    if (nested) {
+      if (typeof nested.isEnd === 'boolean') return nested.isEnd;
+      if (typeof nested.is_end === 'boolean') return nested.is_end;
     }
   }
   return undefined;
 };
 
-export const extractResultList = (result: any): any[] => {
+export const extractResultList = (result: unknown): PluginRawItem[] => {
   if (!result) return [];
-  if (Array.isArray(result)) return result;
+  if (Array.isArray(result)) return result as PluginRawItem[];
+  const record = asRawRecord(result);
+  if (!record) return [];
 
   const songFields = [
     'musicList', 'musiclist', 'songList', 'songlist', 'song_list',
@@ -247,16 +261,13 @@ export const extractResultList = (result: any): any[] => {
     'sheetList', 'sheetlist', 'playlists', 'playlist',
   ];
   for (const field of songFields) {
-    const val = result[field];
-    if (Array.isArray(val) && val.length > 0) return val;
+    const val = record[field];
+    if (Array.isArray(val) && val.length > 0) return val as PluginRawItem[];
   }
   for (const field of songFields) {
-    if (
-      result[field]
-      && typeof result[field] === 'object'
-      && !Array.isArray(result[field])
-    ) {
-      const inner = extractResultList(result[field]);
+    const val = record[field];
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const inner = extractResultList(val);
       if (inner.length > 0) return inner;
     }
   }
@@ -264,21 +275,24 @@ export const extractResultList = (result: any): any[] => {
 };
 
 export const flattenTopListCategories = async (
-  topLists: any,
+  topLists: unknown,
   source: PluginSource,
 ): Promise<PluginPlaylistSearchResult[]> => {
   if (!Array.isArray(topLists)) return [];
 
   // 先收集需要取封面的条目，一次 call_many 批量预取，再按原顺序组装
-  type CoverRow = { item: any; categoryTitle: string; standalone: boolean };
+  type CoverRow = { item: PluginRawItem; categoryTitle: string; standalone: boolean };
   const rows: CoverRow[] = [];
   for (const category of topLists) {
-    if (category?.data && Array.isArray(category.data)) {
-      for (const item of category.data) {
-        rows.push({ item, categoryTitle: category.title || '', standalone: false });
+    const record = asRawRecord(category);
+    if (!record) continue;
+    if (Array.isArray(record.data)) {
+      const categoryTitle = typeof record.title === 'string' ? record.title : '';
+      for (const item of record.data) {
+        rows.push({ item: (item ?? {}) as PluginRawItem, categoryTitle, standalone: false });
       }
-    } else if (category && typeof category === 'object') {
-      rows.push({ item: category, categoryTitle: '', standalone: true });
+    } else {
+      rows.push({ item: record as PluginRawItem, categoryTitle: '', standalone: true });
     }
   }
   const covers = await extractCoverUrls(rows.map(row => row.item));
@@ -292,9 +306,9 @@ export const flattenTopListCategories = async (
     return {
       id: String(item.id || ''),
       title: stripHtmlTags(item.title || item.name || ''),
-      coverUrl,
-      playCount: item.playCount ?? item.playcount,
-      trackCount: item.trackCount ?? item.trackcount,
+      coverUrl: coverUrl || '',
+      playCount: item.playCount ?? item.playcount ?? undefined,
+      trackCount: item.trackCount ?? item.trackcount ?? undefined,
       artist,
       platform: source.name,
       platformId: String(item.id || ''),
