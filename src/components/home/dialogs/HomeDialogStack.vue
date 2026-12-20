@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent } from 'vue';
 
 import type { Song } from '../../../types';
 
-type DialogAction = (...args: any[]) => void;
+type VoidAction = () => void | Promise<void>;
 
 const ModernModal = defineAsyncComponent(() => import('../../common/ModernModal.vue'));
 const ModernInputModal = defineAsyncComponent(() => import('../../common/ModernInputModal.vue'));
@@ -16,8 +16,8 @@ interface HomeDialogProps {
 
   moveModalVisible: boolean;
   moveCandidateCount: number;
-  closeMoveModal: DialogAction;
-  applyMoveSelection: DialogAction;
+  closeMoveModal: VoidAction;
+  applyMoveSelection: (targetFolder: string, folderName: string) => void | Promise<void>;
 
   songMenuVisible: boolean;
   songMenuX: number;
@@ -28,39 +28,39 @@ interface HomeDialogProps {
   songMenuManageMode: boolean;
   songMenuOnlineSearch: boolean;
   songMenuResolvedPath: string | undefined;
-  closeSongMenu: DialogAction;
-  menuAddToPlaylist: DialogAction;
-  menuDeleteOnDisk: DialogAction;
-  menuViewOnlineArtist: DialogAction;
-  menuViewOnlineAlbum: DialogAction;
+  closeSongMenu: VoidAction;
+  menuAddToPlaylist: (song: Song) => void | Promise<void>;
+  menuDeleteOnDisk: (song: Song) => void | Promise<void>;
+  menuViewOnlineArtist: (song: Song) => void | Promise<void>;
+  menuViewOnlineAlbum: (song: Song) => void | Promise<void>;
 
   confirmVisible: boolean;
   confirmHeading: string;
   confirmBody: string;
   confirmLabel: string;
-  runConfirm: DialogAction;
-  cancelConfirm: DialogAction;
+  runConfirm: VoidAction;
+  cancelConfirm: VoidAction;
 
   songDeleteVisible: boolean;
   songDeleteTarget: Song | null;
-  syncSongDeleteVisible: DialogAction;
-  runSongDiskDelete: DialogAction;
+  syncSongDeleteVisible: (visible: boolean) => void;
+  runSongDiskDelete: VoidAction;
 
   folderDeleteVisible: boolean;
   folderDeletePath: string;
-  syncFolderDeleteVisible: DialogAction;
-  runFolderDelete: DialogAction;
+  syncFolderDeleteVisible: (visible: boolean) => void;
+  runFolderDelete: VoidAction;
 
   createFolderVisible: boolean;
-  cancelCreateFolder: DialogAction;
-  runCreateFolder: DialogAction;
+  cancelCreateFolder: VoidAction;
+  runCreateFolder: (folderName: string) => void | Promise<void>;
 
   renameVisible: boolean;
   renameTargetId: string;
   renameSeedName: string;
   renameSeedCover: string | undefined;
-  cancelRename: DialogAction;
-  runRename: DialogAction;
+  cancelRename: VoidAction;
+  runRename: (payload: { name: string; coverPath: string | null }) => void | Promise<void>;
 }
 
 const props = defineProps<HomeDialogProps>();

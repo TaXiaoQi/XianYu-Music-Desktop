@@ -81,7 +81,7 @@ const handleFavoriteCollectionClick = (entry: FavoriteCollectionEntry) => {
     return;
   }
   void openHomePlaylist(playlist.id);
-  handleSidebarPlaylistClick(undefined as any, playlist.id);
+  handleSidebarPlaylistClick(undefined as unknown as MouseEvent, playlist.id);
 };
 
 const handleRemoveFavoriteCollection = (key: string) => {

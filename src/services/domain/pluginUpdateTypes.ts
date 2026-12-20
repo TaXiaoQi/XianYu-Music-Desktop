@@ -1,5 +1,6 @@
 import type { PluginSource } from '../../types';
 import type { pluginApi } from '../tauri/pluginApi';
+import type { PluginInstance } from './pluginEngineBase';
 
 export interface PluginUpdateCheckResult {
   hasUpdate: boolean;
@@ -10,7 +11,7 @@ export interface PluginUpdateCheckResult {
 }
 
 export interface PluginUpdateServiceDeps {
-  ensurePluginInstance: (source: PluginSource) => Promise<{ instance: any } | null>;
+  ensurePluginInstance: (source: PluginSource) => Promise<PluginInstance | null>;
   loadPluginFromScript: (script: string, filePath: string) => Promise<PluginSource | null>;
   getStoredPlugins: () => PluginSource[];
   getSubscriptions: () => Array<{ id: string; url: string; name?: string }>;

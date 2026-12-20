@@ -9,6 +9,7 @@ import { useLibraryStore } from '../../features/library/store';
 import { useToast } from '../../composables/toast';
 import { errorText } from '../../services/tauri/invoke';
 import { cacheLxSong } from '../../services/domain/lxSongCache';
+import { asRawRecord } from '../../services/domain/pluginRawData';
 import {
   diffPlaylistWithSource,
   hasPlaylistSource,
@@ -133,24 +134,26 @@ const handleSourceSyncCancel = () => {
 };
 
 const cacheNewLxSong = (song: Song) => {
-  const raw = song.rawData as any;
-  if (raw && raw.source && raw.songmid) {
+  const raw = asRawRecord(song.rawData);
+  if (raw && typeof raw.source === 'string' && raw.source && raw.songmid) {
     cacheLxSong({
-      name: raw.name || song.name,
-      singer: raw.singer || song.artist,
+      name: String(raw.name || song.name),
+      singer: String(raw.singer || song.artist),
       albumName: song.album || '',
       albumId: '',
-      songmid: raw.songmid,
+      songmid: String(raw.songmid),
       source: raw.source,
-      interval: raw.interval || '',
+      interval: String(raw.interval || ''),
       img: song.cover_thumb_path || null,
       types: [],
       _types: {},
-      hash: raw.hash,
-      strMediaMid: raw.strMediaMid,
-      songId: raw.songId,
-      albumMid: raw.albumMid,
-    });
+      hash: raw.hash != null ? String(raw.hash) : undefined,
+      strMediaMid: raw.strMediaMid != null ? String(raw.strMediaMid) : undefined,
+      songId: typeof raw.songId === 'string' || typeof raw.songId === 'number'
+        ? raw.songId
+        : undefined,
+      albumMid: raw.albumMid != null ? String(raw.albumMid) : undefined,
+    } as unknown as Parameters<typeof cacheLxSong>[0]);
   }
 };
 

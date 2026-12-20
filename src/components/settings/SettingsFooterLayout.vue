@@ -21,7 +21,7 @@ import {
   normalizeFooterLayout,
   type FooterPreviewSlot,
 } from '../../features/settings/footerItems';
-import type { DownloadQuality, FooterItemKey, FooterLayoutSettings, QualityKey } from '../../types';
+import type { DownloadQuality, FooterItemKey, FooterLayoutSettings, QualityKey, Song } from '../../types';
 import FooterControlIcon from '../layout/FooterControlIcon.vue';
 import FooterControlItem from '../layout/FooterControlItem.vue';
 import SettingHint from './SettingHint.vue';
@@ -40,10 +40,17 @@ const RIGHT_SLOTS: FooterPreviewSlot[] = ['right-0', 'right-1', 'right-2', 'righ
 
 const getItemLabel = (key: FooterItemKey | null) => key ? getFooterItemMeta(key)?.label ?? key : '';
 
-const previewCurrentSong = ref<any>({
+const previewCurrentSong = ref<Song>({
   title: 'I\'m leaving home',
   name: 'I\'m leaving home',
   artist: 'Coastline',
+  artist_names: ['Coastline'],
+  effective_artist_names: ['Coastline'],
+  album: '',
+  album_artist: 'Coastline',
+  album_key: '-Coastline',
+  is_various_artists_album: false,
+  collapse_artist_credits: false,
   path: 'preview://footer',
   duration: 225,
 });

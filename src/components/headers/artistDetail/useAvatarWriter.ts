@@ -21,6 +21,7 @@ export interface TagWriteProgress {
   skippedReadonly: number;
   skippedMissing: number;
   done: boolean;
+  error?: string;
 }
 
 const blankProgress = (taskId: string): TagWriteProgress => ({
@@ -127,7 +128,7 @@ export function useAvatarWriter(target: () => ArtistCatalogItem | undefined) {
   };
 
   onMounted(async () => {
-    const stop = await listen<any>('artist-avatar:write-tags-progress', (event) => {
+    const stop = await listen<TagWriteProgress>('artist-avatar:write-tags-progress', (event) => {
       const payload = event.payload;
       if (!runningTaskId || payload.taskId !== runningTaskId) return;
 

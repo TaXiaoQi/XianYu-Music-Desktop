@@ -4,6 +4,7 @@ import { normalizeCommandError, tauriInvoke } from "../services/tauri/invoke";
 import { getAuthBaseUrl, signedRequest } from "../services/auth/authService";
 import { getDeviceId } from "../services/domain/usageStats";
 import { assertSafeOutboundUrl } from "./urlGuard";
+import { asRawRecord } from "../services/domain/pluginRawData";
 
 const VERSION_PATTERN = /\d+(?:\.\d+)+/;
 
@@ -72,7 +73,7 @@ export async function fetchLatestRelease(
     owner: string,
     repo: string,
 ): Promise<ReleaseInfo> {
-    let payload: any;
+    let payload: unknown;
 
     if (isTauri()) {
         try {
@@ -95,8 +96,9 @@ export async function fetchLatestRelease(
         }
         payload = await response.json();
     }
+    const release = asRawRecord(payload);
     const versionSource =
-        typeof payload.tag_name === "string" ? payload.tag_name : payload.name;
+        typeof release?.tag_name === "string" ? release.tag_name : release?.name;
     const version =
         typeof versionSource === "string" ? extractVersion(versionSource) : "";
 
@@ -106,14 +108,14 @@ export async function fetchLatestRelease(
     return {
         version,
         url:
-            typeof payload.html_url === "string"
-                ? payload.html_url
+            typeof release?.html_url === "string"
+                ? release.html_url
                 : `https://github.com/${owner}/${repo}/releases`,
         publishedAt:
-            typeof payload.published_at === "string"
-                ? payload.published_at
+            typeof release?.published_at === "string"
+                ? release.published_at
                 : undefined,
-        notes: typeof payload.body === "string" ? payload.body : undefined,
+        notes: typeof release?.body === "string" ? release.body : undefined,
         source: "github",
     };
 }

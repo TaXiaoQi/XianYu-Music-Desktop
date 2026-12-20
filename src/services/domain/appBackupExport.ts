@@ -25,6 +25,7 @@ import {
   BACKUP_DESKTOP_SETTING_SLOT,
 } from './appBackupTypes';
 import { errorText } from '../tauri/invoke';
+import { asRawRecord } from './pluginRawData';
 
 function log(_msg: string) {
 }
@@ -264,20 +265,23 @@ async function encryptBackupJson(json: string, password: string): Promise<string
 
 /** 解密加密备份外壳，返回内部备份 JSON 字符串；密码错误抛异常 */
 export async function decryptBackupJson(raw: unknown, password: string): Promise<string> {
-  let parsed: any;
+  let parsed: unknown;
   try {
     parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
   } catch {
     throw new Error('备份文件不是有效的 JSON');
   }
-  if (!parsed || parsed.encrypted !== true || typeof parsed.data !== 'string' || typeof parsed.iv !== 'string') {
+  const root = asRawRecord(parsed);
+  const iv = root?.iv;
+  const data = root?.data;
+  if (!root || root.encrypted !== true || typeof data !== 'string' || typeof iv !== 'string') {
     throw new Error('不是有效的加密备份文件');
   }
   const key = await aesKeyFor(password);
   const pt = await globalThis.crypto.subtle.decrypt(
-    { name: 'AES-CBC', iv: bytesFromB64(parsed.iv) },
+    { name: 'AES-CBC', iv: bytesFromB64(iv) },
     key,
-    bytesFromB64(parsed.data),
+    bytesFromB64(data),
   );
   return new TextDecoder().decode(pt);
 }

@@ -56,6 +56,7 @@
 
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from "vue";
+import type { SongTableHandle } from '../composables/useSongDrag';
 import type { Song as MusicTrack } from "../types";
 import { useAddToPlaylistDialog } from "../features/collections/addToPlaylistDialog";
 import { useLibraryCollections } from "../features/collections/useLibraryCollections";
@@ -93,7 +94,7 @@ const { clearHistory: wipeAllPlayRecords } = useLibraryCollections();
 // ---------- 视图状态 ----------
 const batchModeEnabled = ref(false);
 const checkedSongPaths = ref<Set<string>>(new Set());
-const tableRef = ref<any>(null);
+const tableRef = ref<SongTableHandle | null>(null);
 const confirmDialogShown = ref(false);
 const confirmDialogText = ref("");
 const pendingConfirmAction = ref<() => void>(() => {});

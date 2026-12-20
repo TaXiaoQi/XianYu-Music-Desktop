@@ -1,6 +1,7 @@
 import type { LxSourceId } from '../services/domain/lxMusicSdk';
 import { getStoredPlugins, pluginsVersion, readPluginIdAliases } from '../services/domain/pluginEngine';
 import type { PluginSource } from '../types';
+import { asRawRecord } from '../services/domain/pluginRawData';
 
 export const isRemoteSong = (song: { path?: string; source_type?: string } | null | undefined) =>
   song?.source_type === 'remote' || song?.path?.startsWith('remote://') === true;
@@ -193,12 +194,13 @@ const findEnabledLxPluginForSource = (lxSource: string): PluginSource | null => 
 };
 
 export const getSongSourceTag = (
-  song: { path?: string; source_type?: string; plugin_id?: string; rawData?: any } | null | undefined,
+  song: { path?: string; source_type?: string; plugin_id?: string; rawData?: unknown } | null | undefined,
 ): SongSourceTagInfo => {
   const path = song?.path;
+  const rawData = asRawRecord(song?.rawData);
   if (path?.startsWith('cloud://')) {
     // 网盘歌曲：优先取搜索结果写入的盘名（rawData.providerName），缺失时兜底
-    const providerName = song?.rawData?.providerName;
+    const providerName = rawData?.providerName;
     return { label: typeof providerName === 'string' && providerName ? providerName : '网盘' };
   }
   if (path?.startsWith('lx://')) {
@@ -213,7 +215,8 @@ export const getSongSourceTag = (
   }
 
   if (path?.startsWith('plugin://')) {
-    const pluginId = song?.plugin_id || song?.rawData?.pluginId;
+    const rawPluginId = rawData?.pluginId;
+    const pluginId = song?.plugin_id || (typeof rawPluginId === 'string' ? rawPluginId : '');
     const plugin = pluginId ? getStoredPluginById(pluginId) : null;
     // 歌曲页等场景维持原样（红色标签显示插件名）；付费品牌标签只在插件管理页展示
     if (plugin) return { label: plugin.name };

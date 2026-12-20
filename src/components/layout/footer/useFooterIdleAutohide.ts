@@ -33,7 +33,7 @@ export const useFooterIdleAutohide = ({
   const isMarqueeAnimationPaused = computed(() =>
     isMarqueePaused.value || isIdle.value || isLowPower.value
   );
-  let idleTimer: any = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const clearIdle = () => {
     if (isShowingDetail.value) {

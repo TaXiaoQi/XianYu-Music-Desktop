@@ -7,7 +7,7 @@ export function decodeName(str: string | null | undefined): string {
 }
 
 export function formatSingerName(
-  singers: any[] | string | null | undefined,
+  singers: unknown[] | string | null | undefined,
   nameKey = 'name',
   join = '、',
 ): string {
@@ -15,7 +15,7 @@ export function formatSingerName(
     const names: string[] = [];
     for (const item of singers) {
       if (item && typeof item === 'object') {
-        const name = item[nameKey];
+        const name = (item as Record<string, unknown>)[nameKey];
         if (name && typeof name === 'string' && name.trim()) {
           names.push(decodeName(name));
         }

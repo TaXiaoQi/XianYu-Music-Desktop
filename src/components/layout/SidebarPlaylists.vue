@@ -4,13 +4,14 @@ import { Download } from 'lucide-vue-next';
 
 import type { Playlist } from '../../types';
 import type { FavoriteCollectionEntry } from '../../features/collections/store';
+import type { DragSessionData } from '../../composables/dragState';
 import FavoriteCollectionPanel from './sidebar/FavoriteCollectionPanel.vue';
 
 interface SidebarPlaylistProps {
   isOpen: boolean; playlists: Playlist[]; selectedPlaylistIds: Set<string>;
   favoriteCollections?: FavoriteCollectionEntry[];
   playlistCoverCacheVersion: number; getPlaylistCover: (playlistId: string) => string | undefined;
-  dragState: { active: boolean; type: string; data: any; targetPlaylist: { id: string } | null };
+  dragState: { active: boolean; type: string; data: DragSessionData | null; targetPlaylist: { id: string } | null };
   dragOverId: string | null; dragPosition: 'top' | 'bottom' | null;
 }
 

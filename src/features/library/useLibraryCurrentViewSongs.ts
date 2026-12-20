@@ -1,4 +1,5 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
+import type { useCollectionsStore } from '../collections/store';
 
 import { useLibraryStore } from './store';
 import { cloudFolderRegistryVersion, isCloudFolderPath, loadCloudFolderSongs } from './cloudFolderTree';
@@ -695,7 +696,7 @@ export function useLibraryCurrentViewSongs(viewOptions: UseLibraryCurrentViewSon
 
   const currentViewSongCount = computed(() => currentViewSongPaths.value.length);
 
-  let collectionsStoreRef: any = null;
+  let collectionsStoreRef: ReturnType<typeof useCollectionsStore> | null = null;
   const loadCollectionsStore = async () => {
     if (collectionsStoreRef) return collectionsStoreRef;
     try {

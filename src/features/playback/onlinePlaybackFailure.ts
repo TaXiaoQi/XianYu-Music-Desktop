@@ -22,7 +22,12 @@ export interface OnlinePlaybackFailureDeps {
     tempQueue: Song[];
     playQueue: Song[];
   };
-  settingsStore: {settings: any};
+  settingsStore: {
+    settings: {
+      sharePlaybackFailureBehavior?: string;
+      audio: { onlineFailureBehavior?: string };
+    };
+  };
   getCurrentSong: () => Song | null;
   setIsPlaying: (playing: boolean) => void;
   setIsSongLoaded: (loaded: boolean) => void;

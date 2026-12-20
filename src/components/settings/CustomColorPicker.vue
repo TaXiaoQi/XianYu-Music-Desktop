@@ -160,10 +160,13 @@ function updateSatValFromPointer(e: PointerEvent) {
 }
 
 // ----- 吸管工具 -----
+type EyeDropperConstructor = new () => { open: () => Promise<{ sRGBHex?: string }> };
+
 async function openEyeDropper() {
-  if ('EyeDropper' in window) {
+  const EyeDropperCtor = (window as Window & { EyeDropper?: EyeDropperConstructor }).EyeDropper;
+  if (EyeDropperCtor) {
     try {
-      const eyeDropper = new (window as any).EyeDropper();
+      const eyeDropper = new EyeDropperCtor();
       const result = await eyeDropper.open();
       if (result?.sRGBHex) {
         emit('update:modelValue', result.sRGBHex.toUpperCase());

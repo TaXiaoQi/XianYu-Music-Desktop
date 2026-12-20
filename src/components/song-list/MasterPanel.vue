@@ -601,12 +601,14 @@ const onCustomDrop = () => {
         return;
     }
 
+    const dragData = dragSession.data;
+    const fallbackSong = dragData && typeof dragData.path === 'string'
+        ? [dragData as unknown as Song]
+        : [];
     const droppedSongs =
         dragSession.songs && dragSession.songs.length > 0
             ? dragSession.songs
-            : dragSession.data
-              ? [dragSession.data]
-              : [];
+            : fallbackSong;
 
     if (droppedSongs.length === 0) {
         return;

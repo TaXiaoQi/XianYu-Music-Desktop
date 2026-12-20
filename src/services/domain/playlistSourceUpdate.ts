@@ -1,6 +1,7 @@
 import type { Playlist, PluginSearchResult, Song } from '../../types';
 import { getStoredPlugins, pluginGetPlaylistDetailWithEnd, pluginImportMusicSheet } from './pluginEngine';
 import { importPlaylist } from './playlistImport';
+import { asRawRecord } from './pluginRawData';
 
 // 平台直连导入音源（非插件）
 const PLATFORM_SOURCES = new Set(['wy', 'tx', 'kw', 'kg']);
@@ -19,12 +20,12 @@ export function importResultToSongs(songs: PluginSearchResult[]): Song[] {
     const artistNames = item.artist
       ? item.artist.split(/[、,/&]/).filter(Boolean).map((s) => s.trim())
       : ['未知歌手'];
-    const raw = item.rawData as Record<string, any> | undefined;
-    const songmid = raw?.songmid || item.id || item.platformId || '';
-    const isLxDirect =
-      raw?.source && PLATFORM_SOURCES.has(raw.source) && !raw?._hostFallback;
+    const raw = asRawRecord(item.rawData);
+    const songmid = String(raw?.songmid || item.id || item.platformId || '');
+    const rawSource = typeof raw?.source === 'string' ? raw.source : '';
+    const isLxDirect = PLATFORM_SOURCES.has(rawSource) && !raw?._hostFallback;
     const path = isLxDirect
-      ? `lx://${raw!.source}/${songmid}`
+      ? `lx://${rawSource}/${songmid}`
       : `plugin://${item.pluginId}/${songmid}`;
     return {
       name: item.title,

@@ -8,9 +8,17 @@ export type DragSessionType = 'album' | 'artist' | 'folder' | 'playlist' | 'song
 type DragHoverFolder = { name: string; path: string };
 type DragHoverPlaylist = { id: string; name: string };
 
+export interface DragSessionData {
+  index?: number;
+  key?: string;
+  id?: string;
+  name?: string;
+  path?: string;
+}
+
 // 一场进行中的拖拽会话：指针坐标、幽灵层显隐、候选歌曲、落点与插入线位置
 export type DragSessionState = {
-  active: boolean; showGhost: boolean; type: DragSessionType; songs: Song[]; data: any;
+  active: boolean; showGhost: boolean; type: DragSessionType; songs: Song[]; data: DragSessionData | null;
   mouseX: number; mouseY: number; insertIndex: number; sortLineTop: number;
   targetFolder: DragHoverFolder | null; targetPlaylist: DragHoverPlaylist | null;
 };

@@ -1,4 +1,5 @@
 import md5 from 'blueimp-md5';
+import { asRawRecord } from '../services/domain/pluginRawData';
 
 export function encryptNeteasePicId(picId: string | number): string {
   const id = String(picId);
@@ -12,7 +13,7 @@ export function encryptNeteasePicId(picId: string | number): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\//g, '_').replace(/\+/g, '-');
 }
 
-export function isReliableNeteasePicId(picId: string | number | null | undefined): picId is string | number {
+export function isReliableNeteasePicId(picId: unknown): picId is string | number {
   if (picId === null || picId === undefined) return false;
   if (typeof picId === 'number') {
     return Number.isSafeInteger(picId) && picId !== 0;
@@ -33,21 +34,24 @@ export function neteasePicIdToUrl(picId: string | number | null | undefined): st
   }
 }
 
-export function extractNeteasePicId(item: any): string | number | null {
-  if (!item || typeof item !== 'object') return null;
+export function extractNeteasePicId(item: unknown): string | number | null {
+  const record = asRawRecord(item);
+  if (!record) return null;
+  const al = asRawRecord(record.al);
+  const album = asRawRecord(record.album);
   const candidates = [
-    item.al?.picId_str,
-    item.al?.pic_str,
-    item.al?.picId,
-    item.album?.picId_str,
-    item.album?.pic_str,
-    item.album?.picId,
-    item.picId_str,
-    item.pic_str,
-    item.picId,
-    item.al?.pic,
-    item.album?.pic,
-    item.pic,
+    al?.picId_str,
+    al?.pic_str,
+    al?.picId,
+    album?.picId_str,
+    album?.pic_str,
+    album?.picId,
+    record.picId_str,
+    record.pic_str,
+    record.picId,
+    al?.pic,
+    album?.pic,
+    record.pic,
   ];
   for (const c of candidates) {
     if (isReliableNeteasePicId(c)) return c;

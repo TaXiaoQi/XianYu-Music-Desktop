@@ -183,10 +183,9 @@ export function reportUserBehavior(report: UserBehaviorReport): void {
       });
   };
 
+  type RequestIdleCallback = (callback: () => void, options?: { timeout?: number }) => number;
   const requestIdle = typeof window !== 'undefined'
-    ? (window as any).requestIdleCallback as
-      | ((callback: () => void, options?: { timeout?: number }) => number)
-      | undefined
+    ? (window as Window & { requestIdleCallback?: RequestIdleCallback }).requestIdleCallback
     : undefined;
 
   if (requestIdle) {

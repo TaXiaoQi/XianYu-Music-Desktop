@@ -100,6 +100,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from "vue";
+import type { SongTableHandle } from '../composables/useSongDrag';
 import { storeToRefs } from "pinia";
 import { useRouter } from "vue-router";
 import type { Song } from "../types";
@@ -201,7 +202,7 @@ const favoriteAlbumEntries = computed(() =>
 // ========== 状态管理 ========== 
 const isBatchMode = ref(false);
 const selectedPaths = ref<Set<string>>(new Set());
-const songTableRef = ref<any>(null);
+const songTableRef = ref<SongTableHandle | null>(null);
 
 watch(favTab, (tab) => {
     if (tab !== "songs") {

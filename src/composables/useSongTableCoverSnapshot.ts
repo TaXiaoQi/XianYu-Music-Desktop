@@ -4,6 +4,7 @@ const SNAPSHOT_MAX_PATHS = 72;     // 封面快照最多记录多少条路径
 import type { Song } from '../types';
 import { getDisplayCoverUrl, tryProxyImage } from '../utils/coverProxy';
 import { cloudMetaEntryFor } from '../features/playback/cloudHeadMeta';
+import { asRawRecord } from '../services/domain/pluginRawData';
 import { songTableViewportCoverSnapshotCache } from '../caches/imageCaches';
 import { cloudMetaMap } from '../features/playback/cloudHeadMeta';
 import type { useCoverCache } from './useCoverCache';
@@ -142,11 +143,12 @@ const applyCoverUrls = (rows: Song[]) => {
       coverUrlMap.set(p, hit);
       return;
     }
+    const rawCoverUrl = asRawRecord(song)?.coverUrl;
     const seeded = primeCoverPath(
       p,
       song.cover_thumb_path
         || cloudMetaEntryFor(p)?.coverPath
-        || (song as any).coverUrl,
+        || (typeof rawCoverUrl === 'string' ? rawCoverUrl : undefined),
     );
     if (seeded) {
       coverUrlMap.set(p, seeded);

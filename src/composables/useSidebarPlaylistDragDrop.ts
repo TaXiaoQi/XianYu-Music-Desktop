@@ -8,7 +8,7 @@ type DragKind = "song" | "playlist" | "folder" | "artist" | "album";
 interface PlaylistDragSession {
     active: boolean;
     type: DragKind;
-    data: any;
+    data: unknown;
 }
 
 interface PlaylistDragDropInputs {

@@ -1,5 +1,6 @@
 import type { PluginPlaylistSearchResult, PluginSource } from '../../types';
 import { pluginGetPlaylistDetail } from './pluginDispatch';
+import type { PluginRawItem } from './pluginRawData';
 
 // 榜单封面回填：部分 MF 插件的榜单 API 不返回封面（如 bilibili 每周必看/排行榜
 // 只有标题），插件只能给所有条目塞同一张静态图标；App 侧按「榜单第一页首个
@@ -42,7 +43,7 @@ function saveCache(cache: CoverCache) {
   } catch { /* 写入失败忽略 */ }
 }
 
-async function fetchFirstTrackCover(source: PluginSource, sheetItem: any): Promise<string | null> {
+async function fetchFirstTrackCover(source: PluginSource, sheetItem: PluginRawItem): Promise<string | null> {
   try {
     const songs = await pluginGetPlaylistDetail(source, sheetItem, 1);
     for (const s of songs) {
