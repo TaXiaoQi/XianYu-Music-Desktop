@@ -1,35 +1,30 @@
 <script setup lang="ts">
 // 歌曲信息窗口：详情/歌词双栏，支持元数据编辑、歌词编辑与外置 MusicTag 修正
 import {
-    computed,
     nextTick,
     onMounted,
     onUnmounted,
     ref,
     watch,
-    type Ref,
 } from "vue";
-import { convertFileSrc as toAssetPreviewUrl } from "@tauri-apps/api/core";
-import { open as pickLocalFile } from "@tauri-apps/plugin-dialog";
 import { Tag } from "lucide-vue-next";
-import type { Song, SongDetail } from "../../types";
+import type { Song } from "../../types";
 import type { SongInfoDialogAction } from "../../composables/useSongInfoDialog";
 import { useCoverCache } from "../../composables/useCoverCache";
 import { useSongDetailCache } from "../../composables/useSongDetailCache";
 import { useThemeSettings } from "../../composables/useThemeSettings";
 import { useToast } from "../../composables/toast";
 import { usePlayer } from "../../features/playback";
-import { useLibraryStore } from "../../features/library/store";
-import type { LyricsStorageSource } from "../../services/tauri/contracts";
-import { appApi } from "../../services/tauri/appApi";
-import { downloadApi } from "../../services/tauri/downloadApi";
-import { lyricsApi } from "../../services/tauri/lyricsApi";
-import { errorText } from "../../services/tauri/invoke";
-import { blankTrackEditForm, type TrackEditForm } from "./songInfo/editForm";
+import { blankTrackEditForm } from "./songInfo/editForm";
 import InfoColumnHeader from "./songInfo/InfoColumnHeader.vue";
 import InfoHero from "./songInfo/InfoHero.vue";
 import MetaSection from "./songInfo/MetaSection.vue";
 import LyricsColumnHeader from "./songInfo/LyricsColumnHeader.vue";
+import { useSongInfoStretchPanes } from "./songInfo/useSongInfoStretchPanes";
+import { useSongInfoEditorState } from "./songInfo/useSongInfoEditorState";
+import { useSongInfoLyricsIo } from "./songInfo/useSongInfoLyricsIo";
+import { useSongInfoMusicTag } from "./songInfo/useSongInfoMusicTag";
+import { useSongInfoMetaEditor } from "./songInfo/useSongInfoMetaEditor";
 
 const props = defineProps<{
     song: Song | null;
@@ -44,79 +39,64 @@ const { loadSongDetail: fetchSongDetail } = useSongDetailCache();
 const { openInFinder: revealInFileManager } = usePlayer();
 const { isDarkTheme } = useThemeSettings();
 const { showToast } = useToast();
-const libraryStore = useLibraryStore();
 
-const stageCoverSrc = ref("");
-const savedTrackSnapshot = ref<Song | null>(null);
 const overlayLeaving = ref(false);
-const loadedDetail = ref<SongDetail | null>(null);
-const headEditing = ref(false);
-const headSaving = ref(false);
-const headEditError = ref("");
-const infoDraft = ref<TrackEditForm>(blankTrackEditForm());
-const lyricsDraft = ref("");
-const lyricsBaseline = ref("");
-const lyricsOrigin = ref<LyricsStorageSource>("empty");
-const lyricsOriginFile = ref<string | null>(null);
-const lyricsLoading = ref(false);
-const lyricsSaving = ref(false);
-const lyricsIssue = ref("");
-const lyricsTextareaRef = ref<HTMLTextAreaElement | null>(null);
 let latestFetchId = 0;
 
-// 双栏互斥展开：pending 驱动过渡类名，360ms 后落定写入 active
-interface StretchBox {
-    active: Ref<boolean>;
-    pending: Ref<boolean | null>;
-    cancel: () => void;
-    quiet: () => void;
-    toggle: (evictNeighbor: () => void) => void;
-}
+const {
+    infoPaneStretch,
+    lyricsPaneStretch,
+    enlargeInfoPane,
+    enlargeLyricsPane,
+    infoStretchPreview,
+    lyricsStretchPreview,
+    stageStateClass,
+} = useSongInfoStretchPanes({ isOverlayLeaving: () => overlayLeaving.value });
 
-const createStretchBox = (): StretchBox => {
-    const active = ref(false);
-    const pending = ref<boolean | null>(null);
-    let settleTimer: number | null = null;
+const editorState = useSongInfoEditorState({ song: () => props.song });
+const {
+    stageCoverSrc,
+    savedTrackSnapshot,
+    loadedDetail,
+    headEditing,
+    headSaving,
+    headEditError,
+    infoDraft,
+    lyricsDraft,
+    lyricsBaseline,
+    lyricsOrigin,
+    lyricsOriginFile,
+    lyricsLoading,
+    lyricsSaving,
+    lyricsIssue,
+    lyricsTextareaRef,
+    presentedSong,
+    headlineText,
+    visibleCoverSrc,
+} = editorState;
 
-    const cancel = () => {
-        if (settleTimer !== null) {
-            window.clearTimeout(settleTimer);
-            settleTimer = null;
-        }
-    };
+const { lyricsDirty, readEditableLyrics, persistLyrics } = useSongInfoLyricsIo({
+    state: editorState,
+    songPath: () => props.song?.path ?? undefined,
+});
 
-    const quiet = () => {
-        cancel();
-        active.value = false;
-        pending.value = null;
-    };
+const { sendSongToMusicTag } = useSongInfoMusicTag({
+    songPath: () => props.song?.path ?? undefined,
+    showToast,
+});
 
-    const toggle = (evictNeighbor: () => void) => {
-        cancel();
-        const next = !active.value;
-        pending.value = next;
-
-        // 展开本栏时立即收起对侧
-        if (next) {
-            evictNeighbor();
-        }
-
-        settleTimer = window.setTimeout(() => {
-            active.value = pending.value === true;
-            pending.value = null;
-            settleTimer = null;
-        }, 360);
-    };
-
-    return { active, pending, cancel, quiet, toggle };
-};
-
-const infoPaneStretch = createStretchBox();
-const lyricsPaneStretch = createStretchBox();
-const enlargeInfoPane = () =>
-    infoPaneStretch.toggle(() => lyricsPaneStretch.quiet());
-const enlargeLyricsPane = () =>
-    lyricsPaneStretch.toggle(() => infoPaneStretch.quiet());
+const {
+    beginHeadlineEdit,
+    abortHeadlineEdit,
+    handleChooseCover,
+    persistSongInfo,
+} = useSongInfoMetaEditor({
+    state: editorState,
+    songPath: () => props.song?.path ?? undefined,
+    showToast,
+    reloadStageCover: async (path) => (await loadCover(path)) || "",
+    clearCoverCaches,
+});
 
 // 复位编辑相关状态（歌词缓冲与已加载详情由调用方决定是否清理）
 const resetEditorState = () => {
@@ -147,18 +127,6 @@ const requestDismiss = () => {
         overlayLeaving.value = false;
     }, 200);
 };
-
-// 拉取可编辑歌词；失败时归一化为带 error 的空结果
-const readEditableLyrics = (path: string) =>
-    lyricsApi
-        .getSongLyricsForEdit(path)
-        .then((lyrics) => ({ ...lyrics, error: "" }))
-        .catch((error: unknown) => ({
-            lyrics: "",
-            source: "empty" as LyricsStorageSource,
-            sourcePath: null,
-            error: errorText(error),
-        }));
 
 watch(
     [() => props.visible, () => props.song?.path ?? ""],
@@ -213,72 +181,6 @@ watch(
     { immediate: true },
 );
 
-const lyricsDirty = computed(() => lyricsDraft.value !== lyricsBaseline.value);
-const infoStretchPreview = computed(
-    () => infoPaneStretch.pending.value ?? infoPaneStretch.active.value,
-);
-const lyricsStretchPreview = computed(
-    () => lyricsPaneStretch.pending.value ?? lyricsPaneStretch.active.value,
-);
-
-// 舞台容器的过渡状态类（展开/收起进行中 vs 稳态）
-const stageStateClass = computed(() => {
-    const classes: string[] = [];
-
-    if (overlayLeaving.value) {
-        classes.push("scale-95", "opacity-0", "translate-y-4");
-    } else {
-        classes.push("scale-100", "opacity-100", "-translate-y-3");
-    }
-
-    if (infoPaneStretch.active.value)
-        classes.push("song-info-stage--song-expanded");
-    if (lyricsPaneStretch.active.value)
-        classes.push("song-info-stage--lyrics-expanded");
-    if (infoPaneStretch.pending.value === true)
-        classes.push("song-info-stage--song-expanding");
-    if (infoPaneStretch.pending.value === false)
-        classes.push("song-info-stage--song-collapsing");
-    if (lyricsPaneStretch.pending.value === true)
-        classes.push("song-info-stage--lyrics-expanding");
-    if (lyricsPaneStretch.pending.value === false)
-        classes.push("song-info-stage--lyrics-collapsing");
-
-    return classes;
-});
-
-// 展示用歌曲对象：以扫描详情补全基础曲库记录
-const presentedSong = computed(() => {
-    if (!props.song) {
-        return null;
-    }
-
-    const baseTrack =
-        savedTrackSnapshot.value?.path === props.song.path
-            ? savedTrackSnapshot.value
-            : props.song;
-
-    return {
-        ...baseTrack,
-        genre: loadedDetail.value?.genre ?? baseTrack.genre,
-        year: loadedDetail.value?.year ?? baseTrack.year,
-        container: loadedDetail.value?.container ?? baseTrack.container,
-        codec: loadedDetail.value?.codec ?? baseTrack.codec,
-        file_size: loadedDetail.value?.file_size ?? baseTrack.file_size,
-        track_number: loadedDetail.value?.track_number,
-        disc_number: loadedDetail.value?.disc_number,
-    };
-});
-
-const headlineText = computed(() => {
-    const track = presentedSong.value;
-    return track ? track.title || track.name : "";
-});
-
-const visibleCoverSrc = computed(
-    () => infoDraft.value.coverPreview || stageCoverSrc.value,
-);
-
 const onGlobalKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && props.visible) {
         requestDismiss();
@@ -299,143 +201,6 @@ const revealSongFolder = () => {
     }
 };
 
-const MUSICTAG_PATH_STORAGE_KEY = "toolbox_musictag_path";
-
-// 定位 MusicTag 可执行程序：优先复用本地记录，失效则引导重新登记
-const resolveMusicTagExecutable = async (): Promise<string | null> => {
-    let recordedPath = localStorage.getItem(MUSICTAG_PATH_STORAGE_KEY);
-
-    if (recordedPath) {
-        const stillOnDisk = await downloadApi.fileExists(recordedPath);
-        if (!stillOnDisk) {
-            localStorage.removeItem(MUSICTAG_PATH_STORAGE_KEY);
-            showToast("MusicTag 路径无效，请重新选择", "error");
-            recordedPath = null;
-        }
-    }
-
-    if (!recordedPath) {
-        const registered = await appApi.registerExternalProgram();
-
-        if (!registered) {
-            showToast("已取消选择 MusicTag", "info");
-            return null;
-        }
-
-        localStorage.setItem(MUSICTAG_PATH_STORAGE_KEY, registered);
-        recordedPath = registered;
-    }
-
-    return recordedPath;
-};
-
-const sendSongToMusicTag = async () => {
-    const songPath = props.song?.path;
-    if (!songPath) {
-        showToast("当前歌曲文件路径无效", "error");
-        return;
-    }
-
-    const songOnDisk = await downloadApi.fileExists(songPath);
-    if (!songOnDisk) {
-        showToast("当前歌曲文件路径无效", "error");
-        return;
-    }
-
-    const musicTagBinary = await resolveMusicTagExecutable();
-    if (!musicTagBinary) {
-        return;
-    }
-
-    try {
-        await appApi.openExternalProgram(musicTagBinary, [songPath]);
-        showToast("已在 MusicTag 中打开当前歌曲", "success");
-    } catch (error) {
-        console.error("Failed to open MusicTag:", error);
-        showToast("无法打开 MusicTag，请检查路径配置", "error");
-    }
-};
-
-const persistLyrics = async () => {
-    if (!props.song?.path || lyricsSaving.value) return;
-
-    lyricsSaving.value = true;
-    lyricsIssue.value = "";
-
-    try {
-        const saved = await lyricsApi.saveSongLyrics(
-            props.song.path,
-            lyricsDraft.value,
-            lyricsOrigin.value,
-            lyricsOriginFile.value,
-        );
-        lyricsBaseline.value = lyricsDraft.value;
-        lyricsOrigin.value = saved.source;
-        lyricsOriginFile.value = saved.sourcePath;
-    } catch (error) {
-        lyricsIssue.value = errorText(error);
-    } finally {
-        lyricsSaving.value = false;
-    }
-};
-
-const syncDraftFromTrack = () => {
-    const track = presentedSong.value;
-    if (!track) {
-        infoDraft.value = blankTrackEditForm();
-        return;
-    }
-
-    infoDraft.value = {
-        trackTitle: track.title || track.name || "",
-        artistName: track.artist || "",
-        albumName: track.album || "",
-        trackNo: track.track_number || "",
-        discNo: track.disc_number || "",
-        releaseYear: track.year || "",
-        newCoverPath: null,
-        coverPreview: "",
-    };
-};
-
-const beginHeadlineEdit = () => {
-    headEditError.value = "";
-    syncDraftFromTrack();
-    headEditing.value = true;
-};
-
-const abortHeadlineEdit = () => {
-    if (headSaving.value) return;
-    headEditError.value = "";
-    headEditing.value = false;
-    syncDraftFromTrack();
-};
-
-const trimToNull = (value: string) => value.trim() || null;
-
-const handleChooseCover = async () => {
-    if (!headEditing.value) return;
-
-    const picked = await pickLocalFile({
-        multiple: false,
-        directory: false,
-        title: "选择歌曲封面",
-        filters: [
-            {
-                name: "图片",
-                extensions: ["jpg", "jpeg", "png", "webp", "gif", "bmp"],
-            },
-        ],
-    });
-
-    if (!picked || Array.isArray(picked)) {
-        return;
-    }
-
-    infoDraft.value.newCoverPath = picked;
-    infoDraft.value.coverPreview = toAssetPreviewUrl(picked);
-};
-
 // 按外部指定的入口动作直接落到对应编辑态
 const runInitialAction = async (path: string) => {
     if (!props.visible || props.song?.path !== path) return;
@@ -454,52 +219,6 @@ const runInitialAction = async (path: string) => {
         infoPaneStretch.active.value = false;
         await nextTick();
         lyricsTextareaRef.value?.focus();
-    }
-};
-
-const persistSongInfo = async () => {
-    const songPath = props.song?.path;
-    if (!songPath || headSaving.value) return;
-
-    const nextTitle = infoDraft.value.trackTitle.trim();
-    if (!nextTitle) {
-        headEditError.value = "歌名不能为空";
-        return;
-    }
-
-    headSaving.value = true;
-    headEditError.value = "";
-
-    try {
-        const result = await lyricsApi.saveSongInfo(songPath, {
-            title: nextTitle,
-            artist: infoDraft.value.artistName.trim(),
-            album: infoDraft.value.albumName.trim(),
-            trackNumber: trimToNull(infoDraft.value.trackNo),
-            discNumber: trimToNull(infoDraft.value.discNo),
-            year: trimToNull(infoDraft.value.releaseYear),
-            coverPath: infoDraft.value.newCoverPath,
-        });
-
-        savedTrackSnapshot.value = result.song;
-        loadedDetail.value = result.detail;
-        libraryStore.setSongRecord(result.song);
-
-        if (infoDraft.value.newCoverPath) {
-            await appApi.clearCoverCache();
-            clearCoverCaches();
-            stageCoverSrc.value = (await loadCover(songPath)) || "";
-        }
-
-        headEditing.value = false;
-        syncDraftFromTrack();
-        showToast("歌曲信息已保存", "success");
-    } catch (error) {
-        const message = errorText(error);
-        headEditError.value = message;
-        showToast(`保存歌曲信息失败: ${message}`, "error");
-    } finally {
-        headSaving.value = false;
     }
 };
 </script>
