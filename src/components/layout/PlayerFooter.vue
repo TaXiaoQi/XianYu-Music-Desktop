@@ -5,7 +5,6 @@ import { useLibraryCollections } from '../../features/collections/useLibraryColl
 import { useLyrics } from '../../composables/lyrics';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { useSettings } from '../../features/settings/useSettings';
-import { errorMessageText } from '../../utils/errorMessage';
 
 import { usePluginHostStore } from '../../features/pluginHost/store';
 import { useRenderingPower } from '../../composables/renderingPower';
@@ -15,18 +14,11 @@ import { usePlaybackStore } from '../../features/playback/store';
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, nextTick, provide } from 'vue';
 import FooterControlItem from './FooterControlItem.vue';
 import { useDesktopTheme } from '../../composables/useDesktopTheme';
-import type { QualityKey, RemoteDownloadProgress } from '../../types';
+import type { RemoteDownloadProgress } from '../../types';
 import {
   FOOTER_PROGRESS_HIDDEN_KEY,
   readStoredProgressHidden
 } from './footer/playerFooterProgress';
-import {
-  ALL_QUALITY_OPTIONS,
-  compactFileSize,
-  getAudioExtLabel,
-  localQualityLabel,
-  qualityAbbr,
-} from './footer/footerQuality';
 import { useFooterProgressDrag } from './footer/useFooterProgressDrag';
 import { useAbLoopStore } from '../../features/playback/abLoopStore';
 import AbLoopMarkers from './footer/AbLoopMarkers.vue';
@@ -34,6 +26,7 @@ import { useFooterVolumeDrag } from './footer/useFooterVolumeDrag';
 import { useFooterMarquee } from './footer/useFooterMarquee';
 import { useFooterIdleAutohide } from './footer/useFooterIdleAutohide';
 import { useFooterQualityProbe } from './footer/useFooterQualityProbe';
+import { useFooterQualityMenu } from './footer/useFooterQualityMenu';
 import { useFooterShare } from './footer/useFooterShare';
 import { useFooterMv } from './footer/useFooterMv';
 import { useFooterDownload } from './footer/useFooterDownload';
@@ -219,115 +212,35 @@ const remoteDownloadProgress = ref<RemoteDownloadProgress | null>(null);
 let unlistenRemoteDownload: UnlistenFn | null = null;
 
 
-const QUALITY_OPTIONS = computed<Array<{ label: string; value: string; description: string }>>(() => {
-  if (mvActive.value) {
-    return videoBackground.availableQualities.value.map(quality => ({
-      label: quality.label || quality.key,
-      value: quality.key,
-      description: '',
-    }));
-  }
-  if (footerAvailableQualityKeys.value !== null) {
-    return ALL_QUALITY_OPTIONS.filter(opt => footerAvailableQualityKeys.value!.includes(opt.value));
-  }
-  return [];
+const {
+  QUALITY_OPTIONS,
+  footerQualityExtraText,
+  qualityButtonLabel,
+  isQualitySelectableSong,
+  activeQualityKey,
+  showQualityMenu,
+  qualityButtonRef,
+  qualityMenuRef,
+  toggleQualityMenu,
+  selectQuality,
+} = useFooterQualityMenu({
+  currentSong,
+  currentTime,
+  currentPlayingQuality,
+  sessionQualityOverride,
+  setSessionQualityOverride,
+  getDefaultOnlineQuality: () => settings.value.audio.onlineDefaultQuality,
+  getShowRealQualitySizes: () => settings.value.audio.showRealQualitySizes === true,
+  getMvActive: () => mvActive.value,
+  footerAvailableQualityKeys,
+  footerQualityUrls,
+  footerQualitySizes,
+  isFooterQualityInfoProbing,
+  ensureFooterQualityInfo,
+  closeDownloadQualityMenu: () => { showDownloadQualityMenu.value = false; },
+  playSong,
+  showToast,
 });
-
-const footerQualityExtraText = (key: string) => {
-  if (mvActive.value) {
-    const quality = videoBackground.availableQualities.value.find(item => item.key === key);
-    if (!quality) return '';
-    const parts: string[] = [];
-    if (quality.height) parts.push(`${quality.height}P`);
-    if (quality.bitrate) parts.push(`${Math.round(quality.bitrate / 1000)}kbps`);
-    if (typeof quality.size === 'number' && quality.size > 0) {
-      const mb = quality.size / 1024 / 1024;
-      parts.push(`${mb >= 1024 ? `${(mb / 1024).toFixed(1)}GB` : `${mb.toFixed(1)}MB`}`);
-    }
-    return parts.join(' · ');
-  }
-  const url = footerQualityUrls.value[key as QualityKey];
-  const size = footerQualitySizes.value[key as QualityKey];
-  const ext = getAudioExtLabel(key as QualityKey, url);
-  if (typeof size === 'number' && size > 0) {
-    return `${ext} · ${compactFileSize(size)}`;
-  }
-  // 对齐移动端：探测不到体积就不显示后缀，不展示「未知体积」
-  if (isFooterQualityInfoProbing.value) return `${ext} · 探测中`;
-  return ext;
-};
-
-watch(
-  () => currentSong.value?.cue_source_path || currentSong.value?.path,
-  () => {
-    // 真实体积探测关闭时切歌零预热：起播仅解析当前档，打开菜单再按需补
-    if (settings.value.audio.showRealQualitySizes !== true) return;
-    void ensureFooterQualityInfo();
-  },
-  { immediate: true },
-);
-
-const selectedQualityKey = computed<QualityKey>(
-  () => sessionQualityOverride.value
-    ?? (settings.value.audio.onlineDefaultQuality as QualityKey) ?? '320k',
-);
-const qualityButtonLabel = computed(() => {
-  if (mvActive.value) return videoBackground.activeQuality.value || '画质';
-  if (isQualitySelectableSong.value) {
-    return qualityAbbr(currentPlayingQuality.value ?? selectedQualityKey.value);
-  }
-  return localQualityLabel(currentSong.value);
-});
-
-const isQualitySelectableSong = computed(() => {
-  const path = currentSong.value?.path ?? '';
-  return path.startsWith('lx://') || path.startsWith('plugin://');
-});
-
-const activeQualityKey = computed<string>(
-  () => mvActive.value
-    ? videoBackground.activeQuality.value
-    : (currentPlayingQuality.value ?? selectedQualityKey.value),
-);
-
-const showQualityMenu = ref(false);
-const qualityButtonRef = ref<HTMLElement | null>(null);
-const qualityMenuRef = ref<HTMLElement | null>(null);
-
-const toggleQualityMenu = (e: MouseEvent) => {
-  if (!mvActive.value && !isQualitySelectableSong.value) return;
-  e.stopPropagation();
-  showDownloadQualityMenu.value = false;
-  showQualityMenu.value = !showQualityMenu.value;
-  if (showQualityMenu.value && !mvActive.value) {
-    void ensureFooterQualityInfo();
-  }
-};
-
-const selectQuality = async (qualityKey: string) => {
-  if (mvActive.value) {
-    showQualityMenu.value = false;
-    try {
-      await videoBackground.setQuality(qualityKey);
-    } catch (e: unknown) {
-      const message = errorMessageText(e);
-      console.warn('[MV] 画质切换失败:', message);
-      showToast(message || '画质切换失败', 'error');
-    }
-    return;
-  }
-  const prev = selectedQualityKey.value;
-  setSessionQualityOverride(qualityKey as QualityKey);
-  showQualityMenu.value = false;
-
-  if (qualityKey !== prev && isQualitySelectableSong.value && currentSong.value) {
-    await playSong(currentSong.value, {
-      startTime: currentTime.value,
-      preserveQueue: true,
-      continueStatisticsSession: true,
-    });
-  }
-};
 
 const toggleVisualizer = () => {
   showFooterTools.value = false;
