@@ -17,6 +17,7 @@ pub fn verify_beta_access_signature(
     signature: String,
 ) -> Result<bool, String> {
     verify::verify_beta_access_signature(&device_id, allowed, pending, exp, &signature)
+        .map_err(String::from)
 }
 
 /// 校验服务端下发的兜底配置签名（双公钥槽位）。`key_id` 为服务端响应携带的
@@ -29,4 +30,5 @@ pub fn verify_fallback_config_signature(
     key_id: Option<String>,
 ) -> Result<FallbackVerifyResult, String> {
     verify::verify_fallback_config_signature(&config_json, &signature, key_id.as_deref())
+        .map_err(String::from)
 }

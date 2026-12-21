@@ -18,5 +18,5 @@ pub fn open_app_db(app_handle: &tauri::AppHandle) -> Result<DbState, String> {
         .path()
         .app_data_dir()
         .map_err(|err| err.to_string())?;
-    DbState::new_from_path(&data_dir.join("library.db"))
+    DbState::new_from_path(&data_dir.join("library.db")).map_err(String::from)
 }

@@ -76,11 +76,14 @@ where
     if block.is_empty() { None } else { Some(block) }
   }
 
-  fn try_seek(&mut self, pos: Duration) -> Result<(), String> {
+  fn try_seek(
+    &mut self,
+    pos: Duration,
+  ) -> Result<(), xianyu_core::error::CommandError> {
     self
       .inner
       .try_seek(pos)
-      .map_err(|e| e.to_string())
+      .map_err(|e| xianyu_core::error::CommandError::from(e.to_string()))
   }
 }
 

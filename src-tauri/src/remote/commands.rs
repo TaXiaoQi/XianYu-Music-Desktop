@@ -64,7 +64,7 @@ pub(crate) async fn get_remote_sources(
   db_state: State<'_, DbState>,
 ) -> Result<Vec<RemoteSource>, CommandError> {
   let conn = lock_db(&db_state)?;
-  list_sources(&conn).map_err(classify_remote_error)
+  list_sources(&conn)
 }
 
 #[tauri::command]
@@ -76,7 +76,10 @@ pub(crate) async fn test_remote_source(
     .await
     .err();
   if let Some(message) = blocked {
-    return Ok(RemoteConnectionResult { ok: false, message });
+    return Ok(RemoteConnectionResult {
+      ok: false,
+      message: message.to_string(),
+    });
   }
   let outcome = webdav::test_connection(&credentials).await;
   Ok(match outcome {
@@ -84,7 +87,10 @@ pub(crate) async fn test_remote_source(
       ok: true,
       message: "连接成功".to_string(),
     },
-    Err(message) => RemoteConnectionResult { ok: false, message },
+    Err(message) => RemoteConnectionResult {
+      ok: false,
+      message: message.to_string(),
+    },
   })
 }
 
@@ -97,7 +103,7 @@ pub(crate) async fn add_remote_source(
     .await
     .map_err(CommandError::invalid_argument)?;
   let conn = lock_db(&db_state)?;
-  save_source(&conn, source).map_err(classify_remote_error)
+  save_source(&conn, source)
 }
 
 #[tauri::command]
@@ -109,7 +115,7 @@ pub(crate) async fn update_remote_source(
     .await
     .map_err(CommandError::invalid_argument)?;
   let conn = lock_db(&db_state)?;
-  save_source(&conn, source).map_err(classify_remote_error)
+  save_source(&conn, source)
 }
 
 #[tauri::command]
@@ -118,7 +124,7 @@ pub(crate) async fn remove_remote_source(
   db_state: State<'_, DbState>,
 ) -> Result<(), CommandError> {
   let mut conn = lock_db(&db_state)?;
-  remove_source(&mut conn, &source_id).map_err(classify_remote_error)
+  remove_source(&mut conn, &source_id)
 }
 
 #[tauri::command]
@@ -129,7 +135,7 @@ pub(crate) async fn sync_remote_source(
 ) -> Result<RemoteSyncResult, CommandError> {
   let source = {
     let conn = lock_db(&db_state)?;
-    get_source(&conn, &source_id).map_err(classify_remote_error)?
+    get_source(&conn, &source_id)?
   };
   crate::security::ssrf::validate_outbound_url(&source.base_url)
     .await
@@ -173,13 +179,11 @@ pub(crate) async fn list_remote_directory(
 ) -> Result<Vec<RemoteFileEntry>, CommandError> {
   let source = {
     let conn = lock_db(&db_state)?;
-    get_source(&conn, &source_id).map_err(classify_remote_error)?
+    get_source(&conn, &source_id)?
   };
   crate::security::ssrf::validate_outbound_url(&source.base_url)
     .await
     .map_err(CommandError::invalid_argument)?;
   let client = webdav::shared_client();
-  webdav::list_directory(client, &source, &path)
-    .await
-    .map_err(classify_remote_error)
+  webdav::list_directory(client, &source, &path).await
 }

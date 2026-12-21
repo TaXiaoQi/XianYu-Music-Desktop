@@ -6,10 +6,10 @@ use rquickjs::{FromJs, Function, Promise, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::misc::{engine_error_message, now_ms, promise_to_json, take_logs};
-use super::runtime::{create_runtime, drive_js, js_thread, setup_context};
+use super::runtime::{create_runtime, setup_context, stop_worker, PluginWorker};
 use super::{
-    EngineLoadResult, EngineLog, PluginEngine, PluginEventEmitter, PluginKind, PluginInstance,
-    HttpBridge, PluginStore,
+    EngineLoadResult, EngineLog, HttpBridge, InstanceState, LiveRuntime, PluginEngine,
+    PluginEventEmitter, PluginInstance, PluginKind, PluginStore, IDLE_DEADLINE_MS,
 };
 
 const LOAD_TIMEOUT_MS: u64 = 30_000;
@@ -23,7 +23,6 @@ fn load_err(error: String) -> EngineLoadResult {
     }
 }
 
-/// 池内加载产出：结果 + 成功时携带待登记的活实例部件。
 struct PreparedLoad {
     result: EngineLoadResult,
     live: Option<PreparedLive>,
@@ -59,8 +58,16 @@ async fn prepare_musicfree(
 
     deadline.store(now_ms() + LOAD_TIMEOUT_MS as i64, Ordering::Relaxed);
 
-    let setup_result =
-        setup_context(&http, &store, &emitter, &plugin_id, &ctx, &logs, &current_call).await;
+    let setup_result = setup_context(
+        &http,
+        &store,
+        &emitter,
+        &plugin_id,
+        &ctx,
+        &logs,
+        &current_call,
+    )
+    .await;
     let load_json: Result<String, String> = match setup_result {
         Err(e) => Err(e),
         Ok(()) => {
@@ -83,9 +90,14 @@ async fn prepare_musicfree(
             }
         }
     };
-    // 失败（尤其外层超时）时池内任务可能仍持有 ctx 在跑 JS：置过期 deadline
-    // 让中断处理器尽快掐断；成功路径照常解除。
-    deadline.store(if load_json.is_err() { 1 } else { 0 }, Ordering::Relaxed);
+    deadline.store(
+        if load_json.is_err() {
+            1
+        } else {
+            now_ms() + IDLE_DEADLINE_MS
+        },
+        Ordering::Relaxed,
+    );
 
     let json = match load_json {
         Ok(json) => json,
@@ -160,8 +172,16 @@ async fn prepare_lx(
 
     deadline.store(now_ms() + LOAD_TIMEOUT_MS as i64, Ordering::Relaxed);
 
-    let setup_result =
-        setup_context(&http, &store, &emitter, &plugin_id, &ctx, &logs, &current_call).await;
+    let setup_result = setup_context(
+        &http,
+        &store,
+        &emitter,
+        &plugin_id,
+        &ctx,
+        &logs,
+        &current_call,
+    )
+    .await;
     let load_json: Result<String, String> = match setup_result {
         Err(e) => Err(e),
         Ok(()) => {
@@ -201,8 +221,14 @@ async fn prepare_lx(
             }
         }
     };
-    // 同 prepare_musicfree：失败时掐断仍在跑的 JS
-    deadline.store(if load_json.is_err() { 1 } else { 0 }, Ordering::Relaxed);
+    deadline.store(
+        if load_json.is_err() {
+            1
+        } else {
+            now_ms() + IDLE_DEADLINE_MS
+        },
+        Ordering::Relaxed,
+    );
 
     let json = match load_json {
         Ok(json) => json,
@@ -272,44 +298,61 @@ impl PluginEngine {
             return load_err("插件内容为空".to_string());
         }
 
-        // JS 必须在专用大栈线程上执行（见 runtime.rs js_thread 注释）；
-        // drive_js 要求 'static future，共享组件与脚本全部按值捕获。
-        let prepared = drive_js(prepare_musicfree(
-            self.http.clone(),
-            self.store.clone(),
-            self.emitter.clone(),
-            plugin_id.to_string(),
-            script.to_string(),
-            user_vars_json.to_string(),
-        ))
-        .await;
+        // 每个插件独占 64MB 栈 OS 线程 + 独立 current_thread runtime：
+        // 加载/初始化/后续调用/释放全部在该插件线程上执行，互不阻塞。
+        let worker = match PluginWorker::spawn(plugin_id) {
+            Ok(w) => w,
+            Err(e) => return load_err(e),
+        };
+        let prepared = worker
+            .run(prepare_musicfree(
+                self.http.clone(),
+                self.store.clone(),
+                self.emitter.clone(),
+                plugin_id.to_string(),
+                script.to_string(),
+                user_vars_json.to_string(),
+            ))
+            .await;
 
-        match prepared {
-            Ok(p) => {
-                if p.result.ok {
-                    let live = p.live.expect("ok load carries live parts");
-                    let metadata = p.result.metadata.clone().unwrap_or(serde_json::Value::Null);
-                    let instance = Arc::new(PluginInstance {
-                        id: plugin_id.to_string(),
-                        kind: PluginKind::MusicFree,
-                        metadata,
-                        ctx: live.ctx,
-                        runtime: live.runtime,
-                        deadline_ms: live.deadline,
-                        call_seq: Arc::new(AtomicU64::new(0)),
-                        current_call: live.current_call,
-                        logs: live.logs,
-                        call_lock: AsyncMutex::new(()),
-                    });
-                    self.instances
-                        .lock()
-                        .await
-                        .insert(plugin_id.to_string(), instance);
-                }
-                p.result
+        let prepared = match prepared {
+            Ok(p) => p,
+            Err(e) => {
+                stop_worker(plugin_id, &worker).await;
+                return load_err(e);
             }
-            Err(e) => load_err(e),
+        };
+
+        let result = prepared.result;
+        if result.ok {
+            let live = prepared.live.expect("ok load carries live parts");
+            let metadata = result.metadata.clone().unwrap_or(serde_json::Value::Null);
+            let instance = Arc::new(PluginInstance {
+                id: plugin_id.to_string(),
+                kind: PluginKind::MusicFree,
+                metadata,
+                state: StdMutex::new(InstanceState {
+                    live: Some(LiveRuntime {
+                        runtime: live.runtime,
+                        ctx: live.ctx,
+                    }),
+                    destroyed: false,
+                }),
+                worker,
+                deadline_ms: live.deadline,
+                call_seq: Arc::new(AtomicU64::new(0)),
+                current_call: live.current_call,
+                logs: live.logs,
+                call_lock: AsyncMutex::new(()),
+            });
+            self.instances
+                .lock()
+                .await
+                .insert(plugin_id.to_string(), instance);
+        } else {
+            stop_worker(plugin_id, &worker).await;
         }
+        result
     }
 
     pub async fn load_lx(
@@ -324,57 +367,66 @@ impl PluginEngine {
             return load_err("插件内容为空".to_string());
         }
 
-        let prepared = drive_js(prepare_lx(
-            self.http.clone(),
-            self.store.clone(),
-            self.emitter.clone(),
-            plugin_id.to_string(),
-            script.to_string(),
-            script_info_json.to_string(),
-        ))
-        .await;
+        let worker = match PluginWorker::spawn(plugin_id) {
+            Ok(w) => w,
+            Err(e) => return load_err(e),
+        };
+        let prepared = worker
+            .run(prepare_lx(
+                self.http.clone(),
+                self.store.clone(),
+                self.emitter.clone(),
+                plugin_id.to_string(),
+                script.to_string(),
+                script_info_json.to_string(),
+            ))
+            .await;
 
-        match prepared {
-            Ok(p) => {
-                if p.result.ok {
-                    let live = p.live.expect("ok load carries live parts");
-                    let metadata = p.result.metadata.clone().unwrap_or(serde_json::Value::Null);
-                    // 先克隆驱动句柄，runtime 本体 move 进实例
-                    let rt_handle = live.runtime.clone();
-                    let instance = Arc::new(PluginInstance {
-                        id: plugin_id.to_string(),
-                        kind: PluginKind::Lx,
-                        metadata,
-                        ctx: live.ctx,
-                        runtime: live.runtime,
-                        deadline_ms: live.deadline,
-                        call_seq: Arc::new(AtomicU64::new(0)),
-                        current_call: live.current_call,
-                        logs: live.logs,
-                        call_lock: AsyncMutex::new(()),
-                    });
-                    self.instances
-                        .lock()
-                        .await
-                        .insert(plugin_id.to_string(), instance);
-                    // runtime 即将 move 进实例，先克隆句柄用于常驻驱动。
-                    // LX 脚本常在 init 后经 setTimeout/异步 HTTP 自调 checkUpdate()
-                    // 或 send(updateAlert)；idle() 会在 executor 首次 Empty 时提前
-                    // 返回（setTimeout 的 continuation 往往尚未注册），后续任务无人
-                    // 驱动。drive() 持续驱动直到 runtime 随实例销毁 drop，生命周期
-                    // 天然对齐，无需超时兜底。必须在 JS 线程上驱动（栈预算按执行
-                    // 线程划定）。
-                    let _ = js_thread().spawn(async move {
-                        rt_handle.drive().await;
-                    });
-                }
-                p.result
+        let prepared = match prepared {
+            Ok(p) => p,
+            Err(e) => {
+                stop_worker(plugin_id, &worker).await;
+                return load_err(e);
             }
-            Err(e) => load_err(e),
-        }
-    }
+        };
 
-    pub async fn unload(&self, plugin_id: &str) {
-        self.destroy(plugin_id).await;
+        let result = prepared.result;
+        if result.ok {
+            let live = prepared.live.expect("ok load carries live parts");
+            let metadata = result.metadata.clone().unwrap_or(serde_json::Value::Null);
+            // 常驻 drive 同样跑在该插件自己的线程/runtime 上：idle() 会在 executor
+            // 首次 Empty 时提前返回，而 LX 脚本常在 init 后经 setTimeout/异步 HTTP
+            // 自调 checkUpdate()/send(updateAlert)，drive() 持续驱动直到随实例销毁。
+            let rt_handle = live.runtime.clone();
+            let worker_for_drive = worker.clone();
+            let instance = Arc::new(PluginInstance {
+                id: plugin_id.to_string(),
+                kind: PluginKind::Lx,
+                metadata,
+                state: StdMutex::new(InstanceState {
+                    live: Some(LiveRuntime {
+                        runtime: live.runtime,
+                        ctx: live.ctx,
+                    }),
+                    destroyed: false,
+                }),
+                worker,
+                deadline_ms: live.deadline,
+                call_seq: Arc::new(AtomicU64::new(0)),
+                current_call: live.current_call,
+                logs: live.logs,
+                call_lock: AsyncMutex::new(()),
+            });
+            self.instances
+                .lock()
+                .await
+                .insert(plugin_id.to_string(), instance);
+            worker_for_drive.spawn_detached(async move {
+                rt_handle.drive().await;
+            });
+        } else {
+            stop_worker(plugin_id, &worker).await;
+        }
+        result
     }
 }

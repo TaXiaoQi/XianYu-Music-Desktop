@@ -61,8 +61,12 @@ impl SecretStore for KeyringSecretStore {
         stored_password(source_id)
     }
 
-    fn write(&self, source_id: &str, password: &str) -> Result<(), String> {
-        save_password(source_id, password)
+    fn write(
+        &self,
+        source_id: &str,
+        password: &str,
+    ) -> Result<(), xianyu_core::error::CommandError> {
+        save_password(source_id, password).map_err(Into::into)
     }
 
     fn delete(&self, source_id: &str) {

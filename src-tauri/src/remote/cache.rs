@@ -247,7 +247,7 @@ pub(crate) async fn cache_remote_file(
         break;
       }
       Err(e) => {
-        failure = Some(e);
+        failure = Some(e.to_string());
         if attempt < DOWNLOAD_MAX_TRIES {
           let backoff = RETRY_BACKOFF_MILLIS * attempt as u64;
           tokio::time::sleep(Duration::from_millis(backoff)).await;

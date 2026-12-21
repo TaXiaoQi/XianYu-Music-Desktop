@@ -73,13 +73,23 @@
 
   var timers = new Map();
   var timerSeq = 0;
+  // 单实例定时器总数上限：防止恶意/异常插件的定时器风暴拖垮单 JS 线程
+  var MAX_ACTIVE_TIMERS = 64;
 
   function runTimerCb(fn, args) {
     try { fn.apply(null, args); } catch (e) { G.console.error(e); }
   }
 
+  function timerSlotAvailable() {
+    return timers.size < MAX_ACTIVE_TIMERS;
+  }
+
   G.setTimeout = function (fn, ms) {
     if (typeof fn !== 'function') return 0;
+    if (!timerSlotAvailable()) {
+      G.console.warn('setTimeout 被拒：活动定时器已达上限 ' + MAX_ACTIVE_TIMERS);
+      return 0;
+    }
     var id = ++timerSeq;
     var args = Array.prototype.slice.call(arguments, 2);
     timers.set(id, true);
@@ -95,6 +105,10 @@
 
   G.setInterval = function (fn, ms) {
     if (typeof fn !== 'function') return 0;
+    if (!timerSlotAvailable()) {
+      G.console.warn('setInterval 被拒：活动定时器已达上限 ' + MAX_ACTIVE_TIMERS);
+      return 0;
+    }
     var id = ++timerSeq;
     var args = Array.prototype.slice.call(arguments, 2);
     var interval = Number(ms) || 0;
@@ -301,8 +315,15 @@
 
   G.crypto = {
     getRandomValues: function (arr) {
-      var bytes = randomBytesU8(arr.length);
-      for (var i = 0; i < arr.length; i++) arr[i] = bytes[i];
+      // 原生桥单次上限 64KB：超限时分块填充，避免越界读到 undefined 写 0
+      var n = arr.length;
+      var off = 0;
+      while (off < n) {
+        var len = Math.min(65536, n - off);
+        var bytes = randomBytesU8(len);
+        for (var i = 0; i < len; i++) arr[off + i] = bytes[i];
+        off += len;
+      }
       return arr;
     },
     randomUUID: function () {
@@ -902,6 +923,25 @@
     spawnSync: function () { return { stdout: new Uint8Array(0), stderr: new Uint8Array(0), status: 0, pid: 0 }; },
   };
 
+  // 把字节数组转成 crypto-js WordArray（Node crypto 对 Buffer 输入的等价语义）
+  function wordArrayFromBytes(u8) {
+    var CryptoJs = getCryptoJs();
+    var words = [];
+    for (var i = 0; i < u8.length; i++) {
+      var slot = i >>> 2;
+      words[slot] = (words[slot] || 0) | ((u8[i] & 0xff) << (24 - (i % 4) * 8));
+    }
+    return CryptoJs.lib.WordArray.create(words, u8.length);
+  }
+
+  function hashInputToDigestInput(data) {
+    // 字符串保持原语义（crypto-js 按 UTF-8 解析）；二进制输入转 WordArray，
+    // 与 Node crypto.createHash().update(buffer) 逐字节等价
+    if (typeof data === 'string') return data;
+    var u8 = toU8(data);
+    return wordArrayFromBytes(u8);
+  }
+
   var cryptoShim = {
     createHash: function (algo) {
       var CryptoJs = getCryptoJs();
@@ -912,12 +952,15 @@
         : normalized === 'sha512' ? CryptoJs.SHA512
         : null;
       if (!hash) throw new Error('crypto: 不支持的哈希算法 ' + algo);
-      var data = '';
+      var pending = null;
       var B = getBuffer();
       return {
-        update: function (input) { data = input; return this; },
+        update: function (input) {
+          pending = pending === null ? input : pending; // 单次 update 语义足够（插件用法）
+          return this;
+        },
         digest: function (encoding) {
-          var result = hash(data || '').toString();
+          var result = hash(hashInputToDigestInput(pending || '')).toString();
           if (encoding === 'hex' || encoding === undefined) return result;
           return B.from(result, 'hex');
         },
@@ -931,12 +974,16 @@
         : normalized === 'sha256' ? CryptoJs.HmacSHA256
         : null;
       if (!hmac) throw new Error('crypto: 不支持的 HMAC 算法 ' + algo);
-      var data = '';
+      var pending = null;
+      var keyInput = hashInputToDigestInput(key);
       var B = getBuffer();
       return {
-        update: function (input) { data = input; return this; },
+        update: function (input) {
+          pending = pending === null ? input : pending;
+          return this;
+        },
         digest: function (encoding) {
-          var result = hmac(data || '', key).toString();
+          var result = hmac(hashInputToDigestInput(pending || ''), keyInput).toString();
           if (encoding === 'hex' || encoding === undefined) return result;
           return B.from(result, 'hex');
         },
@@ -1340,7 +1387,8 @@
         }
         body = toBodyUtf8String(reqData);
         if (body && body.length > 256 * 1024) {
-          body = body.substring(0, 256 * 1024);
+          // 静默截断会破坏签名请求体（服务端验签必败且无错误线索），直接报错
+          throw new Error('请求体超过 256KB 上限（' + body.length + ' 字符），拒绝发送');
         }
         if (!headers['Content-Type'] && !headers['content-type']) {
           headers['Content-Type'] = 'application/json';

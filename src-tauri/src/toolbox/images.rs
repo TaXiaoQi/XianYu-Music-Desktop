@@ -257,7 +257,7 @@ pub async fn finalize_download_extras(
             {
                 Ok(Ok(())) => result.metadata_embedded = true,
                 Ok(Err(e)) => {
-                    result.metadata_error = Some(e);
+                    result.metadata_error = Some(e.to_string());
                 }
                 Err(e) => {
                     let msg = format!("元数据嵌入任务失败: {e}");

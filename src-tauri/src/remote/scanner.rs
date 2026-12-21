@@ -551,7 +551,7 @@ fn persist_sync_results(
   for (uri, artifact) in cache_updates {
     update_song_cache_path(&conn, uri, artifact)?;
   }
-  update_sync_status(&conn, &source.id, None)
+  update_sync_status(&conn, &source.id, None).map_err(String::from)
 }
 
 /// 目录封面候选名（声影 g13 同款：固定名优先，按此序首个命中即用）。
@@ -633,7 +633,7 @@ pub(crate) async fn sync_source(
         let _ = update_sync_status(&guard, &source.id, Some(&e));
       }
       publish_sync_progress(&app, &source.id, "error", 0, 0, e.clone(), true, true);
-      return Err(e);
+      return Err(e.to_string());
     }
   };
 

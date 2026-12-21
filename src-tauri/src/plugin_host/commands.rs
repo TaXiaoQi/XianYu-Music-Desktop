@@ -121,6 +121,7 @@ pub fn plugin_lx_cache_song_id(
     quality: String,
 ) -> Result<String, String> {
     xianyu_core::plugins::resolve_plan::lx_cache_song_id(&song_info_json, &quality)
+        .map_err(String::from)
 }
 
 /// kg 源按请求档位改写 hash（选中档写入 hash + 档位字段并清更高档）。
@@ -130,6 +131,7 @@ pub fn plugin_kg_quality_hash_song_info(
     quality: String,
 ) -> Result<String, String> {
     xianyu_core::plugins::resolve_plan::kg_quality_hash_song_info(&song_info_json, &quality)
+        .map_err(String::from)
 }
 
 /// 解析候选计划：启用 lx 插件中声明支持该音源者优先，无声明返回空数组。
@@ -139,6 +141,7 @@ pub fn plugin_plan_music_url_resolve(
     source: String,
 ) -> Result<String, String> {
     xianyu_core::plugins::resolve_plan::plan_music_url_resolve(&plugins_json, &source)
+        .map_err(String::from)
 }
 
 /// 从报错文案解析插件自报支持的档位（仅收录梯子内档位）。
@@ -148,6 +151,7 @@ pub fn plugin_parse_supported_qualities(
     ladder_json: String,
 ) -> Result<String, String> {
     xianyu_core::plugins::resolve_plan::parse_supported_qualities(&message, &ladder_json)
+        .map_err(String::from)
 }
 
 /// 按用户偏好从可用档位里挑一个（空串 = 无可挑）。
@@ -164,4 +168,5 @@ pub fn plugin_pick_supported_quality(
         &supported_json,
         &ladder_json,
     )
+    .map_err(String::from)
 }
