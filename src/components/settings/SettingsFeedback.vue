@@ -1,224 +1,47 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue';
 import { ChevronLeft, ChevronRight, History, Loader2, Plus, X } from 'lucide-vue-next';
+import { isVideoUrl } from '../../services/domain/feedbackAttachments';
+import { useFeedbackComposer } from './feedback/useFeedbackComposer';
+import { useMyFeedback } from './feedback/useMyFeedback';
 
-import { useToast } from '../../composables/toast';
-import {
-  analyzeApplicationLogs,
-  formatApplicationLogExport,
-  useApplicationLogs,
-} from '../../services/applicationLogger';
-import { getStoredAuth } from '../../services/auth/authService';
-import { submitFeedback, getMyFeedback, type MyFeedbackItem } from '../../services/domain/usageStats';
-import {
-  FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE,
-  FEEDBACK_MAX_ATTACHMENTS,
-  FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS,
-  feedbackAttachmentsPayloadChars,
-  fileToFeedbackDataUrl,
-  isVideoUrl,
-} from '../../services/domain/feedbackAttachments';
-import { errorText } from '../../services/tauri/invoke';
+const {
+  feedbackType,
+  feedbackContent,
+  submittingFeedback,
+  attachAllLogs,
+  feedbackImages,
+  maxFeedbackImages,
+  feedbackImageInput,
+  compressingImage,
+  showDoneDialog,
+  doneMessage,
+  closeDoneDialog,
+  refreshFeedbackAuth,
+  isFeedbackLoggedIn,
+  hasAnyLogs,
+  triggerFeedbackImageSelect,
+  onFeedbackImageChange,
+  removeFeedbackImage,
+  submitUserFeedback,
+} = useFeedbackComposer();
 
-const { showToast } = useToast();
-const { entries } = useApplicationLogs();
-
-const feedbackType = ref<'problem' | 'suggestion' | 'beta'>('problem');
-const feedbackContent = ref('');
-const submittingFeedback = ref(false);
-const feedbackAuth = ref(getStoredAuth());
-const attachAllLogs = ref(true);
-const feedbackImages = ref<string[]>([]);
-const maxFeedbackImages = FEEDBACK_MAX_ATTACHMENTS;
-const feedbackImageInput = ref<HTMLInputElement | null>(null);
-const compressingImage = ref(false);
-// 重新选择文件或组件卸载后推进 epoch，让旧的压缩循环在 await 后尽快退出。
-let feedbackImageEpoch = 0;
-onUnmounted(() => {
-  feedbackImageEpoch++;
-});
-const showMyFeedback = ref(false);
-const showDoneDialog = ref(false);
-const doneMessage = ref('');
-const openDoneDialog = (msg: string) => {
-  doneMessage.value = msg;
-  showDoneDialog.value = true;
-};
-const closeDoneDialog = () => {
-  showDoneDialog.value = false;
-};
-const myFeedbackList = ref<MyFeedbackItem[]>([]);
-const loadingMyFeedback = ref(false);
-const fbViewerVisible = ref(false);
-const fbViewerList = ref<string[]>([]);
-const fbViewerIndex = ref(0);
-
-const refreshFeedbackAuth = () => {
-  feedbackAuth.value = getStoredAuth();
-};
-const isFeedbackLoggedIn = computed(() => !!feedbackAuth.value?.user?.ciyuanxi_id);
-
-const hasAnyLogs = computed(() => entries.value.length > 0);
-
-const triggerFeedbackImageSelect = () => {
-  feedbackImageInput.value?.click();
-};
-
-const onFeedbackImageChange = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const files = Array.from(input.files ?? []);
-  input.value = '';
-  if (files.length === 0) return;
-  const remaining = maxFeedbackImages - feedbackImages.value.length;
-  if (remaining <= 0) {
-    showToast(`最多上传 ${maxFeedbackImages} 个附件`, 'error');
-    return;
-  }
-  if (files.length > remaining) {
-    showToast(`最多还能上传 ${remaining} 个附件`, 'error');
-  }
-  const epoch = ++feedbackImageEpoch;
-  const isCurrent = () => epoch === feedbackImageEpoch;
-  compressingImage.value = true;
-  try {
-    for (const file of files) {
-      if (!isCurrent()) return;
-      if (feedbackImages.value.length >= maxFeedbackImages) break;
-      try {
-        const dataUrl = await fileToFeedbackDataUrl(file);
-        if (!isCurrent()) return;
-        if (
-          feedbackAttachmentsPayloadChars(feedbackImages.value) + dataUrl.length >
-          FEEDBACK_MAX_TOTAL_ATTACHMENT_CHARS
-        ) {
-          showToast(FEEDBACK_ATTACHMENTS_TOO_LARGE_MESSAGE, 'error');
-          break;
-        }
-        feedbackImages.value.push(dataUrl);
-      } catch (error: unknown) {
-        if (!isCurrent()) return;
-        showToast(errorText(error) || '附件处理失败', 'error');
-      }
-    }
-  } finally {
-    if (isCurrent()) compressingImage.value = false;
-  }
-};
-
-const removeFeedbackImage = (index: number) => {
-  feedbackImages.value.splice(index, 1);
-};
-
-const submitUserFeedback = async () => {
-  if (submittingFeedback.value || compressingImage.value) return;
-
-  const content = feedbackContent.value.trim();
-  const title = feedbackType.value === 'suggestion' ? '功能建议' : feedbackType.value === 'beta' ? '内测申请' : '问题反馈';
-
-  if (!content) {
-    showToast('请填写反馈内容', 'error');
-    return;
-  }
-  if (content.length > 1000) {
-    showToast('内容不能超过 1000 字', 'error');
-    return;
-  }
-
-  submittingFeedback.value = true;
-  try {
-    let allLogsText: string | undefined;
-    if (feedbackType.value === 'problem' && attachAllLogs.value) {
-      const analysis = analyzeApplicationLogs(entries.value);
-      allLogsText = formatApplicationLogExport(entries.value, 'all', analysis);
-    }
-    await submitFeedback(title, content, {
-      feedbackType: feedbackType.value,
-      allLogs: allLogsText,
-      images: feedbackImages.value.length > 0 ? [...feedbackImages.value] : undefined,
-    });
-    openDoneDialog(feedbackType.value === 'beta' ? '申请已提交，请留意审核结果' : '反馈已提交，感谢您的支持');
-    feedbackContent.value = '';
-    feedbackImages.value = [];
-    attachAllLogs.value = true;
-  } catch (error: unknown) {
-    const msg = errorText(error);
-    if (msg.includes('正在审核')) {
-      openDoneDialog(msg);
-    } else {
-      showToast(`提交失败：${msg}`, 'error');
-    }
-  } finally {
-    submittingFeedback.value = false;
-  }
-};
-
-// ===== 我的反馈 =====
-const openMyFeedback = async () => {
-  if (!isFeedbackLoggedIn.value) {
-    showToast('请先登录后再查看反馈', 'error');
-    return;
-  }
-  showMyFeedback.value = true;
-  loadingMyFeedback.value = true;
-  try {
-    myFeedbackList.value = await getMyFeedback();
-  } catch (error: unknown) {
-    showToast(`获取反馈失败：${errorText(error)}`, 'error');
-  } finally {
-    loadingMyFeedback.value = false;
-  }
-};
-
-const closeMyFeedback = () => {
-  if (loadingMyFeedback.value) return;
-  showMyFeedback.value = false;
-};
-
-const openFbViewer = (imgs: string[], index: number) => {
-  fbViewerList.value = imgs;
-  fbViewerIndex.value = index;
-  fbViewerVisible.value = true;
-};
-const closeFbViewer = () => {
-  fbViewerVisible.value = false;
-  fbViewerList.value = [];
-};
-const fbViewerPrev = () => {
-  if (fbViewerList.value.length === 0) return;
-  fbViewerIndex.value = (fbViewerIndex.value - 1 + fbViewerList.value.length) % fbViewerList.value.length;
-};
-const fbViewerNext = () => {
-  if (fbViewerList.value.length === 0) return;
-  fbViewerIndex.value = (fbViewerIndex.value + 1) % fbViewerList.value.length;
-};
-const fbStackStyle = (i: number, total: number): Record<string, string> => {
-  if (total <= 1) return {};
-  const offset = Math.min(i, 3) * 5;
-  return {
-    left: `${offset}px`,
-    top: `${offset}px`,
-    zIndex: String(total - i),
-  };
-};
-
-const myFeedbackStatusLabel = (status: string): { text: string; cls: string } => {
-  switch (status) {
-    case 'pending':
-      return { text: '已发送', cls: 'fb-status-pending' };
-    case 'processing':
-      return { text: '处理中', cls: 'fb-status-processing' };
-    case 'resolved':
-      return { text: '已处理', cls: 'fb-status-resolved' };
-    case 'rejected':
-      return { text: '已拒绝', cls: 'fb-status-rejected' };
-    default:
-      return { text: status, cls: '' };
-  }
-};
-
-const myFeedbackTypeLabel = (type: string): string => {
-  return type === 'suggestion' ? '功能建议' : type === 'beta' ? '内测申请' : '问题反馈';
-};
+const {
+  showMyFeedback,
+  myFeedbackList,
+  loadingMyFeedback,
+  fbViewerVisible,
+  fbViewerList,
+  fbViewerIndex,
+  openMyFeedback,
+  closeMyFeedback,
+  openFbViewer,
+  closeFbViewer,
+  fbViewerPrev,
+  fbViewerNext,
+  fbStackStyle,
+  myFeedbackStatusLabel,
+  myFeedbackTypeLabel,
+} = useMyFeedback({ isFeedbackLoggedIn });
 </script>
 
 <template>
