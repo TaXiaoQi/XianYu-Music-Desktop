@@ -1,6 +1,7 @@
 import type { LxSourceId } from './lxMusicSdkTypes';
 import type { LxSearchResultItem } from './lxMusicSdkBase';
 import { asRawRecord } from './pluginRawData';
+import { warnBoundaryIssue } from '../../utils/boundaryDiagnostics';
 
 const LX_SOURCE_IDS: readonly LxSourceId[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs'];
 
@@ -27,11 +28,18 @@ function idValue(value: unknown): string | number | undefined {
 }
 
 function normalizeTypes(value: unknown, fallback: LxSearchResultItem['types']): LxSearchResultItem['types'] {
-  if (!Array.isArray(value)) return fallback;
+  if (value == null) return fallback;
+  if (!Array.isArray(value)) {
+    warnBoundaryIssue('lxResult', 'types 不是数组，已忽略', value);
+    return fallback;
+  }
   const result: LxSearchResultItem['types'] = [];
   for (const entryValue of value) {
     const entry = asRawRecord(entryValue);
-    if (!entry || typeof entry.type !== 'string') continue;
+    if (!entry || typeof entry.type !== 'string') {
+      warnBoundaryIssue('lxResult', 'types 存在非法条目，已忽略', entryValue);
+      continue;
+    }
     const size = typeof entry.size === 'string' ? entry.size : null;
     const hash = typeof entry.hash === 'string' ? entry.hash : undefined;
     result.push(hash ? { type: entry.type, size, hash } : { type: entry.type, size });
@@ -43,12 +51,19 @@ function normalizeTypesRecord(
   value: unknown,
   fallback: LxSearchResultItem['_types'],
 ): LxSearchResultItem['_types'] {
+  if (value == null) return fallback;
   const record = asRawRecord(value);
-  if (!record) return fallback;
+  if (!record) {
+    warnBoundaryIssue('lxResult', '_types 不是普通对象，已忽略', value);
+    return fallback;
+  }
   const result: LxSearchResultItem['_types'] = {};
   for (const [key, entryValue] of Object.entries(record)) {
     const entry = asRawRecord(entryValue);
-    if (!entry) continue;
+    if (!entry) {
+      warnBoundaryIssue('lxResult', '_types 条目不是普通对象，已忽略', entryValue);
+      continue;
+    }
     const size = typeof entry.size === 'string' ? entry.size : null;
     const hash = typeof entry.hash === 'string' ? entry.hash : undefined;
     result[key] = hash ? { size, hash } : { size };
@@ -76,11 +91,19 @@ export function toLxSearchResultItem(
   forcedSource?: LxSourceId | null,
 ): LxSearchResultItem | null {
   const raw = asRawRecord(value);
-  if (!raw) return null;
+  if (!raw) {
+    if (value != null) {
+      warnBoundaryIssue('lxResult', '条目不是普通对象，已跳过', value);
+    }
+    return null;
+  }
   const source = toLxSourceId(raw.source)
     ?? forcedSource
     ?? (fallback.source ? toLxSourceId(fallback.source) : null);
-  if (!source) return null;
+  if (!source) {
+    warnBoundaryIssue('lxResult', '条目缺少有效 source，已跳过', raw);
+    return null;
+  }
 
   const albumName = text(raw.albumName, '') || text(raw.album, fallback.albumName ?? '') || '';
   const songmid = text(raw.songmid ?? raw.mid ?? raw.songId ?? raw.id, fallback.songmid ?? '');

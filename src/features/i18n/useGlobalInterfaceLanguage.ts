@@ -1,8 +1,8 @@
 import { getCurrentScope, onScopeDispose, watch } from 'vue';
 
 import { useI18n } from './index';
-import { toEnglish } from './english';
-import { toTraditional } from './traditional';
+import { englishTranslationsReady, preloadEnglishTranslations, toEnglish } from './english';
+import { preloadTraditionalConverters, toTraditional, traditionalConverterReady } from './traditional';
 import type { AppLanguage } from '../../types';
 
 const SKIP_TAGS = new Set([
@@ -270,10 +270,26 @@ export function useGlobalInterfaceLanguage(): void {
     });
   };
 
+  const ensureTranslationPack = (value: AppLanguage): boolean => {
+    if (value === 'en-US' && !englishTranslationsReady.value) {
+      void preloadEnglishTranslations().catch(() => {});
+      return false;
+    }
+    if (value === 'zh-TW' && !traditionalConverterReady.value) {
+      void preloadTraditionalConverters().catch(() => {});
+      return false;
+    }
+    return true;
+  };
+
   watch(
-    language,
-    (value) => {
+    [language, englishTranslationsReady, traditionalConverterReady],
+    ([value]) => {
       if (typeof document === 'undefined') return;
+      if (!ensureTranslationPack(value)) {
+        stopObserver();
+        return;
+      }
       startObserver(value);
     },
     { immediate: true },

@@ -7,12 +7,22 @@ import {
 import type { ApiEnvelope, SignedRequestOptions } from './authTypes';
 import { errorText } from '../tauri/invoke';
 import { asRawRecord } from '../domain/pluginRawData';
+import { warnBoundaryIssue } from '../../utils/boundaryDiagnostics';
 
-function parseApiEnvelope<T>(raw: unknown): ApiEnvelope<T> {
+export function parseApiEnvelope<T>(raw: unknown): ApiEnvelope<T> {
   const record = asRawRecord(raw);
-  if (!record) throw new Error('无效的接口响应');
+  if (!record) {
+    warnBoundaryIssue('authHttp', '接口响应不是普通对象', raw);
+    throw new Error('无效的接口响应');
+  }
   const rawCode = record.code;
   const code = typeof rawCode === 'number' ? rawCode : Number(rawCode);
+  if (!Number.isFinite(code)) {
+    warnBoundaryIssue('authHttp', '接口响应 code 非有效数字，已归零', rawCode);
+  }
+  if (record.msg != null && typeof record.msg !== 'string') {
+    warnBoundaryIssue('authHttp', '接口响应 msg 非字符串，已忽略', record.msg);
+  }
   return {
     code: Number.isFinite(code) ? code : 0,
     msg: typeof record.msg === 'string' ? record.msg : '',

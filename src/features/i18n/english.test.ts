@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { hasEnglishTranslation, toEnglish } from "./english";
+import { hasEnglishTranslation, preloadEnglishTranslations, toEnglish } from "./english";
+
+beforeAll(async () => {
+    await preloadEnglishTranslations();
+});
 
 describe("legacy English interface translations", () => {
     it("translates common settings and playback labels", () => {

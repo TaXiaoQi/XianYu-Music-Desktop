@@ -43,9 +43,15 @@ export default defineConfig({
     },
     build: {
         target: "esnext",
-        sourcemap: "hidden", // 仅诊断 parentNode 崩溃用；排查完成后移除
-        // 桌面端 Tauri 包本地加载资源，当前主包约 1.6 MB；使用显式预算替代 Web 默认阈值。
-        chunkSizeWarningLimit: 1800,
+        // 显式声明压缩器：vite-plugin-top-level-await 会在 config 钩子里读取该值，
+        // 未显式配置时插件可能读不到 Vite 默认值而按未压缩方式输出业务 chunk。
+        minify: "esbuild",
+        // sourcemap 仅用于排查 parentNode 等线上崩溃时按需开启：
+        // XIANYU_SOURCEMAP=1 npm run build
+        sourcemap: process.env.XIANYU_SOURCEMAP === "1" ? ("hidden" as const) : false,
+        // 桌面端 Tauri 包本地加载资源；语言包/二维码等大依赖已按功能拆为按需 chunk，
+        // 其余业务与三方 chunk 单文件控制在约 1.3 MB 内。
+        chunkSizeWarningLimit: 1300,
         rollupOptions: {
             output: {
                 manualChunks(id) {
@@ -93,9 +99,52 @@ export default defineConfig({
                     ) {
                         return "vendor-utils";
                     }
-                    // 其余第三方库统一收入 vendor-misc，避免 node_modules 撑大入口 chunk。
-                    // 注意：axios/qs、cheerio、crypto-js 等有相互依赖的库统一并入 misc，
-                    // 若拆成独立 chunk 会与 misc 形成循环依赖、触发 Rollup 的循环 chunk 告警。
+                    // 大体积/按功能使用的三方库独立分包，避免整包进入首屏 vendor-misc：
+                    // opencc 仅繁简转换使用；qrcode 仅登录/引导页使用；虚拟滚动仅列表页使用。
+                    if (id.includes("/opencc-js/")) {
+                        return "vendor-opencc";
+                    }
+                    if (
+                        id.includes("/qrcode/") ||
+                        id.includes("/dijkstrajs/")
+                    ) {
+                        return "vendor-qrcode";
+                    }
+                    if (id.includes("/@tanstack/")) {
+                        return "vendor-virtual";
+                    }
+                    if (id.includes("/lucide-vue-next/")) {
+                        return "vendor-icons";
+                    }
+                    if (
+                        id.includes("/axios/") ||
+                        id.includes("/follow-redirects/") ||
+                        id.includes("/proxy-from-env/") ||
+                        id.includes("/https-proxy-agent/") ||
+                        id.includes("/form-data/") ||
+                        id.includes("/asynckit/") ||
+                        id.includes("/combined-stream/") ||
+                        id.includes("/delayed-stream/") ||
+                        id.includes("/mime-types/") ||
+                        id.includes("/qs/") ||
+                        id.includes("/side-channel/") ||
+                        id.includes("/object-inspect/") ||
+                        id.includes("/get-intrinsic/") ||
+                        id.includes("/call-bind") ||
+                        id.includes("/dunder-proto/") ||
+                        id.includes("/es-errors/") ||
+                        id.includes("/es-define-property/") ||
+                        id.includes("/es-object-atoms/") ||
+                        id.includes("/function-bind/") ||
+                        id.includes("/gopd/") ||
+                        id.includes("/has-symbols/") ||
+                        id.includes("/hasown/") ||
+                        id.includes("/math-intrinsics/")
+                    ) {
+                        return "vendor-http";
+                    }
+                    // 其余零散三方库统一收入 vendor-misc，避免 node_modules 撑大入口 chunk。
+                    // 与已独立分包库存在直接互相依赖的包不要单独再拆，避免形成循环 chunk。
                     return "vendor-misc";
                 },
             },

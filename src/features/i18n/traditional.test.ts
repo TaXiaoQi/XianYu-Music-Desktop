@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { isTraditionalLanguage, toSimplified, toTraditional } from './traditional';
+import { isTraditionalLanguage, preloadTraditionalConverters, toSimplified, toTraditional } from './traditional';
+
+beforeAll(async () => {
+  await preloadTraditionalConverters();
+});
 
 describe('toTraditional', () => {
   it('converts simplified Chinese to traditional (Taiwan)', () => {

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
     NodeTypes,
     parse as parseTemplate,
@@ -10,7 +10,11 @@ import {
 import { parse as parseSfc } from "@vue/compiler-sfc";
 import * as ts from "typescript";
 
-import { toEnglish } from "./english";
+import { preloadEnglishTranslations, toEnglish } from "./english";
+
+beforeAll(async () => {
+    await preloadEnglishTranslations();
+});
 
 const hasHan = (value: string) => /[\u3400-\u9fff\uf900-\ufaff]/.test(value);
 const roots = ["components", "views"].map((directory) =>

@@ -15,7 +15,7 @@ vi.mock('../applicationLogger', () => ({
   logApplicationEvent: logApplicationEventMock,
 }));
 
-import { signedRequest } from './authHttp';
+import { parseApiEnvelope, signedRequest } from './authHttp';
 
 describe('signedRequest timeout cleanup', () => {
   beforeEach(() => {
@@ -63,6 +63,59 @@ describe('signedRequest timeout cleanup', () => {
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('parseApiEnvelope runtime validation', () => {
+  it('rejects non-object responses and reports a boundary warning', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => parseApiEnvelope(null)).toThrow('无效的接口响应');
+      expect(() => parseApiEnvelope([{ code: 200 }])).toThrow('无效的接口响应');
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[boundary:authHttp]'),
+        null,
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('normalizes numeric string codes and ignores non-string msg', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const parsed = parseApiEnvelope<{ value: number }>({
+        code: '200',
+        msg: { text: 'bad' },
+        data: { value: 7 },
+      });
+      expect(parsed).toEqual({ code: 200, msg: '', data: { value: 7 } });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[boundary:authHttp]'),
+        expect.anything(),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('keeps valid envelopes intact and falls back to code 0 for invalid codes', () => {
+    expect(parseApiEnvelope({ code: 401, msg: '登录已过期', data: null })).toEqual({
+      code: 401,
+      msg: '登录已过期',
+      data: null,
+    });
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(parseApiEnvelope({ code: 'not-a-number', data: 'x' })).toEqual({
+        code: 0,
+        msg: '',
+        data: 'x',
+      });
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 });

@@ -6,6 +6,7 @@ import { isRemoteSong } from '../../utils/remoteSong';
 import { tauriInvoke } from '../tauri/invoke';
 import type { SyncSongPayload, SyncSongType, PlaylistType } from './playlistSyncTypes';
 import { asRawRecord, toPluginRawItem } from './pluginRawData';
+import { warnBoundaryIssue } from '../../utils/boundaryDiagnostics';
 
 export function getCiyuanxiId(): string | null {
   const auth = getStoredAuth();
@@ -131,26 +132,49 @@ function payloadText(value: unknown, fallback = ''): string {
   return fallback;
 }
 
-function payloadStringList(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+function payloadStringList(field: string, value: unknown): string[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) {
+    warnBoundaryIssue('syncSongPayload', `${field} 不是数组，已忽略`, value);
+    return [];
+  }
+  const valid: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string') {
+      valid.push(item);
+    } else if (item != null) {
+      warnBoundaryIssue('syncSongPayload', `${field} 含非字符串条目，已忽略`, item);
+    }
+  }
+  return valid;
 }
 
 /** 将 Core/客户端原始曲目对象按运行时字段校验规整为同步上传载荷。 */
 export function toSyncSongPayload(record: Record<string, unknown>): SyncSongPayload {
-  const artist = payloadText(record.artist, '未知歌手');
-  const album = payloadText(record.album, '未知专辑');
-  const artistNames = payloadStringList(record.artist_names);
-  const effectiveArtistNames = payloadStringList(record.effective_artist_names);
   const sourceType = record.source_type === 'local'
     || record.source_type === 'remote'
     || record.source_type === 'plugin'
     ? record.source_type
     : undefined;
+  if (record.source_type != null && sourceType === undefined) {
+    warnBoundaryIssue('syncSongPayload', 'source_type 非法，已忽略', record.source_type);
+  }
   const durationRaw = typeof record.duration === 'number' ? record.duration : Number(record.duration);
+  if (record.duration != null && !Number.isFinite(durationRaw)) {
+    warnBoundaryIssue('syncSongPayload', 'duration 非有效数字，已归零', record.duration);
+  }
+  const artist = payloadText(record.artist, '未知歌手');
+  const album = payloadText(record.album, '未知专辑');
+  const artistNames = payloadStringList('artist_names', record.artist_names);
+  const effectiveArtistNames = payloadStringList('effective_artist_names', record.effective_artist_names);
+  const name = payloadText(record.name ?? record.title, '');
+  const path = payloadText(record.path, '');
+  if (!name) warnBoundaryIssue('syncSongPayload', '曲目缺少 name/title，已使用空名称');
+  if (!path) warnBoundaryIssue('syncSongPayload', '曲目缺少有效 path');
   const payload: SyncSongPayload = {
     ...record,
-    name: payloadText(record.name ?? record.title, ''),
-    path: payloadText(record.path, ''),
+    name,
+    path,
     artist,
     artist_names: artistNames.length > 0 ? artistNames : (artist ? [artist] : []),
     effective_artist_names: effectiveArtistNames.length > 0 ? effectiveArtistNames : (artist ? [artist] : []),
