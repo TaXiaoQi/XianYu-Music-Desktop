@@ -1,30 +1,17 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted, nextTick, computed } from 'vue';
-import { open } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
 import { Cloud, Loader2, FileJson, FolderOpen, FileUp } from 'lucide-vue-next';
 import type { Playlist, Song } from '../../types';
-import { getImportSourcesFromPlugins, importPlaylist, importPlaylistFromMusicFreePlugin, importPlaylistFromFavorites } from '../../services/domain/playlistImport';
-import type { PlaylistImportResult, PlaylistSource } from '../../services/domain/playlistImport';
-import { importBackupFile, SUPPORTED_IMPORT_EXTENSIONS } from '../../services/domain/backupImport';
+import type { PlaylistImportResult } from '../../services/domain/playlistImport';
+import { SUPPORTED_IMPORT_EXTENSIONS } from '../../services/domain/backupImport';
 import type { ImportedPlaylist } from '../../services/domain/backupImport';
-import {
-  describeBackupVersion,
-  preparePluginBackupFileContent,
-  type PreparedPluginBackupImport,
-} from '../../services/domain/pluginBackupImport';
-import { fileApi } from '../../services/tauri/fileApi';
-import { useToast } from '../../composables/toast';
+import type { PreparedPluginBackupImport } from '../../services/domain/pluginBackupImport';
 import { modalDragInterceptActive } from '../../composables/dragState';
-import { pluginsVersion, getStoredPlugins } from '../../services/domain/pluginEngine';
-// 网盘文件夹导入（与移动端同款）：复用指定播放文件夹的选择器 + 网盘遍历
 import CloudFolderBrowser from '../settings/CloudFolderBrowser.vue';
-import { cloudProviderById, cloudProviders } from '../../services/cloud/cloudRegistry';
-import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';
-import { listAllCloudAudio } from '../../services/cloud/cloudScopedQuery';
-import { cloudFileToSong } from '../../features/library/cloudFolderTree';
-import { toEnglishWhenEnglish } from '../../features/i18n';
-import { errorMessageText } from '../../utils/errorMessage';
+import { useBackupImportTab } from './playlistModal/useBackupImportTab';
+import { useLocalFolderImportTab } from './playlistModal/useLocalFolderImportTab';
+import { useNetworkImportTab } from './playlistModal/useNetworkImportTab';
 
 type TabType = 'create' | 'networkImport' | 'localFolderImport' | 'backupImport';
 
@@ -46,8 +33,6 @@ const emit = defineEmits<{
   (event: 'import-backup-online', payload: PreparedPluginBackupImport): void;
 }>();
 
-const { showToast } = useToast();
-
 const getDefaultTab = (): TabType => {
   const mode = props.mode ?? 'all';
   return mode === 'import' ? 'backupImport' : 'create';
@@ -60,82 +45,87 @@ const isOpening = ref(true);
 const createName = ref('');
 const createInputRef = ref<HTMLInputElement | null>(null);
 
-const importInput = ref('');
-const importInputRef = ref<HTMLInputElement | null>(null);
-const importSources = ref<PlaylistSource[]>(getImportSourcesFromPlugins());
-const selectedSource = ref<string>('auto');
-const sourceDropdownOpen = ref(false);
-const importRename = ref('');
-const importRenameRef = ref<HTMLInputElement | null>(null);
+// 各导入页共享同一忙碌态：任一步进行中时禁用关闭/切换与重复提交。
 const importing = ref(false);
-const importError = ref('');
-// 云端导入两步式：先搜索解析出预览（不落库），用户确认后才真正导入
-const importPreview = ref<PlaylistImportResult | null>(null);
 
-const localPlaylistName = ref('');
-const localPlaylistNameRef = ref<HTMLInputElement | null>(null);
-const localFolderPath = ref('');
-const localImportError = ref('');
-
-// 网盘文件夹导入（与移动端同款）：与本地文件夹互斥，后选的生效。
-// 歌曲以 cloud:// 引用入库（不落盘），播放走网盘直链管线
-type CloudFolderPick = {
-  providerId: string;
-  accountId: string;
-  providerName: string;
-  folders: Array<{ key: string; name: string }>;
-};
-const cloudBrowserExpanded = ref(false);
-const cloudPicked = ref<CloudFolderPick | null>(null);
-const hasCloudAccount = ref(false);
-let unsubCloudCreds: (() => void) | null = null;
-
-const refreshCloudBound = async () => {
-  let hasBoundAccount = false;
-  for (const p of cloudProviders) {
-    const accs = await CloudCredentialsStore.instance.accountsFor(p.id);
-    if (accs.length > 0) {
-      hasBoundAccount = true;
-      break;
-    }
-  }
-  hasCloudAccount.value = hasBoundAccount;
+/** 200ms 关闭动画后执行提交回调并关闭弹窗。 */
+const finishImport = (commit: () => void) => {
+  isClosing.value = true;
+  setTimeout(() => {
+    commit();
+    emit('update:visible', false);
+    isClosing.value = false;
+  }, 200);
 };
 
-const cloudPickedLabel = computed(() => {
-  const picked = cloudPicked.value;
-  if (!picked) return '';
-  if (picked.folders.length === 1) return picked.folders[0].name;
-  return `已选 ${picked.folders.length} 个文件夹`;
+const {
+  backupFilePath,
+  backupFileName,
+  backupDetectedFormat,
+  backupPreviewPlaylists,
+  backupImportError,
+  backupPluginResult,
+  backupIsJson,
+  canConfirm: backupCanConfirm,
+  confirmText: backupConfirmText,
+  reset: resetBackupImport,
+  handleChooseBackupFile,
+  loadBackupFile,
+  confirmImport: confirmBackupImport,
+} = useBackupImportTab({
+  importing,
+  finishImport,
+  onImportBackupOnline: payload => emit('import-backup-online', payload),
+  onImportBackup: payload => emit('import-backup', payload),
 });
 
-const handleCloudPick = (payload: CloudFolderPick) => {
-  if (payload.folders.length === 0) return;
-  cloudPicked.value = payload;
-  localFolderPath.value = ''; // 与本地文件夹互斥
-  cloudBrowserExpanded.value = false; // 选完收起浏览器
-  if (!localPlaylistName.value.trim()) {
-    localPlaylistName.value = payload.folders[0].name;
-  }
-};
-
-const backupFilePath = ref('');
-const backupFileName = ref('');
-const backupDetectedFormat = ref('');
-const backupPreviewPlaylists = ref<ImportedPlaylist[]>([]);
-const backupImportError = ref('');
-const backupPluginResult = ref<PreparedPluginBackupImport | null>(null);
-
-const backupIsJson = computed(() => {
-  if (!backupFilePath.value) return false;
-  const ext = backupFilePath.value.toLowerCase().match(/\.([^.]+)$/)?.[1] || '';
-  return ext === 'json' || ext === 'zip' || ext === 'lxmc';
+const {
+  localPlaylistName,
+  localPlaylistNameRef,
+  localFolderPath,
+  localImportError,
+  cloudBrowserExpanded,
+  cloudPicked,
+  hasCloudAccount,
+  cloudPickedLabel,
+  refreshCloudBound,
+  handleCloudPick,
+  handleChooseLocalFolder,
+  handleDroppedPaths,
+  canConfirm: localCanConfirm,
+  confirmText: localConfirmText,
+  reset: resetLocalImport,
+  confirmImport: confirmLocalImport,
+} = useLocalFolderImportTab({
+  importing,
+  finishImport,
+  onImportLocal: payload => emit('import-local', payload),
 });
 
-const isDragOver = ref(false);
-let unlistenDragDrop: (() => void) | null = null;
-let unlistenDragOver: (() => void) | null = null;
-let unlistenDragLeave: (() => void) | null = null;
+const {
+  importInput,
+  importInputRef,
+  importSources,
+  selectedSource,
+  sourceDropdownOpen,
+  importRename,
+  importRenameRef,
+  importError,
+  importPreview,
+  currentSourceType,
+  selectedSourceName,
+  canConfirm: networkCanConfirm,
+  confirmText: networkConfirmText,
+  reset: resetNetworkImport,
+  handleSelectSource,
+  toggleSourceDropdown,
+  closeSourceDropdown,
+  confirmImport: confirmNetworkImport,
+} = useNetworkImportTab({
+  importing,
+  finishImport,
+  onImport: payload => emit('import', payload),
+});
 
 const allTabs: { type: TabType; label: string }[] = [
   { type: 'create', label: '新建歌单' },
@@ -152,6 +142,11 @@ const tabs = computed(() => {
 });
 
 // ==================== 拖放事件监听 ====================
+
+const isDragOver = ref(false);
+let unlistenDragDrop: (() => void) | null = null;
+let unlistenDragOver: (() => void) | null = null;
+let unlistenDragLeave: (() => void) | null = null;
 
 const tabAcceptsDrag = computed(
   () => activeTab.value === 'localFolderImport' || activeTab.value === 'backupImport',
@@ -199,22 +194,7 @@ async function handleDropPaths(paths: string[]) {
       backupImportError.value = `请拖入支持的文件格式（${SUPPORTED_IMPORT_EXTENSIONS.map((e) => '.' + e).join(' / ')}）`;
     }
   } else if (activeTab.value === 'localFolderImport') {
-    for (const p of paths) {
-      try {
-        const isDir = await fileApi.isDirectory(p);
-        if (isDir) {
-          localFolderPath.value = p;
-          cloudPicked.value = null; // 与网盘文件夹互斥
-          localImportError.value = '';
-          break;
-        }
-      } catch {
-        // 忽略判断失败的路径
-      }
-    }
-    if (!localFolderPath.value) {
-      localImportError.value = '请拖入文件夹';
-    }
+    await handleDroppedPaths(paths);
   }
 }
 
@@ -227,25 +207,11 @@ watch(
     if (visible) {
       activeTab.value = getDefaultTab();
       createName.value = '';
-      importInput.value = '';
-      importRename.value = '';
-      importError.value = '';
-      importPreview.value = null;
-      localPlaylistName.value = '';
-      localFolderPath.value = '';
-      localImportError.value = '';
-      cloudPicked.value = null;
-      cloudBrowserExpanded.value = false;
+      resetNetworkImport();
+      resetLocalImport();
+      resetBackupImport();
       void refreshCloudBound();
-      backupFilePath.value = '';
-      backupFileName.value = '';
-      backupDetectedFormat.value = '';
-      backupPreviewPlaylists.value = [];
-      backupImportError.value = '';
-      backupPluginResult.value = null;
       importing.value = false;
-      selectedSource.value = 'auto';
-      sourceDropdownOpen.value = false;
       await setupDragListeners();
       await nextTick();
       focusCurrentTab();
@@ -259,25 +225,6 @@ watch(
 
 onUnmounted(() => {
   teardownDragListeners();
-  unsubCloudCreds?.();
-  unsubCloudCreds = null;
-});
-
-// 网盘绑定状态就绪即刷新（登录同步后台导入绑定后无需重开弹窗）
-onMounted(() => {
-  void refreshCloudBound();
-  unsubCloudCreds = CloudCredentialsStore.instance.subscribe(() => {
-    void refreshCloudBound();
-  });
-});
-
-watch(pluginsVersion, () => {
-  const prevSelected = selectedSource.value;
-  importSources.value = getImportSourcesFromPlugins();
-  const stillExists = importSources.value.some(s => s.key === prevSelected);
-  if (!stillExists && importSources.value.length > 0) {
-    selectedSource.value = importSources.value[0].key;
-  }
 });
 
 watch(activeTab, async () => {
@@ -295,31 +242,6 @@ const focusCurrentTab = () => {
   }
 };
 
-const handleSelectSource = (key: string) => {
-  selectedSource.value = key;
-  sourceDropdownOpen.value = false;
-  importError.value = '';
-  importPreview.value = null;
-};
-
-const currentSourceType = computed(() => {
-  const src = importSources.value.find(s => s.key === selectedSource.value);
-  return src?.type ?? 'lx';
-});
-
-const selectedSourceName = computed(() => {
-  const src = importSources.value.find(s => s.key === selectedSource.value);
-  return src?.name ?? '自动识别';
-});
-
-const toggleSourceDropdown = () => {
-  sourceDropdownOpen.value = !sourceDropdownOpen.value;
-};
-
-const closeSourceDropdown = () => {
-  sourceDropdownOpen.value = false;
-};
-
 const handleClose = () => {
   if (importing.value) return;
   isClosing.value = true;
@@ -329,291 +251,34 @@ const handleClose = () => {
   }, 200);
 };
 
-// ==================== 文件/文件夹选择 ====================
-
-const handleChooseLocalFolder = async () => {
-  if (importing.value) return;
-
-  try {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: toEnglishWhenEnglish('选择包含音乐的文件夹'),
-    });
-    if (typeof selected === 'string') {
-      localFolderPath.value = selected;
-      cloudPicked.value = null; // 与网盘文件夹互斥
-      localImportError.value = '';
-    }
-  } catch (e: unknown) {
-    localImportError.value = `选择文件夹失败: ${errorMessageText(e)}`;
-  }
-};
-
-const handleChooseBackupFile = async () => {
-  if (importing.value) return;
-
-  try {
-    const selected = await open({
-      multiple: false,
-      title: toEnglishWhenEnglish('选择备份/播放列表文件'),
-      filters: [
-        { name: toEnglishWhenEnglish('所有支持的格式'), extensions: SUPPORTED_IMPORT_EXTENSIONS },
-        { name: toEnglishWhenEnglish('JSON 备份'), extensions: ['json'] },
-        { name: toEnglishWhenEnglish('ZIP 压缩包'), extensions: ['zip'] },
-        { name: toEnglishWhenEnglish('M3U 播放列表'), extensions: ['m3u', 'm3u8'] },
-        { name: toEnglishWhenEnglish('椒盐音乐导出'), extensions: ['txt'] },
-      ],
-    });
-    if (typeof selected === 'string') {
-      await loadBackupFile(selected);
-    }
-  } catch (e: unknown) {
-    backupImportError.value = `选择文件失败: ${errorMessageText(e)}`;
-  }
-};
-
-async function loadBackupFile(filePath: string) {
-  backupFilePath.value = filePath;
-  backupFileName.value = filePath.split(/[\\/]/).pop() || filePath;
-  backupImportError.value = '';
-  backupPreviewPlaylists.value = [];
-  backupDetectedFormat.value = '';
-  backupPluginResult.value = null;
-  importing.value = true;
-
-  try {
-    const ext = filePath.toLowerCase().match(/\.([^.]+)$/)?.[1] || '';
-
-    if (ext === 'json' || ext === 'zip' || ext === 'lxmc') {
-      const prepared = await preparePluginBackupFileContent(filePath, getStoredPlugins());
-      backupPluginResult.value = prepared;
-      const missingInfo = prepared.missingPlugins.length > 0
-        ? ` · 缺失 ${prepared.missingPlugins.length} 个插件`
-        : '';
-      backupDetectedFormat.value = `${describeBackupVersion(prepared)} · ${prepared.importedSongCount}/${prepared.totalSongCount} 首可导入${missingInfo}`;
-      showToast(describeBackupVersion(prepared), 'info');
-    } else {
-      const playlists = await importBackupFile(filePath);
-      backupPreviewPlaylists.value = playlists;
-      const totalSongs = playlists.reduce((sum, p) => sum + p.songs.length, 0);
-      backupDetectedFormat.value = `${playlists.length} 个歌单 · ${totalSongs} 首歌曲`;
-    }
-  } catch (e: unknown) {
-    backupImportError.value = `解析失败: ${errorMessageText(e)}`;
-    backupFilePath.value = '';
-    backupFileName.value = '';
-    backupPluginResult.value = null;
-  } finally {
-    importing.value = false;
-  }
-}
-
 // ==================== 确认操作 ====================
 
 const handleConfirm = async () => {
   if (activeTab.value === 'create') {
     if (!createName.value.trim()) return;
-    isClosing.value = true;
-    setTimeout(() => {
-      emit('create', createName.value.trim());
-      emit('update:visible', false);
-      isClosing.value = false;
-    }, 200);
+    finishImport(() => emit('create', createName.value.trim()));
   } else if (activeTab.value === 'networkImport') {
-    if (importing.value) return;
-    importError.value = '';
-    // 第一步：搜索解析 → 预览（不落库，等用户确认）
-    if (!importPreview.value) {
-      if (!importInput.value.trim()) return;
-      importing.value = true;
-
-      try {
-        const currentSource = importSources.value.find(s => s.key === selectedSource.value);
-        let result: PlaylistImportResult;
-
-        if (currentSource?.type === 'favorites' && currentSource.pluginSource) {
-          result = await importPlaylistFromFavorites(
-            currentSource.pluginSource,
-            importInput.value.trim(),
-          );
-        } else if (currentSource?.type === 'musicfree' && currentSource.pluginSource) {
-          result = await importPlaylistFromMusicFreePlugin(
-            currentSource.pluginSource,
-            importInput.value.trim(),
-          );
-        } else {
-          result = await importPlaylist(selectedSource.value, importInput.value.trim());
-        }
-
-        if (result.songs.length === 0) {
-          importError.value = '未找到歌单或歌单为空，请检查链接是否正确';
-        } else {
-          importPreview.value = result;
-        }
-      } catch (e: unknown) {
-        importError.value = `解析失败: ${errorMessageText(e)}`;
-      } finally {
-        importing.value = false;
-      }
-      return;
-    }
-
-    // 第二步：确认导入
-    const rename = importRename.value.trim();
-    isClosing.value = true;
-    setTimeout(() => {
-      emit('import', {
-        result: importPreview.value!,
-        rename: rename.length > 0 ? rename : undefined,
-      });
-      emit('update:visible', false);
-      isClosing.value = false;
-    }, 200);
+    await confirmNetworkImport();
   } else if (activeTab.value === 'localFolderImport') {
-    const name = localPlaylistName.value.trim();
-    if (!name || importing.value) return;
-    // 网盘文件夹导入：cloud:// 引用入库，播放走网盘直链管线
-    if (cloudPicked.value) {
-      await importFromCloudFolder(name, cloudPicked.value);
-      return;
-    }
-    if (!localFolderPath.value) return;
-
-    localImportError.value = '';
-    importing.value = true;
-    try {
-      const songs = await fileApi.parseMusicFolder(localFolderPath.value);
-      if (songs.length === 0) {
-        localImportError.value = '所选文件夹中未读取到支持的音乐文件';
-        showToast('所选文件夹中未读取到支持的音乐文件', 'error');
-        return;
-      }
-
-      showToast(`成功读取 ${songs.length} 首歌曲`, 'success');
-      isClosing.value = true;
-      setTimeout(() => {
-        emit('import-local', { name, songs });
-        emit('update:visible', false);
-        isClosing.value = false;
-      }, 200);
-    } catch (e: unknown) {
-      localImportError.value = `读取文件夹失败: ${errorMessageText(e)}`;
-      showToast(`读取文件夹失败: ${errorMessageText(e)}`, 'error');
-    } finally {
-      importing.value = false;
-    }
+    await confirmLocalImport();
   } else if (activeTab.value === 'backupImport') {
-    if (importing.value) return;
-
-    if (backupIsJson.value) {
-      if (!backupPluginResult.value || backupPluginResult.value.importedSongCount === 0) {
-        showToast('没有歌曲可以导入，请查看缺失插件说明', 'info');
-        return;
-      }
-      const result = backupPluginResult.value;
-      showToast(`已导入 ${result.importedSongCount} 首歌曲，${result.failures.length} 首未导入`, 'success');
-      isClosing.value = true;
-      setTimeout(() => {
-        emit('import-backup-online', result);
-        emit('update:visible', false);
-        isClosing.value = false;
-      }, 200);
-    } else {
-      if (backupPreviewPlaylists.value.length === 0) return;
-      const totalSongs = backupPreviewPlaylists.value.reduce(
-        (sum, p) => sum + p.songs.length, 0,
-      );
-      showToast(
-        `成功导入 ${backupPreviewPlaylists.value.length} 个歌单，共 ${totalSongs} 首歌曲`,
-        'success',
-      );
-      isClosing.value = true;
-      setTimeout(() => {
-        emit('import-backup', backupPreviewPlaylists.value);
-        emit('update:visible', false);
-        isClosing.value = false;
-      }, 200);
-    }
-  }
-};
-
-/** 网盘导入：递归收集所选文件夹（含子目录）音频，歌曲以 cloud:// 引用
- * 入库（不落盘、不进本地库扫描），播放走网盘直链管线（cloudFileToSong
- * 同网盘浏览页链路）。大文件夹遍历可能较慢；个别子目录失败会被跳过。 */
-const importFromCloudFolder = async (name: string, picked: CloudFolderPick) => {
-  localImportError.value = '';
-  importing.value = true;
-  try {
-    const provider = cloudProviderById(picked.providerId);
-    if (!provider) throw new Error('网盘服务不存在');
-    const cred =
-      (await CloudCredentialsStore.instance.credFor(picked.providerId, picked.accountId)) ??
-      (await CloudCredentialsStore.instance.soleCredFor(picked.providerId));
-    if (!cred || Object.keys(cred).length === 0) {
-      throw new Error('网盘账号未绑定或已失效');
-    }
-    const files = await listAllCloudAudio(
-      provider,
-      cred,
-      picked.folders.map((f) => f.key),
-    );
-    if (files.length === 0) {
-      localImportError.value = '所选网盘文件夹中没有支持的音乐文件';
-      showToast('所选网盘文件夹中没有支持的音乐文件', 'error');
-      return;
-    }
-    const songs = files.map((f) =>
-      cloudFileToSong(f, provider.id, picked.providerName, picked.accountId),
-    );
-    showToast(`成功读取 ${songs.length} 首歌曲`, 'success');
-    isClosing.value = true;
-    setTimeout(() => {
-      emit('import-local', { name, songs });
-      emit('update:visible', false);
-      isClosing.value = false;
-    }, 200);
-  } catch (e: unknown) {
-    localImportError.value = `读取网盘文件夹失败: ${errorMessageText(e)}`;
-    showToast(`读取网盘文件夹失败: ${errorMessageText(e)}`, 'error');
-  } finally {
-    importing.value = false;
+    confirmBackupImport();
   }
 };
 
 const canConfirm = computed(() => {
   if (activeTab.value === 'create') return createName.value.trim().length > 0;
-  if (activeTab.value === 'networkImport') {
-    if (importing.value) return false;
-    return importPreview.value ? true : importInput.value.trim().length > 0;
-  }
-  if (activeTab.value === 'localFolderImport') {
-    return localPlaylistName.value.trim().length > 0
-      && (localFolderPath.value.length > 0 || !!cloudPicked.value)
-      && !importing.value;
-  }
-  if (activeTab.value === 'backupImport') {
-    if (importing.value) return false;
-    if (backupIsJson.value) {
-      return !!backupPluginResult.value && backupPluginResult.value.importedSongCount > 0;
-    }
-    return backupPreviewPlaylists.value.length > 0;
-  }
+  if (activeTab.value === 'networkImport') return networkCanConfirm.value;
+  if (activeTab.value === 'localFolderImport') return localCanConfirm.value;
+  if (activeTab.value === 'backupImport') return backupCanConfirm.value;
   return false;
 });
 
 const confirmText = computed(() => {
   if (activeTab.value === 'create') return '创建';
-  if (activeTab.value === 'networkImport') {
-    if (importing.value) return '搜索中…';
-    return importPreview.value ? '确认导入' : '搜索';
-  }
-  if (activeTab.value === 'localFolderImport') {
-    return importing.value ? '读取中…' : '读取并创建';
-  }
-  if (activeTab.value === 'backupImport') {
-    return importing.value ? '解析中…' : '导入歌单';
-  }
+  if (activeTab.value === 'networkImport') return networkConfirmText.value;
+  if (activeTab.value === 'localFolderImport') return localConfirmText.value;
+  if (activeTab.value === 'backupImport') return backupConfirmText.value;
   if (importing.value) return '导入中…';
   return '导入';
 });
@@ -623,7 +288,7 @@ const handleKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Escape' && !importing.value) {
     handleClose();
   } else if (e.key === 'Enter' && !sourceDropdownOpen.value && !importing.value) {
-    handleConfirm();
+    void handleConfirm();
   }
 };
 
