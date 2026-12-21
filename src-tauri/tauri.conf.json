@@ -49,7 +49,7 @@
     ],
     "copyright": "Copyright © 2026 XianYu Music Team",
     "shortDescription": "A beautiful local music player powered by Tauri.",
-    "license": "XSAL-1.1",
+    "license": "XSAL-1.2",
     "fileAssociations": [
       {
         "ext": [

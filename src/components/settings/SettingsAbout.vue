@@ -152,7 +152,7 @@ onUnmounted(() => {
         <span>开发者名单（排名不分先后）：</span>
         <a v-for="developer in ['@ShenYichenCN', '@TaXiaoQi', '@知难辞']" :key="developer" :href="`https://github.com/${developer.slice(1)}`" target="_blank" rel="noreferrer" class="no-underline text-inherit transition-colors hover:text-[#EC4141]">{{ developer }}</a>
       </div>
-      <div>Copyright © 2026 XianYu Music Developer · 基于源码可见协议 XSAL-1.1。</div>
+      <div>Copyright © 2026 XianYu Music Developer · 基于源码可见协议 XSAL-1.2。</div>
     </div>
   </div>
 
@@ -178,7 +178,7 @@ onUnmounted(() => {
           <p>{{ isEnglish ? 'Local files, online sources, playlists and lyrics in one focused desktop experience.' : '本地音乐、在线音源、歌单与歌词，汇聚在一个专注的桌面体验里。' }}</p>
           <div class="glass-about__facts">
             <span><small>{{ buttonText.version }}</small><button type="button" class="glass-about__facts-version" aria-label="开发者模式入口" @pointerdown.stop.prevent="handleDeveloperModeClick">v{{ appVersion }}</button></span>
-            <span><small>{{ buttonText.license }}</small><strong>XSAL-1.1</strong></span>
+            <span><small>{{ buttonText.license }}</small><strong>XSAL-1.2</strong></span>
             <span><small>{{ buttonText.tech }}</small><strong>Vue 3 · Tauri 2</strong></span>
           </div>
           <div class="mt-6 flex items-center gap-2 text-xs text-gray-500 dark:text-white/45"><ShieldCheck class="h-4 w-4 text-[#ec4141]" />{{ isEnglish ? 'Open source and made for everyday listening.' : '开源、注重隐私，为日常聆听而生。' }}</div>
@@ -208,7 +208,7 @@ onUnmounted(() => {
           <a v-for="developer in ['@ShenYichenCN', '@TaXiaoQi', '@知难辞']" :key="developer" :href="`https://github.com/${developer.slice(1)}`" target="_blank" rel="noreferrer">{{ developer }}</a>
         </div>
       </section>
-      <footer class="text-center text-[10px] text-gray-400 dark:text-white/30">Copyright © 2026 XianYu Music Developer · XSAL-1.1</footer>
+      <footer class="text-center text-[10px] text-gray-400 dark:text-white/30">Copyright © 2026 XianYu Music Developer · XSAL-1.2</footer>
     </div>
   </div>
 

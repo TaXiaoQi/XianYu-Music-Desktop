@@ -3,7 +3,7 @@ name = "xianyu_music"
 version = "2.0.6"
 description = "A beautiful local music player powered by Tauri." 
 authors = ["lyc"] 
-license = "LicenseRef-XSAL-1.1"
+license = "LicenseRef-XSAL-1.2"
 edition = "2021" 
 # 多 bin 包（主程序 + 托盘守护进程）：tauri dev 的 cargo run 需要指定默认二进制
 default-run = "xianyu-music-desktop"
