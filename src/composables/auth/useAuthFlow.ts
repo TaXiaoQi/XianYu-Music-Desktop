@@ -1,28 +1,24 @@
 // 登录/注册/找回密码/发送验证码/扫码登录流程编排（自 src/views/Auth.vue 拆出，逻辑保持原样）
-import { onUnmounted, ref, watch, type Ref } from 'vue';
-import QRCode from 'qrcode';
+import { ref, type Ref } from 'vue';
 
 import { useAuthStore } from '../../features/auth/store';
 import { useToast } from '../toast';
 import {
-  createQrLoginCode,
   getProfile,
   login,
   loginByEmail,
-  pollQrLoginStatus,
   register,
   resetPassword,
   sendEmailCode,
   type AuthMode,
   type HumanCaptchaPayload,
   type ProfileStats,
-  type QrPollResult,
   type VerifyCodeType,
 } from '../../services/auth/authService';
 import { EMAIL_RE, type AuthFormState, type ForgotFormState } from './useAuthForm';
+import { useAuthQrLogin, type LoginMethod } from './useAuthQrLogin';
 
-export type LoginMethod = 'password' | 'email' | 'qr';
-
+export type { LoginMethod };
 export interface UseAuthFlowOptions {
   mode: Ref<AuthMode>;
   loginMethod: Ref<LoginMethod>;
@@ -264,120 +260,36 @@ export function useAuthFlow(options: UseAuthFlowOptions) {
   }
 
   // ------- 扫码登录（桌面端二维码 / 手机 App 扫码确认） -------
-  const qrStatus = ref<'loading' | 'pending' | 'scanned' | 'expired' | 'error' | 'logged'>('loading');
-  const qrCode = ref('');
-  const qrImage = ref('');
-  const qrExpireAt = ref(0);
-  const qrError = ref('');
-
-  let qrPollTimer: ReturnType<typeof setInterval> | null = null;
-
-  function stopQrPolling() {
-    if (qrPollTimer) {
-      clearInterval(qrPollTimer);
-      qrPollTimer = null;
-    }
-  }
-
-  async function startQrLogin() {
-    stopQrPolling();
-    qrStatus.value = 'loading';
-    qrCode.value = '';
-    qrImage.value = '';
-    qrError.value = '';
-    try {
-      const { code, expireSeconds } = await createQrLoginCode();
-      if (!code) throw new Error('二维码内容为空');
-      qrCode.value = code;
-      qrExpireAt.value = Date.now() + expireSeconds * 1000;
-      qrImage.value = await QRCode.toDataURL(`xianyumusic://tvlogin/${code}`, {
-        width: 320,
-        margin: 2,
-        errorCorrectionLevel: 'M',
-      });
-      qrStatus.value = 'pending';
-      startQrPolling();
-    } catch (error) {
-      qrStatus.value = 'error';
-      qrError.value = error instanceof Error ? error.message : '二维码获取失败，请重试';
-    }
-  }
-
-  function startQrPolling() {
-    stopQrPolling();
-    qrPollTimer = setInterval(async () => {
-      if (qrStatus.value === 'logged') return;
-      if (Date.now() > qrExpireAt.value) {
-        qrStatus.value = 'expired';
-        stopQrPolling();
-        return;
-      }
-      if (!qrCode.value) return;
-      let result: QrPollResult;
+  const { qrStatus, qrImage, qrError, startQrLogin } = useAuthQrLogin({
+    mode,
+    loginMethod,
+    onLoggedIn: async (result) => {
+      const token = result.token || '';
+      const user = result.user ?? {
+        id: '',
+        username: '',
+        nickname: '',
+        email: '',
+        avatar: '',
+        ciyuanxi_id: undefined,
+      };
+      authStore.setAuth({ token, user });
+      nicknameDraft.value = user.nickname || user.username;
+      avatarDraft.value = user.avatar || '';
+      showMessage('登录成功', 'success');
+      showToast('登录成功', 'success');
       try {
-        result = await pollQrLoginStatus(qrCode.value);
+        const profile = await getProfile();
+        if (profile) {
+          authStore.setAuth({ token, user: profile.user });
+          stats.value = profile.stats;
+          nicknameDraft.value = profile.user.nickname || profile.user.username;
+          avatarDraft.value = profile.user.avatar || '';
+        }
       } catch {
-        return;
+        stats.value = null;
       }
-      if (result.status === 'logged_in' && result.token) {
-        await handleQrLoggedIn(result);
-      } else if (result.status === 'scanned' && qrStatus.value === 'pending') {
-        qrStatus.value = 'scanned';
-      } else if (result.status === 'invalid') {
-        qrStatus.value = 'expired';
-        stopQrPolling();
-      }
-    }, 2000);
-  }
-
-  async function handleQrLoggedIn(result: QrPollResult) {
-    stopQrPolling();
-    qrStatus.value = 'logged';
-    const token = result.token || '';
-    const user = result.user ?? {
-      id: '',
-      username: '',
-      nickname: '',
-      email: '',
-      avatar: '',
-      ciyuanxi_id: undefined,
-    };
-    authStore.setAuth({ token, user });
-    nicknameDraft.value = user.nickname || user.username;
-    avatarDraft.value = user.avatar || '';
-    showMessage('登录成功', 'success');
-    showToast('登录成功', 'success');
-    try {
-      const profile = await getProfile();
-      if (profile) {
-        authStore.setAuth({ token, user: profile.user });
-        stats.value = profile.stats;
-        nicknameDraft.value = profile.user.nickname || profile.user.username;
-        avatarDraft.value = profile.user.avatar || '';
-      }
-    } catch {
-      stats.value = null;
-    }
-  }
-
-  watch(loginMethod, (m) => {
-    if (m === 'qr' && mode.value === 'login') {
-      void startQrLogin();
-    } else {
-      stopQrPolling();
-    }
-  });
-
-  watch(mode, () => {
-    if (mode.value === 'login' && loginMethod.value === 'qr') {
-      void startQrLogin();
-    } else {
-      stopQrPolling();
-    }
-  });
-
-  onUnmounted(() => {
-    stopQrPolling();
+    },
   });
 
   return {

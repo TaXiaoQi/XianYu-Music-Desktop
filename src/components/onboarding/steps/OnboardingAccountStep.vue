@@ -2,13 +2,14 @@
 // 引导流程账号步：登录/注册 UI（搬自 Auth.vue）、人机验证与用户协议弹窗。
 // 登录方式与 Auth.vue 同步：账号密码 / 邮箱验证码 / 扫码。
 // 登录/注册成功后发出 authorized 事件，由主组件延迟结算完成逻辑。
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
-import QRCode from 'qrcode';
 
 import { useToast } from '../../../composables/toast';
 import { useAuthStore } from '../../../features/auth/store';
-import type { LoginMethod } from '../../../composables/auth/useAuthFlow';
+import { useAuthAgreement } from '../../../composables/auth/useAuthAgreement';
+import { useAuthCaptcha } from '../../../composables/auth/useAuthCaptcha';
+import { useAuthQrLogin, type LoginMethod } from '../../../composables/auth/useAuthQrLogin';
 import HumanCaptchaModal from '../../common/HumanCaptchaModal.vue';
 import QrLoginPanel from '../../auth/QrLoginPanel.vue';
 import {
@@ -16,12 +17,7 @@ import {
   loginByEmail,
   register,
   sendEmailCode,
-  createQrLoginCode,
-  pollQrLoginStatus,
-  getUserAgreement,
   type AuthMode,
-  type HumanCaptchaPayload,
-  type QrPollResult,
   type VerifyCodeType,
 } from '../../../services/auth/authService';
 
@@ -53,10 +49,14 @@ function startCodeCountdown() {
     }
   }, 1000);
 }
-const captchaModalOpen = ref(false);
-const captchaModalTitle = ref('人机验证');
-const captchaModalDescription = ref('请先完成验证，验证通过后将继续当前操作。');
-let captchaResolver: ((payload: HumanCaptchaPayload | null) => void) | null = null;
+const {
+  captchaModalOpen,
+  captchaModalTitle,
+  captchaModalDescription,
+  requestHumanCaptcha,
+  handleCaptchaVerified,
+  handleCaptchaCancel,
+} = useAuthCaptcha();
 const authMessage = ref('');
 const authMessageTone = ref<'error' | 'success'>('error');
 
@@ -84,29 +84,6 @@ const showAuthMessage = (text: string, tone: 'error' | 'success' = 'error') => {
   authMessage.value = text;
 };
 
-const requestHumanCaptcha = (title: string, description: string): Promise<HumanCaptchaPayload | null> => {
-  captchaModalTitle.value = title;
-  captchaModalDescription.value = description;
-  captchaModalOpen.value = true;
-  return new Promise(resolve => {
-    captchaResolver = resolve;
-  });
-};
-
-const resolveHumanCaptcha = (payload: HumanCaptchaPayload | null) => {
-  captchaModalOpen.value = false;
-  captchaResolver?.(payload);
-  captchaResolver = null;
-};
-
-const handleCaptchaVerified = (payload: HumanCaptchaPayload) => {
-  resolveHumanCaptcha(payload);
-};
-
-const handleCaptchaCancel = () => {
-  resolveHumanCaptcha(null);
-};
-
 // --- 登录方式（与 Auth.vue 同步）：账号密码 / 邮箱验证码 / 扫码 ---
 const loginMethod = ref<LoginMethod>('password');
 const isQrLogin = computed(() => authMode.value === 'login' && loginMethod.value === 'qr');
@@ -116,96 +93,25 @@ const LOGIN_METHOD_TABS: Array<{ method: LoginMethod; label: string }> = [
   { method: 'qr', label: '扫码登录' },
 ];
 
-// --- 扫码登录（搬自 useAuthFlow）：生成二维码并轮询，成功后走 authorized 结算 ---
-const qrStatus = ref<'loading' | 'pending' | 'scanned' | 'expired' | 'error' | 'logged'>('loading');
-const qrCode = ref('');
-const qrImage = ref('');
-const qrExpireAt = ref(0);
-const qrError = ref('');
-
-let qrPollTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopQrPolling() {
-  if (qrPollTimer) {
-    clearInterval(qrPollTimer);
-    qrPollTimer = null;
-  }
-}
-
-async function startQrLogin() {
-  stopQrPolling();
-  qrStatus.value = 'loading';
-  qrCode.value = '';
-  qrImage.value = '';
-  qrError.value = '';
-  try {
-    const { code, expireSeconds } = await createQrLoginCode();
-    if (!code) throw new Error('二维码内容为空');
-    qrCode.value = code;
-    qrExpireAt.value = Date.now() + expireSeconds * 1000;
-    qrImage.value = await QRCode.toDataURL(`xianyumusic://tvlogin/${code}`, {
-      width: 320,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-    });
-    qrStatus.value = 'pending';
-    startQrPolling();
-  } catch (error) {
-    qrStatus.value = 'error';
-    qrError.value = error instanceof Error ? error.message : '二维码获取失败，请重试';
-  }
-}
-
-function startQrPolling() {
-  stopQrPolling();
-  qrPollTimer = setInterval(async () => {
-    if (qrStatus.value === 'logged') return;
-    if (Date.now() > qrExpireAt.value) {
-      qrStatus.value = 'expired';
-      stopQrPolling();
-      return;
-    }
-    if (!qrCode.value) return;
-    let result: QrPollResult;
-    try {
-      result = await pollQrLoginStatus(qrCode.value);
-    } catch {
-      return;
-    }
-    if (result.status === 'logged_in' && result.token) {
-      await handleQrLoggedIn(result);
-    } else if (result.status === 'scanned' && qrStatus.value === 'pending') {
-      qrStatus.value = 'scanned';
-    } else if (result.status === 'invalid') {
-      qrStatus.value = 'expired';
-      stopQrPolling();
-    }
-  }, 2000);
-}
-
-async function handleQrLoggedIn(result: QrPollResult) {
-  stopQrPolling();
-  qrStatus.value = 'logged';
-  const token = result.token || '';
-  const user = result.user ?? { id: '', username: '', nickname: '', email: '', avatar: '', ciyuanxi_id: undefined };
-  authStore.setAuth({ token, user });
-  showAuthMessage('登录成功', 'success');
-  showToast('登录成功', 'success');
-  // 扫码登录成功：延迟结算由主组件的 authorized 处理器完成
-  emit('authorized');
-}
-
-// 方式/模式切换：进入「登录 + 扫码」组合时启动扫码，其余情况停止轮询并清提示。
-watch([authMode, loginMethod], () => {
-  authMessage.value = '';
-  if (authMode.value === 'login' && loginMethod.value === 'qr') {
-    void startQrLogin();
-  } else {
-    stopQrPolling();
-  }
+// 扫码登录：二维码生成与轮询由公共 composable 负责，成功后走 authorized 结算。
+const { qrStatus, qrImage, qrError, startQrLogin } = useAuthQrLogin({
+  mode: authMode,
+  loginMethod,
+  onLoggedIn: (result) => {
+    const token = result.token || '';
+    const user = result.user ?? { id: '', username: '', nickname: '', email: '', avatar: '', ciyuanxi_id: undefined };
+    authStore.setAuth({ token, user });
+    showAuthMessage('登录成功', 'success');
+    showToast('登录成功', 'success');
+    // 扫码登录成功：延迟结算由主组件的 authorized 处理器完成
+    emit('authorized');
+  },
 });
 
-onUnmounted(stopQrPolling);
+// 方式/模式切换时清提示；扫码启停由 useAuthQrLogin 内部监听处理。
+watch([authMode, loginMethod], () => {
+  authMessage.value = '';
+});
 
 const handleSendCode = async () => {
   const isEmailLogin = authMode.value === 'login' && loginMethod.value === 'email';
@@ -237,6 +143,21 @@ const handleSendCode = async () => {
     codeLoading.value = false;
   }
 };
+
+const {
+  agreementAccepted,
+  termsModalOpen,
+  termsScrolledToEnd,
+  termsBodyRef,
+  agreementTitle,
+  agreementContent,
+  loadUserAgreement,
+  openTermsModal,
+  closeTermsModal,
+  refreshTermsScrollState,
+  handleAgreementCheckboxChange,
+  acceptTerms,
+} = useAuthAgreement();
 
 const handleAuthSubmit = async () => {
   if (!agreementAccepted.value) {
@@ -302,93 +223,6 @@ const handleAuthSubmit = async () => {
     authLoading.value = false;
   }
 };
-
-// --- 用户协议 ---
-const agreementAccepted = ref(false);
-const agreementTitle = ref('弦予音乐用户协议');
-const agreementContent = ref('');
-const termsModalOpen = ref(false);
-const termsScrolledToEnd = ref(false);
-const termsBodyRef = ref<HTMLElement | null>(null);
-
-const defaultAgreementContent = `一、协议范围
-本协议适用于弦予音乐客户端账号系统及相关云端同步、资料管理、统计上报、风控安全服务。用户注册、登录或继续使用账号功能，即表示已阅读并同意本协议。
-
-二、账号注册与使用
-用户应使用真实、有效的邮箱完成注册，并妥善保管账号、密码和邮箱验证码。因用户主动泄露、共享账号或使用非官方客户端造成的损失，由用户自行承担。
-
-三、本地数据读取说明
-为提供账号登录、设备安全识别、播放统计、同步和故障排查功能，账号系统可能读取或生成以下本地数据：本机设备标识、客户端版本、操作系统版本、设备型号、登录状态凭证、用户主动上传的头像、本地收藏、歌单、播放历史、听歌时长等音乐使用数据，以及软件运行错误日志。上述数据仅用于账号服务、安全风控、功能同步、异常定位和产品维护。
-
-四、数据上报与安全
-客户端启动、登录、注册、搜索、播放统计、错误反馈等行为可能向服务器上报必要信息，包括设备ID、IP地址、账号ID、客户端版本、操作系统版本、设备型号、行为时间和必要的请求参数。我们将尽合理努力保护数据安全，不会主动出售用户个人信息。
-
-五、禁止行为
-用户不得利用账号系统进行恶意攻击、批量注册、刷量、破解、逆向、绕过限制、上传违法违规内容、干扰服务器稳定性或侵犯他人权益。发现异常行为时，平台有权限制、封禁账号或设备。
-
-六、封禁与申诉
-若账号或设备因违反协议、安全风控或恶意行为被封禁，登录时将提示封禁状态及原因。用户如认为处理有误，可联系管理员并提供账号、设备ID及相关说明进行核查。
-
-七、协议更新
-平台可根据功能调整、安全要求或法律合规需要更新本协议。更新后继续使用账号功能，视为接受更新后的协议内容。`;
-
-async function loadUserAgreement() {
-  try {
-    const agreement = await getUserAgreement();
-    if (agreement.title.trim()) {
-      agreementTitle.value = agreement.title.trim();
-    }
-    if (agreement.content.trim()) {
-      agreementContent.value = agreement.content.trim();
-    } else {
-      agreementContent.value = defaultAgreementContent;
-    }
-  } catch {
-    agreementTitle.value = '弦予音乐用户协议';
-    agreementContent.value = defaultAgreementContent;
-  }
-}
-
-async function openTermsModal() {
-  termsScrolledToEnd.value = false;
-  termsModalOpen.value = true;
-  await nextTick();
-  refreshTermsScrollState();
-}
-
-function closeTermsModal() {
-  termsModalOpen.value = false;
-}
-
-function refreshTermsScrollState() {
-  const el = termsBodyRef.value;
-  if (!el) return;
-  const hasScrollableContent = el.scrollHeight > el.clientHeight + 4;
-  if (!hasScrollableContent) {
-    termsScrolledToEnd.value = true;
-    return;
-  }
-  termsScrolledToEnd.value = el.scrollTop + el.clientHeight >= el.scrollHeight - 6;
-}
-
-function handleAgreementCheckboxChange(event: Event) {
-  const checked = (event.target as HTMLInputElement | null)?.checked ?? false;
-  if (!checked) {
-    agreementAccepted.value = false;
-    return;
-  }
-  agreementAccepted.value = false;
-  void openTermsModal();
-}
-
-function acceptTerms() {
-  if (!termsScrolledToEnd.value) {
-    showToast('请先阅读并滚动到用户协议底部', 'error');
-    return;
-  }
-  agreementAccepted.value = true;
-  termsModalOpen.value = false;
-}
 
 onMounted(() => {
   void loadUserAgreement();
