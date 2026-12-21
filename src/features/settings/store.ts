@@ -1,17 +1,14 @@
 import { defineStore } from 'pinia';
-import { asRawRecord } from '../../services/domain/pluginRawData';
 import { computed, ref } from 'vue';
 
 import type {
   ThemeSettings, SidebarSettings, FooterLayoutSettings, TopBarLayoutSettings,
   AudioSettings, LyricsSettings, DesktopLyricsSettings,
-  DownloadSettings, UploadSettings, PluginSettings, CloudSourceOverride, AutoSyncConfig, LogSettings,
-  ImportedLyricsFont, EqualizerPreset, MvQualityKey, AppSettings, DesktopThemeSurface, DesktopThemeVisuals,
-  PerPageBackground,
+  DownloadSettings, UploadSettings, PluginSettings, AutoSyncConfig, LogSettings,
+  ImportedLyricsFont, EqualizerPreset, AppSettings, DesktopThemeVisuals,
 } from '../../types';
-import { MV_QUALITY_KEYS, ALL_QUALITY_KEYS } from '../../types';
 import { AUDIO_FILE_ASSOCIATION_EXTENSIONS } from './audioFileAssociations';
-import { normalizeThemeColor, DEFAULT_THEME_COLOR } from '../../utils/themeColor';
+import { DEFAULT_THEME_COLOR } from '../../utils/themeColor';
 import {
   normalizeImportedLyricsFonts,
   mergeDesktopLyricsSettings,
@@ -24,58 +21,61 @@ import {
   createDefaultShortcutSettings,
   mergeShortcutSettings,
 } from './shortcuts';
-import { normalizeSidebarOrder, DEFAULT_SIDEBAR_ORDER } from './sidebarItems';
-import { normalizeFooterLayout, DEFAULT_FOOTER_LAYOUT } from './footerItems';
-import { normalizeTopBarLayout, DEFAULT_TOPBAR_LAYOUT } from './topBarItems';
+import { DEFAULT_SIDEBAR_ORDER } from './sidebarItems';
+import { DEFAULT_FOOTER_LAYOUT } from './footerItems';
+import { DEFAULT_TOPBAR_LAYOUT } from './topBarItems';
 import { normalizeLyricsSyncOffsetSeconds } from './lyricsSyncOffset';
 import { playerStorage } from '../../services/storage/playerStorage';
 import { markSectionsChanged } from './sectionChangeTracker';
+import {
+  chooseBoolean,
+  pickOption,
+  withFallback,
+  type OptionalFields,
+} from './settingsPrimitives';
+import {
+  mergeThemeSettings,
+  normalizeForegroundStyle,
+  type ThemeSettingsPatch,
+} from './themeSettingsMerge';
+import {
+  mergeFooterLayoutSettings,
+  mergeSidebarSettings,
+  mergeTopBarLayoutSettings,
+  type FooterLayoutSettingsPatch,
+  type SidebarSettingsPatch,
+  type TopBarLayoutSettingsPatch,
+} from './layoutSettingsMerge';
+import { mergeAudioSettings, type AudioSettingsPatch } from './audioSettingsMerge';
+import {
+  mergeAutoSyncConfig,
+  mergeDownloadSettings,
+  mergeLogSettings,
+  mergePluginSettings,
+  mergeUploadSettings,
+  type AutoSyncConfigPatch,
+  type DownloadSettingsPatch,
+  type LogSettingsPatch,
+  type PluginSettingsPatch,
+  type UploadSettingsPatch,
+} from './domainSettingsMerge';
 
-/**
- * 设置域合并的核心约定：patch 中值为 undefined 视为「不覆盖」，其余值需通过
- * 各自的合法性校验后才会写入结果。以下辅助原语统一表达这些语义。
- */
-type OptionalFields<T> = { [K in keyof T]?: T[K] };
-
-const withFallback = <V>(candidate: V | null | undefined, fallback: V): V => candidate ?? fallback;
-
-const definedOr = <V>(candidate: V | undefined, fallback: V): V =>
-  (candidate !== undefined ? candidate : fallback);
-
-const chooseBoolean = (candidate: unknown, fallback: boolean): boolean =>
-  (typeof candidate === 'boolean' ? candidate : fallback);
-
-const pickString = (candidate: unknown, fallback: string): string =>
-  (typeof candidate === 'string' ? candidate : fallback);
-
-const pickOption = <T extends string>(candidate: unknown, fallback: T, allowed: readonly T[]): T =>
-  (allowed.includes(candidate as T) ? (candidate as T) : fallback);
-
-const roundPositive = (candidate: number | undefined, fallback: number): number => {
-  if (candidate === undefined || !Number.isFinite(candidate) || candidate <= 0) {
-    return fallback;
-  }
-  return Math.round(candidate);
+// 兼容既有调用方：合并函数与 Patch 类型仍从 store 统一出口导出。
+export {
+  mergeThemeSettings,
+  normalizeForegroundStyle,
+  mergeAudioSettings,
+  mergeSidebarSettings,
+  mergeFooterLayoutSettings,
+  mergeTopBarLayoutSettings,
 };
-
-const clampFadeDuration = (candidate: number | undefined, fallback: number): number => {
-  if (candidate === undefined || !Number.isFinite(candidate) || candidate <= 0) {
-    return fallback;
-  }
-  return Math.min(2000, Math.max(100, Math.round(candidate)));
+export type {
+  ThemeSettingsPatch,
+  AudioSettingsPatch,
+  SidebarSettingsPatch,
+  FooterLayoutSettingsPatch,
+  TopBarLayoutSettingsPatch,
 };
-
-const clampCrossfadeSeconds = (candidate: number | undefined, fallback: number): number => {
-  if (candidate === undefined || !Number.isFinite(candidate)) {
-    return fallback;
-  }
-  return Math.min(12, Math.max(1, Math.round(candidate)));
-};
-
-const resolveMvQuality = (
-  candidate: MvQualityKey | undefined,
-  fallback: MvQualityKey | undefined,
-): MvQualityKey => (MV_QUALITY_KEYS.includes(candidate as MvQualityKey) ? (candidate as MvQualityKey) : fallback ?? '720P');
 
 const createUserPresetId = (): string => {
   const canUseUuid = typeof crypto !== 'undefined' && 'randomUUID' in crypto;
@@ -85,41 +85,9 @@ const createUserPresetId = (): string => {
   return `user_${uniqueToken}`;
 };
 
-/* ---------------------------------------------------------------------- */
-/* 各设置域的 Patch 类型                                                    */
-/* ---------------------------------------------------------------------- */
-
-type DesktopThemeVisualsPatch = Partial<Pick<DesktopThemeVisuals, 'quickEntryShape'>> & {
-  icons?: Record<string, string>;
-  stickers?: Record<string, string>;
-  surfaces?: Record<string, Partial<DesktopThemeSurface>>;
-};
-
-export type ThemeSettingsPatch = OptionalFields<Omit<ThemeSettings, 'customBackground' | 'desktopTheme' | 'perPageBackgrounds'>> & {
-  customBackground?: OptionalFields<ThemeSettings['customBackground']>;
-  desktopTheme?: DesktopThemeVisualsPatch;
-  /** 主题包每页壁纸：整体替换语义（应用/换包时随包写入，重置时清空），不走逐字段合并 */
-  perPageBackgrounds?: Record<string, PerPageBackground>;
-};
-
-export type SidebarSettingsPatch = OptionalFields<SidebarSettings>;
-export type FooterLayoutSettingsPatch = OptionalFields<FooterLayoutSettings>;
-export type TopBarLayoutSettingsPatch = OptionalFields<TopBarLayoutSettings>;
-
 type LyricsSettingsPatch = OptionalFields<LyricsSettings>;
 type DesktopLyricsSettingsPatch = OptionalFields<DesktopLyricsSettings>;
-
-type LegacyVolumeBalanceSettingsPatch = OptionalFields<AudioSettings['volumeBalance']> & { targetLufs?: number };
-
-type AudioBalancePatch = LegacyVolumeBalanceSettingsPatch | boolean;
-export type AudioSettingsPatch = OptionalFields<Omit<AudioSettings, 'volumeBalance'>> & { volumeBalance?: AudioBalancePatch };
-
 type ImportedLyricsFontsPatch = Array<ImportedLyricsFont>;
-type DownloadSettingsPatch = OptionalFields<DownloadSettings>;
-type UploadSettingsPatch = OptionalFields<UploadSettings>;
-type PluginSettingsPatch = OptionalFields<PluginSettings>;
-type AutoSyncConfigPatch = OptionalFields<AutoSyncConfig>;
-type LogSettingsPatch = OptionalFields<LogSettings>;
 
 export interface AppSettingsPatch
   extends OptionalFields<Omit<AppSettings, 'logging' | 'autoSync' | 'plugins' | 'upload' | 'download' | 'customLyricsFonts' | 'audio' | 'desktopLyrics' | 'lyrics' | 'shortcuts' | 'topBarLayout' | 'footerLayout' | 'sidebar' | 'theme'>> {
@@ -140,16 +108,6 @@ export type DeprecatedAppSettingsPatch = AppSettingsPatch & {
 /* ---------------------------------------------------------------------- */
 /* 归一化函数                                                               */
 /* ---------------------------------------------------------------------- */
-
-const FOREGROUND_STYLE_BY_VALUE: Record<string, ThemeSettings['customBackground']['foregroundStyle']> = {
-  dark: 'dark',
-};
-
-export function normalizeForegroundStyle(
-  foregroundStyle: string | null | undefined,
-): ThemeSettings['customBackground']['foregroundStyle'] {
-  return FOREGROUND_STYLE_BY_VALUE[foregroundStyle ?? ''] ?? 'light';
-}
 
 export function normalizeLibraryMinDurationSeconds(value: number | null | undefined): number {
   const numeric = Number(value);
@@ -378,388 +336,6 @@ export function createDefaultAppSettings(): AppSettings {
 }
 
 /* ---------------------------------------------------------------------- */
-/* 上传设置合并                                                             */
-/* ---------------------------------------------------------------------- */
-
-const mergeUploadSettings = (base: UploadSettings, patch: UploadSettingsPatch): UploadSettings => ({
-  playlists: chooseBoolean(patch.playlists, base.playlists),
-  history: chooseBoolean(patch.history, base.history),
-  favorites: chooseBoolean(patch.favorites, base.favorites),
-  plugins: chooseBoolean(patch.plugins, base.plugins),
-  settings: chooseBoolean(patch.settings, base.settings),
-});
-
-/* ---------------------------------------------------------------------- */
-/* 下载设置合并（枚举字段统一走选项表校验）                                   */
-/* ---------------------------------------------------------------------- */
-
-type DownloadEnumField = 'format' | 'behavior' | 'quality' | 'lyricsFormat' | 'lyricsStyle' | 'fileNameStyle';
-
-const DOWNLOAD_ENUM_OPTIONS: Record<DownloadEnumField, readonly string[]> = {
-  format: ['aac', 'wav', 'mp3', 'flac'],
-  behavior: ['ask', 'default'],
-  quality: ALL_QUALITY_KEYS,
-  lyricsFormat: ['txt', 'lrc'],
-  lyricsStyle: ['line-by-line', 'word-by-word'],
-  fileNameStyle: ['title-artist-album', 'artist-title', 'title-artist'],
-};
-
-const QUALITY_FALLBACK_DIRECTIONS: readonly DownloadSettings['qualityFallbackBehavior'][] = ['higher', 'lower'];
-
-const resolveDownloadEnumField = <K extends DownloadEnumField>(
-  field: K,
-  base: DownloadSettings,
-  patch: DownloadSettingsPatch,
-): DownloadSettings[K] => {
-  const candidate: unknown = patch[field];
-  const allowed = DOWNLOAD_ENUM_OPTIONS[field];
-  if (typeof candidate !== 'string' || !allowed.includes(candidate)) {
-    return base[field];
-  }
-  return candidate as DownloadSettings[K];
-};
-
-const clampBatchLimit = (candidate: number | undefined, fallback: number): number => {
-  const parsed = Number(candidate);
-  if (!Number.isFinite(parsed)) {
-    return fallback;
-  }
-  return Math.max(1, Math.min(5, Math.round(parsed)));
-};
-
-const mergeDownloadSettings = (base: DownloadSettings, patch: DownloadSettingsPatch): DownloadSettings => ({
-  downloadPath: pickString(patch.downloadPath, base.downloadPath),
-  behavior: resolveDownloadEnumField('behavior', base, patch),
-  batchDownloadLimit: clampBatchLimit(patch.batchDownloadLimit, base.batchDownloadLimit ?? 2),
-  format: resolveDownloadEnumField('format', base, patch),
-  quality: resolveDownloadEnumField('quality', base, patch),
-  downloadLyrics: chooseBoolean(patch.downloadLyrics, base.downloadLyrics),
-  lyricsFormat: resolveDownloadEnumField('lyricsFormat', base, patch),
-  lyricsStyle: resolveDownloadEnumField('lyricsStyle', base, patch),
-  overwriteExisting: chooseBoolean(patch.overwriteExisting, base.overwriteExisting),
-  keepSourceFilename: chooseBoolean(patch.keepSourceFilename, base.keepSourceFilename),
-  fileNameStyle: resolveDownloadEnumField('fileNameStyle', base, patch),
-  rememberDownloadPath: chooseBoolean(patch.rememberDownloadPath, base.rememberDownloadPath),
-  qualityFallbackBehavior: pickOption(patch.qualityFallbackBehavior, base.qualityFallbackBehavior, QUALITY_FALLBACK_DIRECTIONS),
-  embedMetadata: chooseBoolean(patch.embedMetadata, base.embedMetadata),
-  embedLyrics: chooseBoolean(patch.embedLyrics, base.embedLyrics),
-  embedCover: chooseBoolean(patch.embedCover, base.embedCover),
-  mvDefaultQuality: resolveMvQuality(patch.mvDefaultQuality, base.mvDefaultQuality),
-});
-
-/* ---------------------------------------------------------------------- */
-/* 主题设置合并                                                             */
-/* ---------------------------------------------------------------------- */
-
-const COVER_BEHAVIOR_OPTIONS: readonly ThemeSettings['playerDetailCoverBehavior'][] = ['remember', 'hide', 'show'];
-const DETAIL_STYLE_OPTIONS: readonly ThemeSettings['playerDetailStyle'][] = ['vinyl', 'classic', 'amll'];
-const VINYL_MATERIAL_OPTIONS: readonly ThemeSettings['playerDetailVinylMaterial'][] = ['marble', 'oak', 'matte', 'light'];
-const VINYL_PLATTER_STYLE_OPTIONS: readonly ThemeSettings['playerDetailVinylPlatterStyle'][] = ['metal', 'vinyl'];
-
-const legacyCoverFlagToMode = (flag: unknown): 'show' | 'hide' | undefined => {
-  if (typeof flag !== 'boolean') {
-    return undefined;
-  }
-  return flag ? 'show' : 'hide';
-};
-
-const isThemeAssetReference = (value: unknown): value is string => (
-  typeof value === 'string'
-  && value.length <= 512
-  && !value.includes('\\')
-  && (value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/') || value.startsWith('data:image/'))
-);
-
-/** 每页壁纸 pageId 形态：字母开头，允许数字/下划线/中划线（对齐主题包契约） */
-const PER_PAGE_BG_KEY_RE = /^[a-z][a-z0-9_-]{0,30}$/i;
-
-const clampRatio = (candidate: unknown, fallback: number): number => {
-  const num = Number(candidate);
-  return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : fallback;
-};
-
-/** 每页壁纸归一化：入口为包解析与持久化回读，非法页/非法值直接丢弃或回落默认 */
-const normalizePerPageBackgrounds = (
-  candidate: Record<string, PerPageBackground> | undefined,
-): Record<string, PerPageBackground> => {
-  const output: Record<string, PerPageBackground> = {};
-  if (!candidate) return output;
-  for (const [key, value] of Object.entries(candidate)) {
-    if (!PER_PAGE_BG_KEY_RE.test(key) || !value || typeof value !== 'object') continue;
-    const imagePath = typeof value.imagePath === 'string' ? value.imagePath : '';
-    if (!imagePath || imagePath.length > 1024) continue;
-    const blur = Number(value.blur);
-    const scale = Number(value.scale);
-    const translateX = Number(value.translateX);
-    const translateY = Number(value.translateY);
-    output[key] = {
-      imagePath,
-      blur: Number.isFinite(blur) ? Math.max(0, Math.min(100, Math.round(blur))) : 20,
-      opacity: clampRatio(value.opacity, 1),
-      maskColor: /^#[0-9a-f]{6}$/i.test(String(value.maskColor ?? '')) ? String(value.maskColor).toUpperCase() : '#000000',
-      maskAlpha: clampRatio(value.maskAlpha, 0.4),
-      scale: Number.isFinite(scale) && scale > 0 ? Math.max(0.8, Math.min(2.4, scale)) : 1,
-      translateX: Number.isFinite(translateX) ? Math.max(-1, Math.min(1, translateX)) : 0,
-      translateY: Number.isFinite(translateY) ? Math.max(-1, Math.min(1, translateY)) : 0,
-      foregroundStyle: value.foregroundStyle === 'dark' ? 'dark' : 'light',
-    };
-  }
-  return output;
-};
-
-const mergeDesktopTheme = (
-  base: DesktopThemeVisuals,
-  patch: ThemeSettingsPatch['desktopTheme'] | undefined,
-): DesktopThemeVisuals => {
-  const mergeAssets = (current: Record<string, string>, incoming: Record<string, string> | undefined) => {
-    const next = { ...current };
-    if (!incoming) return next;
-    for (const [key, value] of Object.entries(incoming)) {
-      if (/^[a-z][a-z0-9_.-]{0,80}$/i.test(key) && isThemeAssetReference(value)) next[key] = value;
-    }
-    return next;
-  };
-  const surfaces = { ...base.surfaces };
-  for (const [key, value] of Object.entries(patch?.surfaces ?? {})) {
-    if (!/^[a-z][a-z0-9_.-]{0,80}$/i.test(key)) continue;
-    if (!value || typeof value.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(value.color)) continue;
-    const opacity = Number(value.opacity);
-    if (Number.isFinite(opacity)) surfaces[key] = { color: value.color.toUpperCase(), opacity: Math.max(0, Math.min(1, opacity)) };
-  }
-
-  return {
-    quickEntryShape: pickOption(patch?.quickEntryShape, base.quickEntryShape, ['circle', 'rounded', 'square'] as const),
-    icons: mergeAssets(base.icons, patch?.icons),
-    stickers: mergeAssets(base.stickers, patch?.stickers),
-    surfaces,
-  };
-};
-
-export const mergeThemeSettings = (base: ThemeSettings, patch: ThemeSettingsPatch): ThemeSettings => {
-  const { showPlayerDetailCoverByDefault: legacyCoverVisible, ...usablePatch } = patch as ThemeSettingsPatch & {
-    showPlayerDetailCoverByDefault?: unknown;
-  };
-  const mergedBackground = { ...base.customBackground, ...(patch.customBackground ?? {}) };
-  const coverBehavior = pickOption(
-    patch.playerDetailCoverBehavior,
-    legacyCoverFlagToMode(legacyCoverVisible) ?? base.playerDetailCoverBehavior,
-    COVER_BEHAVIOR_OPTIONS,
-  );
-
-  return {
-    ...base,
-    ...usablePatch,
-    desktopTheme: mergeDesktopTheme(base.desktopTheme, usablePatch.desktopTheme),
-    accentColor: normalizeThemeColor(usablePatch.accentColor, base.accentColor),
-    playerDetailCoverBehavior: coverBehavior,
-    playerDetailStyle: pickOption(patch.playerDetailStyle, base.playerDetailStyle, DETAIL_STYLE_OPTIONS),
-    playerDetailMeshBackground: chooseBoolean(patch.playerDetailMeshBackground, base.playerDetailMeshBackground),
-    playerDetailMeshAntiAlias: chooseBoolean(patch.playerDetailMeshAntiAlias, base.playerDetailMeshAntiAlias),
-    playerDetailVinylMaterial: pickOption(patch.playerDetailVinylMaterial, base.playerDetailVinylMaterial, VINYL_MATERIAL_OPTIONS),
-    playerDetailVinylPlatterStyle: pickOption(patch.playerDetailVinylPlatterStyle, base.playerDetailVinylPlatterStyle, VINYL_PLATTER_STYLE_OPTIONS),
-    lastPlayerDetailCoverVisible: chooseBoolean(patch.lastPlayerDetailCoverVisible, base.lastPlayerDetailCoverVisible),
-    perPageBackgrounds: patch.perPageBackgrounds !== undefined
-      ? normalizePerPageBackgrounds(patch.perPageBackgrounds)
-      : base.perPageBackgrounds,
-    customBackground: {
-      ...mergedBackground,
-      foregroundStyle: normalizeForegroundStyle(mergedBackground.foregroundStyle),
-    },
-  };
-};
-
-/* ---------------------------------------------------------------------- */
-/* 侧栏 / 布局设置合并                                                      */
-/* ---------------------------------------------------------------------- */
-
-const mergeSidebarSettings = (base: SidebarSettings, patch: SidebarSettingsPatch): SidebarSettings => {
-  const orderSource = patch.order === undefined || patch.order === null ? base.order : patch.order;
-  return { ...base, ...patch, order: normalizeSidebarOrder(orderSource) };
-};
-
-const mergeFooterLayoutSettings = (base: FooterLayoutSettings, patch: FooterLayoutSettingsPatch): FooterLayoutSettings => {
-  const combined: FooterLayoutSettings = {
-    ...base,
-    left: withFallback(patch.left, base.left),
-    middleLeft: definedOr(patch.middleLeft, base.middleLeft),
-    middleRight: definedOr(patch.middleRight, base.middleRight),
-    right: withFallback(patch.right, base.right),
-    hidden: withFallback(patch.hidden, base.hidden),
-    collapsed: withFallback(patch.collapsed, base.collapsed),
-  };
-  return normalizeFooterLayout(combined);
-};
-
-const mergeTopBarLayoutSettings = (base: TopBarLayoutSettings, patch: TopBarLayoutSettingsPatch): TopBarLayoutSettings => normalizeTopBarLayout({
-  ...base,
-  left: withFallback(patch.left, base.left),
-  right: withFallback(patch.right, base.right),
-  hidden: withFallback(patch.hidden, base.hidden),
-});
-
-/* ---------------------------------------------------------------------- */
-/* 音频设置合并                                                             */
-/* ---------------------------------------------------------------------- */
-
-const OUTPUT_MODE_OPTIONS: readonly AudioSettings['outputMode'][] = ['wasapiExclusive', 'shared'];
-const ONLINE_FAILURE_OPTIONS: readonly AudioSettings['onlineFailureBehavior'][] = ['stop', 'autoswitch', 'skip'];
-const ONLINE_QUALITY_FALLBACK_OPTIONS: readonly AudioSettings['onlineQualityFallbackBehavior'][] = ['higher', 'pause', 'lower'];
-
-const LEGACY_TARGET_LUFS_DB = -18;
-const NEUTRAL_EQ_GAINS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-
-const resolveVolumeBalance = (
-  current: AudioSettings['volumeBalance'] | undefined,
-  incoming: AudioSettingsPatch['volumeBalance'],
-): AudioSettings['volumeBalance'] => {
-  const state = {
-    enabled: current?.enabled ?? false,
-    gainOffsetDb: current?.gainOffsetDb ?? 0,
-    preventClipping: current?.preventClipping ?? true,
-  };
-  if (typeof incoming === 'boolean') {
-    return { ...state, enabled: incoming };
-  }
-  if (!incoming || typeof incoming !== 'object') {
-    return state;
-  }
-  const legacyOffset = incoming.targetLufs !== undefined
-    ? incoming.targetLufs - LEGACY_TARGET_LUFS_DB
-    : state.gainOffsetDb;
-  return {
-    enabled: incoming.enabled ?? state.enabled,
-    gainOffsetDb: incoming.gainOffsetDb ?? legacyOffset,
-    preventClipping: incoming.preventClipping ?? state.preventClipping,
-  };
-};
-
-const resolveEqualizer = (
-  current: AudioSettings['equalizer'] | undefined,
-  incoming: AudioSettingsPatch['equalizer'],
-): AudioSettings['equalizer'] => {
-  const state: AudioSettings['equalizer'] = {
-    enabled: current?.enabled ?? false,
-    preamp: current?.preamp ?? 0.0,
-    gains: current?.gains ?? [...NEUTRAL_EQ_GAINS],
-    currentPresetId: current?.currentPresetId ?? null,
-  };
-  if (!incoming || typeof incoming !== 'object') {
-    return state;
-  }
-  if (incoming.gains) {
-    state.gains = [...incoming.gains];
-  }
-  if ('currentPresetId' in incoming) {
-    state.currentPresetId = incoming.currentPresetId ?? null;
-  }
-  return {
-    enabled: incoming.enabled ?? state.enabled,
-    preamp: incoming.preamp ?? state.preamp,
-    gains: state.gains,
-    currentPresetId: state.currentPresetId,
-  };
-};
-
-const resolveOnlineFailureBehavior = (
-  current: AudioSettings,
-  incoming: AudioSettingsPatch['onlineFailureBehavior'],
-): AudioSettings['onlineFailureBehavior'] => {
-  if (ONLINE_FAILURE_OPTIONS.includes(incoming as AudioSettings['onlineFailureBehavior'])) {
-    return incoming as AudioSettings['onlineFailureBehavior'];
-  }
-  const legacyAutoSwitch = asRawRecord(current)?.autoSwitchSourceOnFailure;
-  return legacyAutoSwitch === true ? 'autoswitch' : current.onlineFailureBehavior ?? 'stop';
-};
-
-export const mergeAudioSettings = (base: AudioSettings, patch: AudioSettingsPatch): AudioSettings => {
-  const balance = resolveVolumeBalance(base.volumeBalance, patch.volumeBalance);
-  const equalizer = resolveEqualizer(base.equalizer, patch.equalizer);
-
-  return {
-    ...base,
-    outputMode: pickOption(patch.outputMode, base.outputMode ?? 'shared', OUTPUT_MODE_OPTIONS),
-    outputBitPerfect: chooseBoolean(patch.outputBitPerfect, base.outputBitPerfect ?? false),
-    dsdNativePassthrough: chooseBoolean(patch.dsdNativePassthrough, base.dsdNativePassthrough ?? true),
-    volumeBalance: balance,
-    equalizer,
-    showEqualizerInFooter: withFallback(patch.showEqualizerInFooter, base.showEqualizerInFooter ?? true),
-    onlineDefaultQuality: pickOption(patch.onlineDefaultQuality, base.onlineDefaultQuality ?? '320k', ALL_QUALITY_KEYS),
-    showRealQualitySizes: chooseBoolean(patch.showRealQualitySizes, base.showRealQualitySizes ?? false),
-    onlineFailureBehavior: resolveOnlineFailureBehavior(base, patch.onlineFailureBehavior),
-    onlineQualityFallbackBehavior: pickOption(
-      patch.onlineQualityFallbackBehavior,
-      base.onlineQualityFallbackBehavior ?? 'lower',
-      ONLINE_QUALITY_FALLBACK_OPTIONS,
-    ),
-    streamCacheSizeMB: roundPositive(patch.streamCacheSizeMB, base.streamCacheSizeMB ?? 512),
-    streamCacheDir: pickString(patch.streamCacheDir, base.streamCacheDir ?? ''),
-    fadeInOutEnabled: chooseBoolean(patch.fadeInOutEnabled, base.fadeInOutEnabled ?? false),
-    fadeInOutDurationMs: clampFadeDuration(patch.fadeInOutDurationMs, base.fadeInOutDurationMs ?? 1000),
-    gaplessEnabled: chooseBoolean(patch.gaplessEnabled, base.gaplessEnabled ?? true),
-    crossfadeEnabled: chooseBoolean(patch.crossfadeEnabled, base.crossfadeEnabled ?? false),
-    crossfadeSeconds: clampCrossfadeSeconds(patch.crossfadeSeconds, base.crossfadeSeconds ?? 5),
-    skipSilenceEnabled: chooseBoolean(patch.skipSilenceEnabled, base.skipSilenceEnabled ?? false),
-    autoPlayOnLaunch: chooseBoolean(patch.autoPlayOnLaunch, base.autoPlayOnLaunch ?? false),
-    mvDefaultQuality: resolveMvQuality(patch.mvDefaultQuality, base.mvDefaultQuality),
-  };
-};
-
-/* ---------------------------------------------------------------------- */
-/* 插件 / 自动同步 / 日志设置合并                                            */
-/* ---------------------------------------------------------------------- */
-
-const mergeCloudSourceOverrides = (
-  base: Record<string, CloudSourceOverride>,
-  patch: Record<string, CloudSourceOverride> | undefined,
-): Record<string, CloudSourceOverride> => {
-  if (!patch) return base;
-  const out: Record<string, CloudSourceOverride> = { ...base };
-  for (const [pid, override] of Object.entries(patch)) {
-    if (!override) continue;
-    const prev = out[pid];
-    out[pid] = {
-      enabled: chooseBoolean(override.enabled, prev?.enabled ?? true),
-      sortIndex: override.sortIndex === null
-        ? null
-        : (typeof override.sortIndex === 'number'
-          ? Math.max(0, Math.floor(override.sortIndex))
-          : (prev?.sortIndex ?? null)),
-    };
-  }
-  return out;
-};
-
-const mergePluginSettings = (base: PluginSettings, patch: PluginSettingsPatch): PluginSettings => ({
-  autoUpdateOnStartup: chooseBoolean(patch.autoUpdateOnStartup, base.autoUpdateOnStartup),
-  lazyLoad: chooseBoolean(patch.lazyLoad, base.lazyLoad),
-  skipVersionCheck: chooseBoolean(patch.skipVersionCheck, base.skipVersionCheck),
-  cloudSources: mergeCloudSourceOverrides(base.cloudSources, patch.cloudSources),
-});
-
-const mergeAutoSyncConfig = (base: AutoSyncConfig, patch: AutoSyncConfigPatch): AutoSyncConfig => {
-  const nonNegativeOr = (candidate: number | undefined, fallback: number): number =>
-    (typeof candidate === 'number' && candidate >= 0 ? candidate : fallback);
-  const numberOr = (candidate: number | undefined, fallback: number): number =>
-    (typeof candidate === 'number' ? candidate : fallback);
-  return {
-    enabled: chooseBoolean(patch.enabled, base.enabled),
-    syncIntervalSeconds: nonNegativeOr(patch.syncIntervalSeconds, base.syncIntervalSeconds),
-    maxDelayMinutes: nonNegativeOr(patch.maxDelayMinutes, base.maxDelayMinutes),
-    delayedCount: numberOr(patch.delayedCount, base.delayedCount),
-    lastSyncAttemptAt: numberOr(patch.lastSyncAttemptAt, base.lastSyncAttemptAt),
-    lastSyncSuccessAt: numberOr(patch.lastSyncSuccessAt, base.lastSyncSuccessAt),
-    nextSyncAt: numberOr(patch.nextSyncAt, base.nextSyncAt),
-  };
-};
-
-const LOG_LEVEL_OPTIONS: readonly LogSettings['minimumLevel'][] = ['error', 'warn', 'info', 'debug'];
-
-const mergeLogSettings = (base: LogSettings, patch: LogSettingsPatch): LogSettings => ({
-  minimumLevel: pickOption(patch.minimumLevel, base.minimumLevel, LOG_LEVEL_OPTIONS),
-  retentionDays: 1, autoAnalyze: chooseBoolean(patch.autoAnalyze, base.autoAnalyze),
-});
-
-/* ---------------------------------------------------------------------- */
 /* 应用级设置合并                                                           */
 /* ---------------------------------------------------------------------- */
 
@@ -831,7 +407,6 @@ export const mergeAppSettings = (base: AppSettings, patch: DeprecatedAppSettings
     logging: mergeSectionField(base.logging, patch.logging, createDefaultLogSettings, mergeLogSettings),
   };
 };
-
 /* ---------------------------------------------------------------------- */
 /* Settings Store                                                           */
 /* ---------------------------------------------------------------------- */
@@ -1009,3 +584,4 @@ export const useSettingsStore = defineStore(
     };
   },
 );
+
