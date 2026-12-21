@@ -340,6 +340,198 @@ function testAddToPlaylistDialog() {
 function testPlaylistEditDialog() {
     showPlaylistEditModal.value = true;
 }
+
+interface DebugDialogAction {
+    kind: 'action';
+    title: string;
+    description?: string;
+    actionLabel?: string;
+    run: () => void;
+}
+
+type DebugRow = DebugDialogAction | { kind: 'toast' };
+
+// 调试入口按行数据生成，避免模板里重复堆叠同结构的按钮行。
+const debugRows: DebugRow[] = [
+    {
+        kind: 'action',
+        title: '设置同步冲突弹窗',
+        description: '测试云端设置冲突时的选择弹窗',
+        run: testConflictDialog,
+    },
+    {
+        kind: 'action',
+        title: '改名提示框',
+        description: '测试昵称每日修改限制和审核提示弹窗',
+        run: testNicknameLimitDialog,
+    },
+    {
+        kind: 'action',
+        title: '头像提示框',
+        description: '测试头像每日修改限制和审核提示弹窗',
+        run: testAvatarLimitDialog,
+    },
+    {
+        kind: 'action',
+        title: '账号封禁提示框',
+        description: '测试账号被封禁时的踢下线提示弹窗',
+        run: testBanAccountDialog,
+    },
+    {
+        kind: 'action',
+        title: '设备封禁提示框',
+        description: '测试设备被封禁时的踢下线提示弹窗',
+        run: testBanDeviceDialog,
+    },
+    {
+        kind: 'action',
+        title: '登录过期提示框',
+        description: '测试登录态失效时的重新登录提示弹窗（确认/去登录）',
+        run: testSessionExpiredDialog,
+    },
+    {
+        kind: 'action',
+        title: '申诉页面模拟',
+        description: '测试封禁申诉流程与页面，提交申诉不会发送到服务器',
+        run: testAppealDialog,
+    },
+    {
+        kind: 'action',
+        title: '修改弦予号弹窗',
+        description: '测试修改弦予号弹窗与流程，确认修改不会发送到服务器',
+        run: testCiyuanxiDialog,
+    },
+    {
+        kind: 'action',
+        title: '公告展示框',
+        description: '测试公告弹窗显示',
+        run: simulateAnnouncement,
+    },
+    {
+        kind: 'action',
+        title: '更新提示框',
+        description: '测试更新弹窗显示，点击「立即更新」可模拟下载进度动画',
+        run: simulateUpdate,
+    },
+    { kind: 'toast' },
+    {
+        kind: 'action',
+        title: '修改密码弹窗',
+        description: '测试统一样式的修改密码弹窗',
+        run: testChangePasswordDialog,
+    },
+    {
+        kind: 'action',
+        title: '注销账号弹窗',
+        description: '测试统一样式的注销账号确认弹窗',
+        run: testDeleteAccountDialog,
+    },
+    {
+        kind: 'action',
+        title: '歌曲信息弹窗',
+        description: '测试歌曲信息/歌词/封面查看弹窗（假歌曲数据）',
+        run: testSongInfoDialog,
+    },
+    {
+        kind: 'action',
+        title: '下载弹窗',
+        description: '测试下载歌曲的音质与内容选择弹窗（假歌曲数据）',
+        run: testDownloadDialog,
+    },
+    {
+        kind: 'action',
+        title: '添加到歌单弹窗',
+        description: '测试选择歌单并添加歌曲的弹窗（假歌曲路径）',
+        run: testAddToPlaylistDialog,
+    },
+    {
+        kind: 'action',
+        title: '通用确认弹窗',
+        description: '测试 ModernModal 通用确认弹窗',
+        run: () => {
+            showModernModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '通用输入弹窗',
+        description: '测试 ModernInputModal 通用输入弹窗',
+        run: () => {
+            showModernInputModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '人机验证弹窗',
+        description: '测试登录相关的人机验证弹窗',
+        run: () => {
+            showCaptchaModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '简单确认框',
+        description: '测试 ConfirmModal 简单确认框',
+        run: () => {
+            showConfirmModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '导出备份选择弹窗',
+        description: '测试选择导出内容（设置/歌单/插件/收藏）的弹窗',
+        run: () => {
+            showExportDialog.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '移动到文件夹弹窗',
+        description: '测试批量移动歌曲到文件夹的弹窗',
+        run: () => {
+            showMoveToFolderModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '歌词替换弹窗',
+        description: '测试从插件/本地替换歌词的弹窗（假歌曲数据）',
+        run: () => {
+            showLyricsReplacementModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '新建/导入歌单弹窗',
+        description: '测试新建与从云端/本地导入歌单的弹窗',
+        run: () => {
+            showPlaylistModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '编辑歌单信息弹窗',
+        description: '测试编辑歌单名称与封面的弹窗',
+        run: testPlaylistEditDialog,
+    },
+    {
+        kind: 'action',
+        title: '备份导入结果弹窗',
+        description: '测试应用备份导入结果展示（假数据）',
+        run: () => {
+            showAppBackupResultModal.value = true;
+        },
+    },
+    {
+        kind: 'action',
+        title: '插件备份导入结果弹窗',
+        description: '测试插件备份（BakaMusic/MusicFree）导入结果展示（假数据）',
+        run: () => {
+            showBackupImportResultModal.value = true;
+        },
+    },
+];
+
 </script>
 
 <template>
@@ -390,561 +582,64 @@ function testPlaylistEditDialog() {
                 </button>
             </div>
 
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        设置同步冲突弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试云端设置冲突时的选择弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testConflictDialog"
+            <template v-for="item in debugRows" :key="item.kind === 'toast' ? 'toast' : item.title">
+                <div
+                    v-if="item.kind === 'toast'"
+                    class="flex items-center justify-between gap-6 px-5 py-4"
                 >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        改名提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试昵称每日修改限制和审核提示弹窗
-                    </p>
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-800 dark:text-gray-200">
+                            全局消息提示
+                        </p>
+                        <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
+                            测试成功 / 失败 / 普通三种类型的底部消息提示
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
+                            @click="testToastSuccess"
+                        >
+                            成功
+                        </button>
+                        <button
+                            type="button"
+                            class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
+                            @click="testToastError"
+                        >
+                            失败
+                        </button>
+                        <button
+                            type="button"
+                            class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
+                            @click="testToastInfo"
+                        >
+                            普通
+                        </button>
+                    </div>
                 </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testNicknameLimitDialog"
+                <div
+                    v-else
+                    class="flex items-center justify-between gap-6 px-5 py-4"
                 >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        头像提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试头像每日修改限制和审核提示弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testAvatarLimitDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        账号封禁提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试账号被封禁时的踢下线提示弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testBanAccountDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        设备封禁提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试设备被封禁时的踢下线提示弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testBanDeviceDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        登录过期提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试登录态失效时的重新登录提示弹窗（确认/去登录）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testSessionExpiredDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        申诉页面模拟
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试封禁申诉流程与页面，提交申诉不会发送到服务器
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testAppealDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        修改弦予号弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试修改弦予号弹窗与流程，确认修改不会发送到服务器
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testCiyuanxiDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        公告展示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试公告弹窗显示
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="simulateAnnouncement"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        更新提示框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试更新弹窗显示，点击「立即更新」可模拟下载进度动画
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="simulateUpdate"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        全局消息提示
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试成功 / 失败 / 普通三种类型的底部消息提示
-                    </p>
-                </div>
-                <div class="flex shrink-0 items-center gap-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-800 dark:text-gray-200">
+                            {{ item.title }}
+                        </p>
+                        <p v-if="item.description" class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
+                            {{ item.description }}
+                        </p>
+                    </div>
                     <button
                         type="button"
-                        class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                        @click="testToastSuccess"
+                        class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
+                        @click="item.run"
                     >
-                        成功
-                    </button>
-                    <button
-                        type="button"
-                        class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                        @click="testToastError"
-                    >
-                        失败
-                    </button>
-                    <button
-                        type="button"
-                        class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-3 py-2 text-xs font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                        @click="testToastInfo"
-                    >
-                        普通
+                        {{ item.actionLabel || '弹出' }}
                     </button>
                 </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        修改密码弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试统一样式的修改密码弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testChangePasswordDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        注销账号弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试统一样式的注销账号确认弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testDeleteAccountDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        歌曲信息弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试歌曲信息/歌词/封面查看弹窗（假歌曲数据）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testSongInfoDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        下载弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试下载歌曲的音质与内容选择弹窗（假歌曲数据）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testDownloadDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        添加到歌单弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试选择歌单并添加歌曲的弹窗（假歌曲路径）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testAddToPlaylistDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        通用确认弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试 ModernModal 通用确认弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showModernModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        通用输入弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试 ModernInputModal 通用输入弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showModernInputModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        人机验证弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试登录相关的人机验证弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showCaptchaModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        简单确认框
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试 ConfirmModal 简单确认框
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showConfirmModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        导出备份选择弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试选择导出内容（设置/歌单/插件/收藏）的弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showExportDialog = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        移动到文件夹弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试批量移动歌曲到文件夹的弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showMoveToFolderModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        歌词替换弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试从插件/本地替换歌词的弹窗（假歌曲数据）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showLyricsReplacementModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        新建/导入歌单弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试新建与从云端/本地导入歌单的弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showPlaylistModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        编辑歌单信息弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试编辑歌单名称与封面的弹窗
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="testPlaylistEditDialog"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        备份导入结果弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试应用备份导入结果展示（假数据）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showAppBackupResultModal = true"
-                >
-                    弹出
-                </button>
-            </div>
-
-            <div class="flex items-center justify-between gap-6 px-5 py-4">
-                <div class="min-w-0">
-                    <p
-                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
-                    >
-                        插件备份导入结果弹窗
-                    </p>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-white/45">
-                        测试插件备份（BakaMusic/MusicFree）导入结果展示（假数据）
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="shrink-0 rounded-lg border border-gray-200/40 bg-white/20 px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-white/30 active:scale-95 dark:border-gray-800/40 dark:bg-black/10 dark:text-gray-100 dark:hover:bg-white/15"
-                    @click="showBackupImportResultModal = true"
-                >
-                    弹出
-                </button>
-            </div>
+            </template>
         </section>
 
         <section
