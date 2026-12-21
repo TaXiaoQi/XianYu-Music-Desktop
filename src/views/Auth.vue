@@ -10,6 +10,7 @@ import LoginForm from '../components/auth/LoginForm.vue';
 import RegisterForm from '../components/auth/RegisterForm.vue';
 import ForgotPasswordForm from '../components/auth/ForgotPasswordForm.vue';
 import AuthProfileHeader from '../components/auth/AuthProfileHeader.vue';
+import AuthConfirmDialog from '../components/auth/AuthConfirmDialog.vue';
 import { useAuthForm } from '../composables/auth/useAuthForm';
 import { useAuthCaptcha } from '../composables/auth/useAuthCaptcha';
 import { useAuthAgreement } from '../composables/auth/useAuthAgreement';
@@ -384,224 +385,142 @@ onMounted(async () => {
 
     </div>
 
-    <Teleport to="body">
-      <Transition name="avatar-modal">
-        <div
-          v-if="showLogoutConfirm"
-          class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-          @click.self="showLogoutConfirm = false"
-        >
-          <div class="logout-confirm-card">
-            <div class="logout-confirm-icon">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-            </div>
-            <h3 class="logout-confirm-title">退出登录</h3>
-            <p class="logout-confirm-desc">确认要退出当前账号吗？退出后需重新登录才能同步云端数据。</p>
-            <div class="logout-confirm-actions">
-              <button
-                type="button"
-                class="logout-btn logout-btn--ghost"
-                @click="showLogoutConfirm = false"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                class="logout-btn logout-btn--danger"
-                @click="confirmLogout"
-              >
-                确认退出
-              </button>
-            </div>
-          </div>
+    <AuthConfirmDialog
+      :open="showLogoutConfirm"
+      title="退出登录"
+      description="确认要退出当前账号吗？退出后需重新登录才能同步云端数据。"
+      confirm-text="确认退出"
+      @close="showLogoutConfirm = false"
+      @confirm="confirmLogout"
+    >
+      <template #icon>
+        <div class="logout-confirm-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
         </div>
-      </Transition>
-    </Teleport>
+      </template>
+    </AuthConfirmDialog>
 
-    <Teleport to="body">
-      <Transition name="avatar-modal">
-        <div
-          v-if="showCiyuanxiModal"
-          class="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-          @click.self="showCiyuanxiModal = false"
-        >
-          <div class="logout-confirm-card">
-            <h3 class="logout-confirm-title">修改弦予号</h3>
-            <p class="logout-confirm-desc">弦予号是登录账号的唯一标识（参考微信号），每月仅可修改一次，请谨慎设置。</p>
-            <div class="flex flex-col gap-3 mt-4">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-xs text-gray-500 dark:text-white/50">新弦予号</span>
-                <input
-                  v-model="ciyuanxiForm.newId"
-                  type="text"
-                  placeholder="6-20 位，支持纯数字、纯字母或组合"
-                  spellcheck="false"
-                  class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-xs text-gray-500 dark:text-white/50">登录密码</span>
-                <div class="relative" @focusin="pwdFocused.ciyuanxiPassword = true" @focusout="pwdFocused.ciyuanxiPassword = false; pwdVisible.ciyuanxiPassword = false">
-                  <input
-                    v-model="ciyuanxiForm.password"
-                    :type="pwdVisible.ciyuanxiPassword ? 'text' : 'password'"
-                    placeholder="请输入当前登录密码"
-                    autocomplete="current-password"
-                    class="w-full h-8 rounded-lg border border-black/10 bg-white/45 pl-3 pr-9 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
-                  />
-                  <button
-                    type="button"
-                    v-show="pwdFocused.ciyuanxiPassword && ciyuanxiForm.password.length > 0"
-                    class="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-gray-400 dark:text-white/35 hover:text-[#EC4141] transition cursor-pointer"
-                    :aria-label="pwdVisible.ciyuanxiPassword ? '隐藏密码' : '查看密码'"
-                    @mousedown.prevent
-                    @click="pwdVisible.ciyuanxiPassword = !pwdVisible.ciyuanxiPassword"
-                  >
-                    <EyeOff v-if="pwdVisible.ciyuanxiPassword" class="h-4 w-4" />
-                    <Eye v-else class="h-4 w-4" />
-                  </button>
-                </div>
-              </label>
-            </div>
-            <div class="logout-confirm-actions mt-5">
-              <button
-                type="button"
-                class="logout-btn logout-btn--ghost"
-                :disabled="ciyuanxiLoading"
-                @click="showCiyuanxiModal = false"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                class="logout-btn logout-btn--danger"
-                :disabled="ciyuanxiLoading"
-                @click="submitCiyuanxi"
-              >
-                {{ ciyuanxiLoading ? '提交中…' : '确认修改' }}
-              </button>
-            </div>
+    <AuthConfirmDialog
+      :open="showCiyuanxiModal"
+      title="修改弦予号"
+      description="弦予号是登录账号的唯一标识（参考微信号），每月仅可修改一次，请谨慎设置。"
+      z-class="z-[210]"
+      confirm-text="确认修改"
+      :busy="ciyuanxiLoading"
+      @close="showCiyuanxiModal = false"
+      @confirm="submitCiyuanxi"
+    >
+      <div class="flex flex-col gap-3 mt-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs text-gray-500 dark:text-white/50">新弦予号</span>
+          <input
+            v-model="ciyuanxiForm.newId"
+            type="text"
+            placeholder="6-20 位，支持纯数字、纯字母或组合"
+            spellcheck="false"
+            class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
+          />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs text-gray-500 dark:text-white/50">登录密码</span>
+          <div class="relative" @focusin="pwdFocused.ciyuanxiPassword = true" @focusout="pwdFocused.ciyuanxiPassword = false; pwdVisible.ciyuanxiPassword = false">
+            <input
+              v-model="ciyuanxiForm.password"
+              :type="pwdVisible.ciyuanxiPassword ? 'text' : 'password'"
+              placeholder="请输入当前登录密码"
+              autocomplete="current-password"
+              class="w-full h-8 rounded-lg border border-black/10 bg-white/45 pl-3 pr-9 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
+            />
+            <button
+              type="button"
+              v-show="pwdFocused.ciyuanxiPassword && ciyuanxiForm.password.length > 0"
+              class="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-gray-400 dark:text-white/35 hover:text-[#EC4141] transition cursor-pointer"
+              :aria-label="pwdVisible.ciyuanxiPassword ? '隐藏密码' : '查看密码'"
+              @mousedown.prevent
+              @click="pwdVisible.ciyuanxiPassword = !pwdVisible.ciyuanxiPassword"
+            >
+              <EyeOff v-if="pwdVisible.ciyuanxiPassword" class="h-4 w-4" />
+              <Eye v-else class="h-4 w-4" />
+            </button>
           </div>
-        </div>
-      </Transition>
-    </Teleport>
+        </label>
+      </div>
+    </AuthConfirmDialog>
 
-    <Teleport to="body">
-      <Transition name="avatar-modal">
-        <div
-          v-if="showBindEmailModal"
-          class="fixed inset-0 z-[211] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-          @click.self="showBindEmailModal = false"
-        >
-          <div class="logout-confirm-card">
-            <h3 class="logout-confirm-title">绑定邮箱</h3>
-            <p class="logout-confirm-desc">绑定邮箱后可用于登录与找回密码，请填写常用且可接收邮件的地址。</p>
-            <div class="flex flex-col gap-3 mt-4">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-xs text-gray-500 dark:text-white/50">邮箱</span>
-                <input
-                  v-model="bindEmailForm.email"
-                  type="email"
-                  placeholder="请输入邮箱"
-                  spellcheck="false"
-                  class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-xs text-gray-500 dark:text-white/50">邮箱验证码</span>
-                <div class="flex gap-2">
-                  <input
-                    v-model="bindEmailForm.code"
-                    type="text"
-                    placeholder="请输入验证码"
-                    spellcheck="false"
-                    class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
-                  />
-                  <button
-                    type="button"
-                    class="shrink-0 h-8 px-3 rounded-lg border border-[#EC4141]/30 text-[#EC4141] hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    :disabled="bindCodeLoading || bindCodeCountdown > 0"
-                    @click="sendBindCode"
-                  >
-                    {{ bindCodeLoading ? '发送中…' : bindCodeCountdown > 0 ? `重新发送 (${bindCodeCountdown}s)` : '发送验证码' }}
-                  </button>
-                </div>
-              </label>
-            </div>
-            <div class="logout-confirm-actions mt-5">
-              <button
-                type="button"
-                class="logout-btn logout-btn--ghost"
-                :disabled="bindEmailLoading"
-                @click="showBindEmailModal = false"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                class="logout-btn logout-btn--danger"
-                :disabled="bindEmailLoading"
-                @click="submitBindEmail"
-              >
-                {{ bindEmailLoading ? '提交中…' : '确认绑定' }}
-              </button>
-            </div>
+    <AuthConfirmDialog
+      :open="showBindEmailModal"
+      title="绑定邮箱"
+      description="绑定邮箱后可用于登录与找回密码，请填写常用且可接收邮件的地址。"
+      z-class="z-[211]"
+      confirm-text="确认绑定"
+      :busy="bindEmailLoading"
+      @close="showBindEmailModal = false"
+      @confirm="submitBindEmail"
+    >
+      <div class="flex flex-col gap-3 mt-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs text-gray-500 dark:text-white/50">邮箱</span>
+          <input
+            v-model="bindEmailForm.email"
+            type="email"
+            placeholder="请输入邮箱"
+            spellcheck="false"
+            class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
+          />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs text-gray-500 dark:text-white/50">邮箱验证码</span>
+          <div class="flex gap-2">
+            <input
+              v-model="bindEmailForm.code"
+              type="text"
+              placeholder="请输入验证码"
+              spellcheck="false"
+              class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
+            />
+            <button
+              type="button"
+              class="shrink-0 h-8 px-3 rounded-lg border border-[#EC4141]/30 text-[#EC4141] hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="bindCodeLoading || bindCodeCountdown > 0"
+              @click="sendBindCode"
+            >
+              {{ bindCodeLoading ? '发送中…' : bindCodeCountdown > 0 ? `重新发送 (${bindCodeCountdown}s)` : '发送验证码' }}
+            </button>
           </div>
-        </div>
-      </Transition>
-    </Teleport>
+        </label>
+      </div>
+    </AuthConfirmDialog>
 
-    <Teleport to="body">
-      <Transition name="avatar-modal">
-        <div
-          v-if="showNicknameModal"
-          class="fixed inset-0 z-[212] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-          @click.self="cancelNicknameEdit"
-        >
-          <div class="logout-confirm-card">
-            <h3 class="logout-confirm-title">修改昵称</h3>
-            <p class="logout-confirm-desc">昵称修改后需管理员审核，审核通过后才会正式生效。</p>
-            <div class="flex flex-col gap-3 mt-4">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-xs text-gray-500 dark:text-white/50">新昵称</span>
-                <input
-                  ref="nicknameInputRef"
-                  v-model="nicknameDraft"
-                  type="text"
-                  placeholder="最多 20 个字符，支持字母、数字、汉字"
-                  maxlength="64"
-                  spellcheck="false"
-                  class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
-                  @blur="onNicknameBlur"
-                  @keydown.enter.prevent="submitNicknameEdit"
-                  @keydown.esc.prevent="cancelNicknameEdit"
-                />
-              </label>
-            </div>
-            <div class="logout-confirm-actions mt-5">
-              <button
-                type="button"
-                class="logout-btn logout-btn--ghost"
-                :disabled="profileSaving"
-                @click="cancelNicknameEdit"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                class="logout-btn logout-btn--danger"
-                :disabled="profileSaving"
-                @click="submitNicknameEdit"
-              >
-                {{ profileSaving ? '提交中…' : '确认修改' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <AuthConfirmDialog
+      :open="showNicknameModal"
+      title="修改昵称"
+      description="昵称修改后需管理员审核，审核通过后才会正式生效。"
+      z-class="z-[212]"
+      confirm-text="确认修改"
+      :busy="profileSaving"
+      @close="cancelNicknameEdit"
+      @confirm="submitNicknameEdit"
+    >
+      <div class="flex flex-col gap-3 mt-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-xs text-gray-500 dark:text-white/50">新昵称</span>
+          <input
+            ref="nicknameInputRef"
+            v-model="nicknameDraft"
+            type="text"
+            placeholder="最多 20 个字符，支持字母、数字、汉字"
+            maxlength="64"
+            spellcheck="false"
+            class="w-full h-8 rounded-lg border border-black/10 bg-white/45 px-3 text-xs text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#EC4141]/50 focus:ring-2 focus:ring-[#EC4141]/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-100 dark:placeholder:text-white/35 dark:focus:bg-white/10"
+            @blur="onNicknameBlur"
+            @keydown.enter.prevent="submitNicknameEdit"
+            @keydown.esc.prevent="cancelNicknameEdit"
+          />
+        </label>
+      </div>
+    </AuthConfirmDialog>
 
     <Teleport to="body">
       <Transition name="avatar-modal">
@@ -653,17 +572,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.logout-confirm-card {
-  width: min(86vw, 360px);
-  background: #ffffff;
-  color: #1f2937;
-  border-radius: 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18), 0 4px 16px rgba(0, 0, 0, 0.08);
-  padding: 24px 22px 20px;
-  text-align: center;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-}
-
 .logout-confirm-icon {
   display: inline-flex;
   align-items: center;
@@ -676,34 +584,9 @@ onMounted(async () => {
   margin: 0 auto 14px;
 }
 
-.logout-confirm-icon--success {
-  background: rgba(34, 197, 94, 0.12);
-  color: #16a34a;
-}
-
-.logout-confirm-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #1f2937;
-  margin: 0 0 8px;
-}
-
-.logout-confirm-desc {
-  font-size: 0.85rem;
-  line-height: 1.55;
-  color: rgba(75, 85, 99, 0.9);
-  margin: 0 0 20px;
-}
-
-.logout-confirm-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-}
-
-.logout-confirm-actions--single {
-  display: grid;
-  grid-template-columns: 1fr;
+html.dark .logout-confirm-icon {
+  background: rgba(236, 65, 65, 0.18);
+  color: #ff8b8b;
 }
 
 .logout-btn {
@@ -737,15 +620,6 @@ onMounted(async () => {
   background: #d13b3b;
 }
 
-.logout-btn--success {
-  background: #16a34a;
-  color: #ffffff;
-}
-
-.logout-btn--success:hover {
-  background: #15803d;
-}
-
 .logout-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -754,6 +628,16 @@ onMounted(async () => {
 .logout-btn--danger:disabled,
 .logout-btn--danger:disabled:hover {
   background: rgba(236, 65, 65, 0.45);
+}
+
+html.dark .logout-btn--ghost {
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+html.dark .logout-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.96);
 }
 
 .terms-card {
@@ -838,49 +722,9 @@ onMounted(async () => {
   text-align: right;
 }
 
-.avatar-modal-enter-active .logout-confirm-card,
-.avatar-modal-leave-active .logout-confirm-card {
-  transition: opacity 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.avatar-modal-enter-from .logout-confirm-card,
-.avatar-modal-leave-to .logout-confirm-card {
-  opacity: 0;
-  transform: scale(0.92) translateY(8px);
-}
-
-html.dark .logout-confirm-card {
-  background: #262626;
-  color: rgba(255, 255, 255, 0.92);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
 html.dark .logout-confirm-icon {
   background: rgba(236, 65, 65, 0.18);
   color: #ff8b8b;
-}
-
-html.dark .logout-confirm-icon--success {
-  background: rgba(34, 197, 94, 0.18);
-  color: #86efac;
-}
-
-html.dark .logout-confirm-title {
-  color: rgba(255, 255, 255, 0.96);
-}
-
-html.dark .logout-confirm-desc {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-html.dark .logout-btn--ghost {
-  border-color: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.7);
-}
-
-html.dark .logout-btn--ghost:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.96);
 }
 
 html.dark .terms-card {
