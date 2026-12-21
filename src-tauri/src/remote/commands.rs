@@ -184,6 +184,6 @@ pub(crate) async fn list_remote_directory(
   crate::security::ssrf::validate_outbound_url(&source.base_url)
     .await
     .map_err(CommandError::invalid_argument)?;
-  let client = webdav::shared_client();
+  let client = webdav::shared_client()?;
   webdav::list_directory(client, &source, &path).await
 }
