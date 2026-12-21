@@ -20,6 +20,17 @@ fn qrc_decrypt(encrypted_hex: &str) -> Result<String, String> {
     xianyu_core::music::lyric_fetcher::qrc_decrypt(encrypted_hex).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub async fn decrypt_plugin_lyric(encrypted_hex: String) -> Result<String, CommandError> {
+    qrc_decrypt(&encrypted_hex).map_err(|e| {
+        if e == "Invalid hex data" {
+            CommandError::invalid_argument(e)
+        } else {
+            CommandError::internal(e)
+        }
+    })
+}
+
 // ==================== TX (QQ Music) Lyric Fetching ====================
 
 fn tx_remove_tag(s: &str) -> String {

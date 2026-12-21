@@ -74,14 +74,6 @@ pub(crate) fn decode_html_entities(s: &str) -> String {
     out
 }
 
-pub(super) fn hex_to_bytes(hex: &str) -> Vec<u8> {
-    let hex = hex.trim();
-    (0..hex.len())
-        .step_by(2)
-        .filter_map(|i| u8::from_str_radix(&hex[i..i + 2], 16).ok())
-        .collect()
-}
-
 pub(super) fn is_valid_base64(s: &str) -> bool {
     if s.len() < 4 {
         return false;
@@ -108,43 +100,6 @@ pub(super) fn ms_format(time_ms: u64) -> String {
 }
 
 // ==================== Deflate/Zlib Decompression ====================
-
-pub(super) fn decompress_zlib_sync_flush(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    use flate2::{Decompress, FlushDecompress, Status};
-    let mut d = Decompress::new(true);
-    let mut out = Vec::with_capacity(bytes.len() * 3 + 64);
-    let mut buf = [0u8; 16384];
-    let mut in_pos = 0usize;
-    let mut guard = 0usize;
-    loop {
-        guard += 1;
-        if guard > 1_000_000 {
-            return Err("zlib inflate loop limit".to_string());
-        }
-        let before = d.total_out();
-        let available_in = bytes.len().saturating_sub(in_pos);
-        let status = d
-            .decompress(
-                &bytes[in_pos..in_pos + available_in],
-                &mut buf,
-                FlushDecompress::Sync,
-            )
-            .map_err(|e| e.to_string())?;
-        let produced = (d.total_out() - before) as usize;
-        out.extend_from_slice(&buf[..produced.min(buf.len())]);
-        in_pos = d.total_in() as usize;
-        match status {
-            Status::StreamEnd => break,
-            Status::BufError => break,
-            Status::Ok => {
-                if produced == 0 && in_pos >= bytes.len() {
-                    break;
-                }
-            }
-        }
-    }
-    Ok(out)
-}
 
 pub(super) fn decompress_deflate_to_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     use flate2::read::DeflateDecoder;
