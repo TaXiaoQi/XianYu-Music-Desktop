@@ -119,10 +119,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import type { Song } from '../types';
-import { usePlaybackStore } from '../features/playback';
 import { useSettingsStore } from '../features/settings/store';
 import { playbackApi } from '../services/tauri/playbackApi';
-import { reportUserBehavior } from '../services/domain/usageStats';
 import { createPlayerPlayback } from '../features/playback/playerPlayback';
 import { setMainWindowRenderingSnapshot } from './renderingPower';
 
@@ -163,7 +161,7 @@ describe('debug stats', () => {
     vi.useRealTimers();
   });
 
-  it('trace reportUserBehavior calls in no-device test', async () => {
+  it('plays audio without failing when no output device is reported', async () => {
     const song = makeSong({ duration: 195 });
     let periodicFlush: (() => void) | undefined;
     const dateNow = vi.spyOn(Date, 'now').mockReturnValue(100_000);
@@ -198,13 +196,8 @@ describe('debug stats', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    console.log('recordPlay calls:', vi.mocked(playbackApi.recordPlay).mock.calls.length);
-    console.log('reportUserBehavior calls:', vi.mocked(reportUserBehavior).mock.calls.length);
-    for (const call of vi.mocked(reportUserBehavior).mock.calls) {
-      console.log('  reportUserBehavior payload:', JSON.stringify(call[0]));
-    }
-    console.log('stopAudio calls:', vi.mocked(playbackApi.stopAudio).mock.calls.length);
-    console.log('playAudio calls:', vi.mocked(playbackApi.playAudio).mock.calls.length);
+    expect(vi.mocked(playbackApi.playAudio)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(playbackApi.pauseAudio)).not.toHaveBeenCalled();
 
     playerPlayback.dispose();
     dateNow.mockRestore();

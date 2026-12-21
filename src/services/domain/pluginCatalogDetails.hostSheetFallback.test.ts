@@ -169,7 +169,7 @@ describe('pluginGetPlaylistDetailWithEnd 宿主歌单全量兜底', () => {
   });
 
   it('声明曲目数 ≤ 插件首页 → 首页已完整，不探测不兜底', async () => {
-    const getMusicSheetInfo = vi.fn((_item: any, page: number) =>
+    const getMusicSheetInfo = vi.fn((_item: any, _page: number) =>
       Promise.resolve({ isEnd: true, list: Array.from({ length: 20 }, (_, i) => makePluginSong(`DONE${i}`)) }));
     (ensurePluginInstance as ReturnType<typeof vi.fn>).mockResolvedValue({ instance: { getMusicSheetInfo } });
 

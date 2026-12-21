@@ -148,7 +148,7 @@ describe('lxSearch tx 分层链路（Desktop 主 → Mobile 备 → Web 兜底�
 
   it('Desktop 与 Mobile 均被风控时走经典 Web 兜底', async () => {
     const calls: Array<{ method: string; url: string }> = [];
-    installRouter((method, url, body) => {
+    installRouter((method, url, _body) => {
       calls.push({ method, url });
       if (url.includes('client_search_cp')) {
         return jsonResponse({ data: { song: { list: [WEB_ITEM], totalnum: 100 } } });

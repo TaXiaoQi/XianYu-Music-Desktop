@@ -119,10 +119,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import type { Song } from '../types';
-import { usePlaybackStore } from '../features/playback';
-import { playbackApi } from '../services/tauri/playbackApi';
 import { createPlayerPlayback } from '../features/playback/playerPlayback';
-import { useUiStore } from '../shared/stores/ui';
 import { setMainWindowRenderingSnapshot } from './renderingPower';
 
 const makeSong = (overrides: Partial<Song> = {}): Song => ({

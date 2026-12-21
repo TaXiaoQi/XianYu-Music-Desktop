@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, watch } from 'vue';
 import { Puzzle, Trash2, RefreshCw, Search, Power, PowerOff, ListChecks } from 'lucide-vue-next';
-import type { PluginSource } from '../../types';
 import { getStoredPlugins, loadPlugins, log, pluginsVersion } from '../../services/domain/pluginEngine';
 import { pluginApi } from '../../services/tauri/pluginApi';
 import { useSettings } from '../../features/settings/useSettings';

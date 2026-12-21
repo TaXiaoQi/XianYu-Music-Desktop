@@ -34,7 +34,7 @@ vi.stubGlobal('localStorage', new MemoryStorage());
 import { useAnnouncement } from './useAnnouncement';
 
 async function resetAnnouncementState() {
-  const { announcementVisible, currentAnnouncement, closeAnnouncement } = useAnnouncement();
+  const { announcementVisible, currentAnnouncement } = useAnnouncement();
   (announcementVisible as { value: boolean }).value = false;
   (currentAnnouncement as { value: unknown }).value = null;
   localStorage.removeItem('announcement_dismissed_id');
