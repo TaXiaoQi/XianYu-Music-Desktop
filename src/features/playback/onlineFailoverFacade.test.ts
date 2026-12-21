@@ -30,6 +30,10 @@ const plugin = (overrides: Partial<PluginSource> = {}): PluginSource => ({
   name: 'QQ音乐',
   format: 'musicfree',
   version: '1.0.0',
+  author: 'Test',
+  description: '',
+  filePath: '',
+  importedAt: 0,
   enabled: true,
   sources: ['qq'],
   ...overrides,
@@ -48,8 +52,8 @@ describe('online failover facade', () => {
     expect(getFailedOnlineSource(makeSong({ path: 'lx://wy/123' }))).toBe('wy');
     expect(getFailedOnlineSource(makeSong({ path: 'plugin://QQ音乐/123' }), {
       getStoredPlugins: () => [],
-      describePlatform: () => ({ lxSource: 'qq' } as ReturnType<typeof import('../../services/domain/pluginBackupSong').describePlatform>),
-    })).toBe('qq');
+      describePlatform: () => ({ displayName: 'QQ音乐', normalized: 'qq', canonical: 'qq', lxSource: 'tx' }),
+    })).toBe('tx');
   });
 
   it('returns an enabled sibling plugin and excludes tried plugins', () => {

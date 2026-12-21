@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { qualityToLxCandidates, fetchLyricText } from './downloadService';
-import { getStoredPlugins, pluginGetLyric } from './pluginEngine';
+import { pluginGetLyric } from './pluginEngine';
 
 vi.mock('../tauri/invoke', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../tauri/invoke')>()),
@@ -90,6 +90,10 @@ const baseOptions = {
   downloadLyrics: false,
   downloadCover: false,
   lyricsFormat: 'lrc' as const,
+  lyricsStyle: 'line-by-line' as const,
+  embedMetadata: false,
+  embedLyrics: false,
+  embedCover: false,
 };
 
 function mockResolveDownloadFullPath(args: any): string {

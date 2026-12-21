@@ -13,6 +13,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     createDefaultAppSettings,
+    createDefaultAudioSettings,
     mergeAppSettings,
     mergeAudioSettings,
     useSettingsStore,
@@ -290,6 +291,7 @@ describe("mergeAudioSettings — boundary value combinations", () => {
     const makeAudio = (
         eqOverrides: Partial<EqualizerSettings> = {},
     ): AudioSettings => ({
+        ...createDefaultAudioSettings(),
         outputMode: "shared",
         volumeBalance: {
             enabled: false,

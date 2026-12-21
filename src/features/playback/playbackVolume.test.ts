@@ -7,7 +7,7 @@ describe('playback volume controller', () => {
     const frames: Array<(time: number) => void> = [];
     const controller = createPlaybackVolumeController({
       setBackendVolume,
-      setManagedTimeout: () => 1 as ReturnType<typeof setTimeout>,
+      setManagedTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
       clearManagedTimeout: vi.fn(),
       requestFrame: callback => {
         frames.push(callback);
@@ -33,7 +33,7 @@ describe('playback volume controller', () => {
       setBackendVolume,
       setManagedTimeout: callback => {
         timers.push(callback);
-        return timers.length as ReturnType<typeof setTimeout>;
+        return timers.length as unknown as ReturnType<typeof setTimeout>;
       },
       clearManagedTimeout: vi.fn(),
     });

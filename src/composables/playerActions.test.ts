@@ -59,6 +59,7 @@ describe("playerActions：动作转发到运行时服务", () => {
                     removeSongFromQueue: freshMock(),
                     addSongToQueue: freshMock(),
                     addSongsToQueue: freshMock(),
+                    reorderQueue: freshMock(),
                 };
             },
             playerUiShell: {
@@ -68,6 +69,7 @@ describe("playerActions：动作转发到运行时服务", () => {
                 togglePlaylist: freshMock(),
                 toggleMiniPlaylist: freshMock(),
                 closeMiniPlaylist: freshMock(),
+                toggleComment: freshMock(),
                 handleScan: freshMock(),
                 removeSongFromList: freshMock(),
             },
@@ -77,6 +79,7 @@ describe("playerActions：动作转发到运行时服务", () => {
                 toggleAlwaysOnTop,
                 togglePlayerDetail: freshMock(),
                 toggleQueue,
+                toggleComment: freshMock(),
             },
         });
 

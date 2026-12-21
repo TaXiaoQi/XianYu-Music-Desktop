@@ -88,11 +88,12 @@ function collectStaticText(root: RootNode): string[] {
                 }
             }
         }
-        if ("children" in node) node.children.forEach(visit);
+        const visitChild = (child: unknown) => visit(child as RootNode | TemplateChildNode);
+        if ("children" in node) node.children.forEach(visitChild);
         if (node.type === NodeTypes.IF) {
-            node.branches.forEach((branch) => branch.children.forEach(visit));
+            node.branches.forEach((branch) => branch.children.forEach(visitChild));
         }
-        if (node.type === NodeTypes.FOR) node.children.forEach(visit);
+        if (node.type === NodeTypes.FOR) node.children.forEach(visitChild);
     };
     visit(root);
     return values;

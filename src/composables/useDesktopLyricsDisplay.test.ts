@@ -4,6 +4,7 @@ import { ref } from 'vue';
 
 import { useDesktopLyricsDisplay } from './useDesktopLyricsDisplay';
 import type { DesktopLyricsStatePayload } from '../features/desktopLyrics/shared';
+import type { LyricLine } from './lyrics';
 
 vi.mock('@tauri-apps/api/event', () => ({ emitTo: vi.fn() }));
 
@@ -13,6 +14,7 @@ vi.mock('@tauri-apps/api/event', () => ({ emitTo: vi.fn() }));
 const ENGLISH_TIMED_LINE = {
   time: 1, endTime: 5, text: 'hello world', translation: '', romaji: '',
   words: [{ text: 'hello ', start: 1, end: 3, romaji: '' }, { text: 'world', start: 3, end: 5, romaji: '' }],
+  isBG: false, isDuet: false, isDuetPartner: false,
 };
 
 // 全词罗马音齐备的日文行（应启用词级罗马音）
@@ -24,6 +26,7 @@ const FULL_ROMAJI_LINE = {
     { text: '弱', start: 12.884, end: 13.476, romaji: 'yo wa' },
     { text: 'い', start: 13.476, end: 13.678, romaji: 'i' },
   ],
+  isBG: false, isDuet: false, isDuetPartner: false,
 };
 
 // 词级罗马音缺失的日文行（应回退整行罗马音副行）
@@ -34,13 +37,14 @@ const PARTIAL_ROMAJI_LINE = {
     { text: '弱', start: 12.884, end: 13.476, romaji: '' },
     { text: 'い', start: 13.476, end: 13.678, romaji: 'i' },
   ],
+  isBG: false, isDuet: false, isDuetPartner: false,
 };
 
 // 三行中文歌词，用于双行滑动窗口验证
 const THREE_CN_LINES = [
-  { time: 1, endTime: 3, text: '第一行', translation: '', romaji: '', words: [] },
-  { time: 3, endTime: 5, text: '第二行', translation: '', romaji: '', words: [] },
-  { time: 5, endTime: 7, text: '第三行', translation: '', romaji: '', words: [] },
+  { time: 1, endTime: 3, text: '第一行', translation: '', romaji: '', words: [], isBG: false, isDuet: false, isDuetPartner: false },
+  { time: 3, endTime: 5, text: '第二行', translation: '', romaji: '', words: [], isBG: false, isDuet: false, isDuetPartner: false },
+  { time: 5, endTime: 7, text: '第三行', translation: '', romaji: '', words: [], isBG: false, isDuet: false, isDuetPartner: false },
 ];
 
 // 导入字体夹具
@@ -76,7 +80,7 @@ function buildStatePayload(wordEffectOn = true, overrides: Partial<DesktopLyrics
       customRomajiPlayedColor: '#BFDBFE', customRomajiUnplayedColor: '#FFFFFF',
       customRomajiColor: '#BFDBFE', customTranslationColor: '#FBCFE8',
       textOpacity: 1, textShadowColor: '#000000', firstLineTextShadowStrength: 0, secondLineTextShadowStrength: 0,
-      playerFontScale: 1, playerLineGap: 1, playerOffsetX: 0, playerOffsetY: 0,
+      playerFontScale: 1, subFontScale: 1, playerLineGap: 1, playerOffsetX: 0, playerOffsetY: 0,
       playerAlignment: 'center', playerFontPreset: 'system',
     },
     ...overrides,
@@ -122,13 +126,13 @@ describe('useDesktopLyricsDisplay 桌面歌词显示逻辑', () => {
     // 表驱动：伪逐字切分的两类典型输入
     const pseudoCases: Array<{
       name: string;
-      line: { time: number; endTime: number; text: string; translation: string; romaji: string; words: Array<{ text: string; start: number; end: number; romaji: string }> };
+      line: LyricLine;
       expectedWords?: Array<{ text: string; start: number; end: number; romaji: string }>;
       expectedTexts?: string[];
     }> = [
       {
         name: '未标注时间戳的 CJK 行按顺序均分为伪逐字段',
-        line: { time: 1, endTime: 3, text: '你我', translation: '', romaji: '', words: [] },
+        line: { time: 1, endTime: 3, text: '你我', translation: '', romaji: '', words: [], isBG: false, isDuet: false, isDuetPartner: false },
         expectedWords: [
           { text: '你', start: 1, end: 2, romaji: '' },
           { text: '我', start: 2, end: 3, romaji: '' },
@@ -136,7 +140,7 @@ describe('useDesktopLyricsDisplay 桌面歌词显示逻辑', () => {
       },
       {
         name: '伪逐字切分时保持拉丁单词完整',
-        line: { time: 1, endTime: 4, text: 'into the mall', translation: '', romaji: '', words: [] },
+        line: { time: 1, endTime: 4, text: 'into the mall', translation: '', romaji: '', words: [], isBG: false, isDuet: false, isDuetPartner: false },
         expectedTexts: ['into ', 'the ', 'mall'],
       },
     ];

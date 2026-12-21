@@ -59,8 +59,8 @@ describe('pluginPlaylistSearch importMusicSheet 精确导入（URL → 纯 ID �
     expect(results[0].trackCount).toBe(325);
     expect(results[0].artist).toBe('某人');
     expect(results[0].coverUrl).toBe('https://y.gtimg.cn/cover.jpg');
-    expect(results[0].rawData.id).toBe('2301168231');
-    expect(results[0].rawData._importedTracks).toHaveLength(1);
+    expect(results[0].rawData?.id).toBe('2301168231');
+    expect(results[0].rawData?._importedTracks).toHaveLength(1);
   });
 
   it('数组返回（musicfree 标准）仍走收藏夹命名兜底', async () => {

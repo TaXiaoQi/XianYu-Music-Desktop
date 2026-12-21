@@ -1,4 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import type { PlayAudioOptions } from "./contractsPlayback";
 
 // 底层 invoke 整体替换为 mock，专注验证命令名与参数信封。
 const invokeDouble = vi.hoisted(() => vi.fn());
@@ -21,7 +22,7 @@ const recordPlayFixture = {
     countAsPlay: true,
 };
 
-const localPlayFixture = {
+const localPlayFixture: PlayAudioOptions = {
     path: "/music/demo.flac",
     title: "Demo",
     artist: "Artist",
@@ -31,7 +32,7 @@ const localPlayFixture = {
     outputMode: "wasapiExclusive",
 };
 
-const encryptedPlayFixture = {
+const encryptedPlayFixture: PlayAudioOptions = {
     path: "https://example.test/encrypted.dat",
     title: "Encrypted",
     artist: "Artist",

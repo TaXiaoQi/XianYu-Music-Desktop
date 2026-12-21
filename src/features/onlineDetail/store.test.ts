@@ -47,8 +47,26 @@ const makeAlbumContext = (overrides: Partial<OnlineDetailContext> = {}): OnlineD
 });
 
 const makeState = (tag: string): OnlineDetailStateCache => ({
-  songs: [{ id: `${tag}-s1` }],
-  albums: [{ id: `${tag}-a1` }],
+  songs: [{
+    id: `${tag}-s1`,
+    title: '测试歌曲',
+    artist: '测试歌手',
+    album: '测试专辑',
+    coverUrl: '',
+    duration: 180,
+    platform: 'wy',
+    platformId: 'wy',
+    pluginId: 'p1',
+  }],
+  albums: [{
+    id: `${tag}-a1`,
+    name: '测试专辑',
+    artist: '测试歌手',
+    coverUrl: '',
+    platform: 'wy',
+    platformId: 'wy',
+    pluginId: 'p1',
+  }],
   activeTab: 'albums',
   scrollTop: 300,
 });

@@ -29,6 +29,7 @@ describe("useAppShellTheme 外壳主题", () => {
             showPlayerDetail: ref(false),
             hasWindowMaterial: ref(false),
             isMicaWindowMaterial: ref(false),
+            lowPerformance: ref(false),
         });
 
         expect(footerBlurStyle.value).toBe(mainBlurStyle.value);
@@ -42,6 +43,7 @@ describe("useAppShellTheme 外壳主题", () => {
             showPlayerDetail: ref(true),
             hasWindowMaterial: ref(false),
             isMicaWindowMaterial: ref(false),
+            lowPerformance: ref(false),
         });
 
         expect(footerBlurStyle.value).toBe("none");

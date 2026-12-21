@@ -64,8 +64,8 @@ function makePorts(live: { current: AppSettings }) {
     setLastResult: noop,
     setLastTime: noop,
     resolveConflict: async () => 'cancel',
-    uploadPlaylists: async () => ({ uploaded: false, downloaded: false, errors: [] }),
-    downloadPlaylists: async () => ({ uploaded: false, downloaded: false, errors: [] }),
+    uploadPlaylists: async () => ({ uploadedPlaylists: 0, downloadedPlaylists: 0, uploadedSongs: 0, downloadedSongs: 0, errors: [] }),
+    downloadPlaylists: async () => ({ uploadedPlaylists: 0, downloadedPlaylists: 0, uploadedSongs: 0, downloadedSongs: 0, errors: [] }),
     log: noop,
     logError: noop,
   };

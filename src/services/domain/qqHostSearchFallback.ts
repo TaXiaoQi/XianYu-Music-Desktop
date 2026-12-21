@@ -17,7 +17,11 @@ export function isQqMusicPluginSource(source: PluginSource, platform?: string): 
 
 const QQ_PLUGIN_QUALITY_KEYS = ['128k', '320k', 'flac', 'hires'] as const;
 
-export function lxItemToQqMusicFreeItem(item: LxSearchResultItem): PluginRawItem {
+export type QqMusicFreeRawItem = PluginRawItem & {
+  qualities: Record<string, { size?: string }>;
+};
+
+export function lxItemToQqMusicFreeItem(item: LxSearchResultItem): QqMusicFreeRawItem {
   const qualities: Record<string, { size?: string }> = {};
   for (const key of QQ_PLUGIN_QUALITY_KEYS) {
     const type = item._types?.[key];

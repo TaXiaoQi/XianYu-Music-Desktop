@@ -191,6 +191,10 @@ export interface PluginRawItem {
   MUSICRID?: string | null;
   musicRid?: string | number | null;
   cloud?: string | null;
+  /** Bilibili 视频稿件 ID（MV 背景解析读取） */
+  bvid?: string | null;
+  /** 酷狗 MV hash（MV 背景解析读取） */
+  mvHash?: string | null;
   types?: { type: string; size: string | null; hash?: string }[] | null;
   _types?: Record<string, { size?: string | null; hash?: string }> | null;
 }

@@ -17,7 +17,7 @@ const coreMocks = vi.hoisted(() => ({
   extractMusicFreeVersionViaCore: vi.fn(),
   extractMusicFreeSrcUrlViaCore: vi.fn(),
   fetchCoreAudioFormatLists: vi.fn(),
-  getCoreAudioFormatLists: vi.fn(() => null),
+  getCoreAudioFormatLists: vi.fn(() => null as { lossless: string[]; lossy: string[]; audioExtensions: string[] } | null),
   readCoreMfQuality: vi.fn(() => undefined),
 }));
 

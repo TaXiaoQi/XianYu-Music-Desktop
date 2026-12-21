@@ -222,6 +222,7 @@ describe("P2: mergeAudioSettings — currentPresetId survival matrix", () => {
 
     it("volumeBalance survives an equalizer-scoped patch", () => {
         const richBase: AudioSettings = {
+            ...createDefaultAudioSettings(),
             outputMode: "wasapiExclusive",
             volumeBalance: {
                 enabled: true,
@@ -250,6 +251,7 @@ describe("P2: mergeAudioSettings — currentPresetId survival matrix", () => {
 
     it("outputMode survives a patch that repeats it explicitly", () => {
         const richBase: AudioSettings = {
+            ...createDefaultAudioSettings(),
             outputMode: "wasapiExclusive",
             volumeBalance: {
                 enabled: true,

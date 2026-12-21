@@ -134,8 +134,8 @@ describe('qqHostSearchFallback', () => {
       duration: 257000,
       coverUrl: expect.stringContaining('T002R500x500'),
     });
-    expect(results[0].rawData.songmid).toBe('0039MnYb0qxYhV');
-    expect(results[0].rawData.qualities['flac']).toBeDefined();
+    expect(results[0].rawData?.songmid).toBe('0039MnYb0qxYhV');
+    expect(results[0].rawData?.qualities?.['flac']).toBeDefined();
     expect(results[1].id).toBe('97774');
   });
 
@@ -233,7 +233,7 @@ describe('qqHostAlbumSearchFallback', () => {
       platform: 'QQ音乐(赞助版)[永久]',
       pluginId: 'src-1',
     });
-    expect(results[0].rawData.albumMID).toBe('000MkMni19ClKG');
+    expect(results[0].rawData?.albumMID).toBe('000MkMni19ClKG');
   });
 
   it('returns empty list when the signed endpoint yields nothing or fails', async () => {
@@ -260,7 +260,7 @@ describe('qqHostAlbumSongsFallback', () => {
     expect(mockedAlbumSongs).toHaveBeenCalledWith('tx', { id: '000MkMni19ClKG', name: '' }, 1, 30);
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ title: '晴天', artist: '周杰伦' });
-    expect(results[0].rawData.songmid).toBe('0039MnYb0qxYhV');
+    expect(results[0].rawData?.songmid).toBe('0039MnYb0qxYhV');
   });
 
   it('swallows failures and returns empty list', async () => {

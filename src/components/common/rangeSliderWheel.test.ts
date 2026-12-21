@@ -69,10 +69,12 @@ describe('resolveWheelValue', () => {
     expect(resolveWheelValue({ ...base, deltaY: 40, deltaX: 10 })).toBe(49);
   });
 
-  it('量程非法时返回 null', () => {
-    expect(resolveWheelValue({ ...base, min: 100, max: 100 })).toBeNull();
-    expect(resolveWheelValue({ ...base, min: 100, max: 0 })).toBeNull();
-    expect(resolveWheelValue({ ...base, min: NaN, max: 100 })).toBeNull();
+  it('量程非法时返回 null；非有限 min/max 回退默认量程 0~100', () => {
+    expect(resolveWheelValue({ ...base, deltaY: -100, min: 100, max: 100 })).toBeNull();
+    expect(resolveWheelValue({ ...base, deltaY: -100, min: 100, max: 0 })).toBeNull();
+    // 与实现契约一致：非有限 min/max 分别回退 0 / 100，而非视为非法量程
+    expect(resolveWheelValue({ ...base, deltaY: -100, min: NaN, max: 100 })).toBe(51);
+    expect(resolveWheelValue({ ...base, deltaY: -100, min: 0, max: NaN })).toBe(51);
   });
 
   it('当前值非法时以 min 为起点', () => {

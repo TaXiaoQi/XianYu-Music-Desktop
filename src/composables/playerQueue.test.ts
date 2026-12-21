@@ -139,11 +139,11 @@ describe("createPlayerQueue", () => {
         expect(new Set(playedPaths).size).toBe(songs.length - 1);
         expect(playedPaths).not.toContain(songs[0].path);
 
-        const lastPathOfFirstCycle = playedPaths.at(-1);
+        const lastPathOfFirstCycle = playedPaths[playedPaths.length - 1];
         queue.nextSong();
 
         expect(playedPaths).toHaveLength(songs.length);
-        expect(playedPaths.at(-1)).not.toBe(lastPathOfFirstCycle);
+        expect(playedPaths[playedPaths.length - 1]).not.toBe(lastPathOfFirstCycle);
     });
 
     it("keeps backward and forward positions across pseudo-random jumps", () => {

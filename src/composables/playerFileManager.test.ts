@@ -70,14 +70,14 @@ beforeEach(() => {
 /** 组装被测对象；未显式提供回调时使用一次性空实现 */
 const buildFileManager = (
     overrides: {
-        removeFromHistory?: ReturnType<typeof vi.fn>;
-        showToast?: ReturnType<typeof vi.fn>;
+        removeFromHistory?: (songPaths: string[]) => Promise<void>;
+        showToast?: (message: string, type: 'success' | 'info' | 'error') => void;
     } = {},
 ) =>
     createPlayerFileManager({
         removeLibraryFolderLinked: vi.fn(),
-        removeFromHistory: overrides.removeFromHistory ?? vi.fn(),
-        showToast: overrides.showToast ?? vi.fn(),
+        removeFromHistory: overrides.removeFromHistory ?? (async () => {}),
+        showToast: overrides.showToast ?? (() => {}),
     });
 
 describe("refreshFolder：刷新文件夹后的状态同步", () => {

@@ -46,7 +46,7 @@ describe('qualityKeyToMfQuality（MF 四级入参键）', () => {
     expect(qualityKeyToMfQuality('192k')).toBe('low');
     expect(qualityKeyToMfQuality('320k')).toBe('standard');
     expect(qualityKeyToMfQuality('flac')).toBe('high');
-    for (const q of ['flac24bit', 'hires', 'vinyl', 'master', 'dolby', 'dts', 'atmos', 'atmos_plus', 'atmos_pro']) {
+    for (const q of ['flac24bit', 'hires', 'vinyl', 'master', 'dolby', 'dts', 'atmos', 'atmos_plus', 'atmos_pro'] as const) {
       expect(qualityKeyToMfQuality(q)).toBe('super');
     }
   });

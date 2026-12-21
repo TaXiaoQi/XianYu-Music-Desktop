@@ -32,11 +32,16 @@ describe('本地优先决策与 Core fixture 一致（local_first_vectors.json�
         {
           checkDownloaded: vi.fn(async () =>
             v.downloaded_key === v.song_source_key && v.local_path
-              ? { filePath: v.local_path, fileName: 'song.mp3', quality: '320k', downloadedAt: 1 }
+              ? { songPath: v.song_source_key, filePath: v.local_path, fileName: 'song.mp3', quality: '320k', downloadedAt: 1 }
               : null),
           findFuzzyDownloaded: vi.fn(async () => null),
           getAvailableQualities: vi.fn(async () => []),
-          resolveAudio: vi.fn(async (i: any) => ({ audioFilePath: i.audioFilePath })),
+          resolveAudio: vi.fn(async (i: { audioFilePath: string }) => ({
+            audioFilePath: i.audioFilePath,
+            pluginHeaders: null,
+            currentPlayingQuality: null,
+            currentPlayingAudioUrl: null,
+          })),
         },
       );
       expect(resolved.usingDownloadedAudioFile, `${v.song_source_key} local=${v.local_path}`).toBe(v.expected);
@@ -61,7 +66,12 @@ describe('本地优先决策与 Core fixture 一致（local_first_vectors.json�
           checkDownloaded: vi.fn(async () => null),
           findFuzzyDownloaded: findFuzzy,
           getAvailableQualities: vi.fn(async () => []),
-          resolveAudio: vi.fn(async (i: any) => ({ audioFilePath: i.audioFilePath })),
+          resolveAudio: vi.fn(async (i: { audioFilePath: string }) => ({
+            audioFilePath: i.audioFilePath,
+            pluginHeaders: null,
+            currentPlayingQuality: null,
+            currentPlayingAudioUrl: null,
+          })),
         },
       );
       expect(findFuzzy.mock.calls.length > 0, `${v.path} fuzzy_allowed=${v.fuzzy_allowed}`).toBe(v.fuzzy_allowed);

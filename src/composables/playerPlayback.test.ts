@@ -856,9 +856,9 @@ describe('player playback domain', () => {
     pluginGetMusicInfoMock.mockReturnValueOnce(pendingMusicInfo);
 
     // 捕获运行时循环的帧回调，手动驱动时钟
-    let frameCallback: FrameRequestCallback | undefined;
+    const frameCallbacks: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frameCallback = callback;
+      frameCallbacks.push(callback);
       return 1;
     });
     vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -877,8 +877,7 @@ describe('player playback domain', () => {
 
     // 加载期间真实时间流逝后驱动一帧：进度必须被钉在起点，不能自行前进
     await new Promise((resolve) => setTimeout(resolve, 60));
-    const loadingFrame = frameCallback;
-    frameCallback = undefined;
+    const loadingFrame = frameCallbacks.shift();
     loadingFrame?.(performance.now());
 
     expect(playbackStore.isSongLoaded).toBe(false);
@@ -890,8 +889,7 @@ describe('player playback domain', () => {
 
     // 起播后同样的时间流逝应正常推进进度
     await new Promise((resolve) => setTimeout(resolve, 60));
-    const playingFrame = frameCallback;
-    frameCallback = undefined;
+    const playingFrame = frameCallbacks.shift();
     playingFrame?.(performance.now());
 
     expect(playbackStore.currentTime).toBeGreaterThan(0);
@@ -910,14 +908,16 @@ describe('player playback domain', () => {
     } as Partial<Song>);
     const pluginHttpRequestSpy = vi.spyOn(pluginApi, 'pluginHttpRequest').mockResolvedValue({
       status: 200,
-      body: {
+      url: 'https://example.test/player',
+      headers: {},
+      body: JSON.stringify({
         seo_track: {
           track: {
             duration: 261_000,
             preview: { start: 208_900, duration: 52_000 },
           },
         },
-      },
+      }),
     });
 
     const playerPlayback = createPlayerPlayback({
@@ -941,7 +941,8 @@ describe('player playback domain', () => {
     expect(playbackStore.currentTime).toBeCloseTo(220.9, 1);
 
     await playerPlayback.seekTo(220);
-    const seekRequest = vi.mocked(playbackApi.seekAudio).mock.calls.at(-1)?.[0];
+    const seekCalls = vi.mocked(playbackApi.seekAudio).mock.calls;
+    const seekRequest = seekCalls[seekCalls.length - 1]?.[0];
     expect(seekRequest?.time).toBeCloseTo(11.1, 1);
 
     playerPlayback.dispose();
@@ -957,14 +958,16 @@ describe('player playback domain', () => {
     } as Partial<Song>);
     vi.spyOn(pluginApi, 'pluginHttpRequest').mockResolvedValue({
       status: 200,
-      body: {
+      url: 'https://example.test/player',
+      headers: {},
+      body: JSON.stringify({
         seo_track: {
           track: {
             duration: 261_000,
             preview: { start: 208_900, duration: 52_000 },
           },
         },
-      },
+      }),
     });
 
     const playerPlayback = createPlayerPlayback({

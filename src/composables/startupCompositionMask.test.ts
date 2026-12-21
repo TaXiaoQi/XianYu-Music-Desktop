@@ -13,7 +13,7 @@ const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const buildReleaseOptions = (overrides: {
   startedAt: number;
   now: () => number;
-  hide: ReturnType<typeof vi.fn>;
+  hide: () => void;
 }) => ({
   startedAt: overrides.startedAt,
   now: overrides.now,

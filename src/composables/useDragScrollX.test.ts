@@ -23,7 +23,7 @@ describe('useDragScrollX composable', () => {
     expect(mockEl.addEventListener).toHaveBeenCalledWith('wheel', expect.any(Function), { passive: false });
 
     const preventDefaultSpy = vi.fn();
-    wheelHandler?.({
+    (wheelHandler as ((e: any) => void) | null)?.({
       deltaX: 0,
       deltaY: 40,
       deltaMode: 0,
@@ -51,7 +51,7 @@ describe('useDragScrollX composable', () => {
     useDragScrollX(containerRef);
 
     const preventDefaultSpy = vi.fn();
-    wheelHandler?.({
+    (wheelHandler as ((e: any) => void) | null)?.({
       deltaX: 0,
       deltaY: 40,
       deltaMode: 0,

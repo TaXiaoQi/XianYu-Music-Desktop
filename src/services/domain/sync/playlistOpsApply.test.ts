@@ -137,7 +137,7 @@ function installCoreForwardingMock(): void {
     // 模拟 Core 产物形状：payload 克隆（TS Song 的 JSON 形态即含 _lx_orig_path 标注）
     const extrasJson = extras.map(s => JSON.parse(JSON.stringify(s)));
     const newPlaylists = state.playlists
-      .map(p => byId.get(p.id))
+      .map(p => (p.id ? byId.get(p.id) : undefined))
       .filter(Boolean)
       .map(p => JSON.parse(JSON.stringify(p)))
       .concat(created);

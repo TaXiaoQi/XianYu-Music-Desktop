@@ -7,6 +7,7 @@ import { useLibraryStore } from "../features/library/store";
 import { useNavigationStore } from "../shared/stores/navigation";
 import { usePlayerLibraryView } from "../features/library/usePlayerLibraryView";
 import { compareSongPathsByTrackNumber } from "../features/library/playerLibraryViewShared";
+import type { AlbumDetailSortMode, PlaylistSortMode } from "../services/storage/playerStorage";
 
 const tauriInvokeMock = vi.fn();
 
@@ -597,7 +598,7 @@ describe("player library view", () => {
                 expectOrder([firstTrack.path, secondTrack.path, discTwo.path]);
 
                 // 依次切换专辑详情排序模式并核对结果顺序。
-                const modeSequence: Array<[string, string[]]> = [
+                const modeSequence: Array<[AlbumDetailSortMode, string[]]> = [
                     [
                         "track_number_desc",
                         [discTwo.path, secondTrack.path, firstTrack.path],
@@ -692,7 +693,7 @@ describe("player library view", () => {
             const view = usePlayerLibraryView();
 
             const expectOrderUnder = async (
-                mode: string,
+                mode: PlaylistSortMode,
                 expected: string[],
             ) => {
                 collections.playlistSortMode = mode;
@@ -750,7 +751,7 @@ describe("player library view", () => {
 
                 const view = usePlayerLibraryView();
 
-                const expectOnlyAlpha = async (mode: string) => {
+                const expectOnlyAlpha = async (mode: PlaylistSortMode) => {
                     collections.playlistSortMode = mode;
                     await settleTasks();
                     expect(

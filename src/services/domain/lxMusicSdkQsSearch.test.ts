@@ -39,6 +39,7 @@ const QS_TRACK = {
 
 const jsonResponse = (data: any) => ({
   status: 200,
+  url: '',
   body: JSON.stringify(data),
   headers: {},
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
 import type { EqualizerSettings } from '../../types';
-import { mergeAppSettings, useSettingsStore } from './store';
+import { createDefaultThemeSettings, mergeAppSettings, useSettingsStore } from './store';
 
 type SettingsStore = ReturnType<typeof useSettingsStore>;
 
@@ -247,6 +247,7 @@ describe('settings store', () => {
       const store = freshStore();
 
       store.replaceTheme({
+        ...createDefaultThemeSettings(),
         mode: 'dark',
         dynamicBgType: 'blur',
         windowMaterial: 'mica',
@@ -277,6 +278,7 @@ describe('settings store', () => {
       const store = freshStore();
 
       store.replaceTheme({
+        ...createDefaultThemeSettings(),
         mode: 'custom',
         dynamicBgType: 'none',
         windowMaterial: 'none',

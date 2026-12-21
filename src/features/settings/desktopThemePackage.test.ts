@@ -127,11 +127,17 @@ describe('desktop theme package v3 wallpapers', () => {
     const merged = mergeThemeSettings(base, {
       perPageBackgrounds: {
         main: {
-          imagePath: '/assets/wall.png', blur: 999, opacity: 2, maskAlpha: -1,
+          imagePath: '/assets/wall.png', blur: 999, opacity: 2, maskColor: '#000000', maskAlpha: -1,
           scale: 99, translateX: -5, translateY: 5, foregroundStyle: 'dark',
         },
-        'bad key!': { imagePath: '/assets/x.png' },
-        broken: { imagePath: '' },
+        'bad key!': {
+          imagePath: '/assets/x.png', blur: 20, opacity: 1, maskColor: '#000000', maskAlpha: 0.4,
+          scale: 1, translateX: 0, translateY: 0, foregroundStyle: 'dark',
+        },
+        broken: {
+          imagePath: '', blur: 20, opacity: 1, maskColor: '#000000', maskAlpha: 0.4,
+          scale: 1, translateX: 0, translateY: 0, foregroundStyle: 'dark',
+        },
       },
     });
     expect(Object.keys(merged.perPageBackgrounds)).toEqual(['main']);
