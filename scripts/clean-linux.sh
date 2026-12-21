@@ -6,8 +6,8 @@
 #     bash scripts/clean-linux.sh --all    # 额外删除 node_modules（需重装依赖）
 #     bash scripts/clean-linux.sh --yes    # 跳过确认，直接执行
 #   说明：
-#     - 永远不会触碰 releases/ 下的最终安装包（deb/rpm/AppImage）
-#     - 永远不会触碰 src-tauri/vendor/ 与 .git
+#     - 覆盖前端 / Rust / TypeScript / Tauri 生成的构建缓存
+#     - 保留 releases/、源码与 .git；仅清理 vendor 子模块的 target 缓存
 # ============================================================
 set -u
 
@@ -44,18 +44,39 @@ echo
 
 # 汇总清理清单
 ITEMS=()            # "路径|说明"
-TARGET_DIR="$ROOT/src-tauri/target"
-DIST_DIR="$ROOT/dist"
-VITE_CACHE="$ROOT/node_modules/.vite"
-TSBUILD_FILES=()
-for f in tsconfig.tsbuildinfo tsconfig.node.tsbuildinfo; do
-  [ -f "$ROOT/$f" ] && TSBUILD_FILES+=("$ROOT/$f")
-done
-NODE_MODULES="$ROOT/node_modules"
 
-[ -d "$TARGET_DIR" ]  && ITEMS+=("$TARGET_DIR|Rust 构建缓存（cargo target，含各架构产物）")
-[ -d "$DIST_DIR" ]    && ITEMS+=("$DIST_DIR|Vite 前端构建输出")
-[ -d "$VITE_CACHE" ]  && ITEMS+=("$VITE_CACHE|Vite 开发缓存")
+# Rust 构建缓存：主工程 + 子模块（Core / truce-rack）
+[ -d "$ROOT/src-tauri/target" ] && ITEMS+=("$ROOT/src-tauri/target|Rust 构建缓存（cargo target，含各架构产物）")
+[ -d "$ROOT/src-tauri/core/target" ] && ITEMS+=("$ROOT/src-tauri/core/target|Core 共享库构建缓存（子模块 target）")
+[ -d "$ROOT/src-tauri/core/target_check" ] && ITEMS+=("$ROOT/src-tauri/core/target_check|Core 检查构建缓存（target_check）")
+[ -d "$ROOT/src-tauri/vendor/truce-rack/target" ] && ITEMS+=("$ROOT/src-tauri/vendor/truce-rack/target|truce-rack 依赖构建缓存（vendor 子模块 target）")
+
+# 前端构建输出与工具缓存
+[ -d "$ROOT/dist" ] && ITEMS+=("$ROOT/dist|Vite 前端构建输出")
+[ -d "$ROOT/dist-ssr" ] && ITEMS+=("$ROOT/dist-ssr|Vite SSR 构建输出")
+for cache_name in .vite .vite-temp .cache .vue-global-types; do
+  cache_dir="$ROOT/node_modules/$cache_name"
+  [ -d "$cache_dir" ] && ITEMS+=("$cache_dir|前端工具缓存（node_modules/$cache_name）")
+done
+[ -d "$ROOT/coverage" ] && ITEMS+=("$ROOT/coverage|测试覆盖率输出")
+[ -f "$ROOT/.eslintcache" ] && ITEMS+=("$ROOT/.eslintcache|ESLint 增量缓存")
+
+# Tauri 生成的 schema 缓存（gen/windows 为受版本管理模板，不在清理范围）
+[ -d "$ROOT/src-tauri/gen/schemas" ] && ITEMS+=("$ROOT/src-tauri/gen/schemas|Tauri 生成的 schema 缓存")
+
+# FFmpeg sidecar / AppImage 本地构建工作区（可重新生成）
+for ff_dir in "$ROOT/scripts/ffmpeg/src" "$ROOT/scripts/ffmpeg/build" "$ROOT/scripts/ffmpeg/build-arm64" "$ROOT/scripts/ffmpeg/out" "$ROOT/scripts/ffmpeg/out-arm64" "$ROOT/scripts/ffmpeg/toolchain"; do
+  [ -d "$ff_dir" ] && ITEMS+=("$ff_dir|FFmpeg 构建工作区（${ff_dir#"$ROOT/scripts/ffmpeg/"}）")
+done
+[ -d "$ROOT/tools/appimage" ] && ITEMS+=("$ROOT/tools/appimage|AppImage 打包工具缓存")
+
+# TypeScript 增量编译缓存：覆盖 tsconfig.tsbuildinfo / node / tests 等全部 tsconfig*
+TSBUILD_FILES=()
+for f in "$ROOT"/tsconfig*.tsbuildinfo; do
+  [ -f "$f" ] && TSBUILD_FILES+=("$f")
+done
+
+NODE_MODULES="$ROOT/node_modules"
 [ -d "$NODE_MODULES" ] && [ "$CLEAN_ALL" -eq 1 ] && ITEMS+=("$NODE_MODULES|前端依赖（清理后需重新 npm install）")
 [ ${#TSBUILD_FILES[@]} -gt 0 ] && ITEMS+=("tsbuildinfo|TypeScript 增量编译缓存")
 
@@ -76,7 +97,7 @@ for item in "${ITEMS[@]}"; do
   fi
 done
 echo
-echo "保留不动：releases/（最终安装包）、src-tauri/vendor/、.git"
+echo "保留不动：releases/（最终安装包）、src-tauri/gen/windows/、vendor 源码、.git"
 echo
 
 if [ "$ASSUME_YES" -ne 1 ]; then
