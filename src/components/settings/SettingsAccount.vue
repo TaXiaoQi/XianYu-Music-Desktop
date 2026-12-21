@@ -4,23 +4,12 @@ import { Eye, EyeOff } from 'lucide-vue-next';
 
 import { useAuthStore } from '../../features/auth/store';
 import { useSettingsStore } from '../../features/settings/store';
-import { useCollectionsStore } from '../../features/collections/store';
-import { useLibraryStore } from '../../features/library/store';
 import { useI18n } from '../../features/i18n';
 import { useToast } from '../../composables/toast';
 import { usePlaylistSync } from '../../composables/usePlaylistSync';
 import { showChangePasswordDialog } from '../../composables/useChangePasswordDialog';
 import { showDeleteAccountDialog } from '../../composables/useDeleteAccountDialog';
 import { logout } from '../../services/auth/authService';
-import { signedRequest } from '../../services/auth/authService';
-import { fileSyncDownload } from '../../services/domain/playlistSync';
-import { getCiyuanxiId } from '../../services/domain/playlistSyncSong';
-import { downloadFavorites } from '../../services/domain/favoritesSync';
-import {
-  getStoredPlugins,
-  getSubscriptions,
-  loadPlugins,
-} from '../../services/domain/pluginEngine';
 import {
   DEFAULT_AUTH_BASE_URL,
   getAuthApiSecret,
@@ -30,18 +19,50 @@ import {
 } from '../../services/auth/authService';
 import SettingHint from './SettingHint.vue';
 import SettingsCloud from './SettingsCloud.vue';
+import ManualSyncRow from './ManualSyncRow.vue';
 import PluginConfirmDialog from './plugins/PluginConfirmDialog.vue';
-import { errorText } from '../../services/tauri/invoke';
+import { useAccountSyncStatus } from './accountSyncStatus';
+import {
+  OVERWRITE_CONFIRM_TEXT,
+  useAccountOverwriteSync,
+} from './accountOverwriteSync';
 
 const authStore = useAuthStore();
 const settingsStore = useSettingsStore();
 const { t } = useI18n();
 const { showToast } = useToast();
 const playlistSync = usePlaylistSync();
-const collectionsStore = useCollectionsStore();
-const libraryStore = useLibraryStore();
 
-const pad = (n: number) => n.toString().padStart(2, '0');
+const {
+  formattedLastSync,
+  syncSummary,
+  syncErrors,
+  formattedLastPluginSync,
+  pluginSyncSummary,
+  pluginSyncErrors,
+  formattedLastSettingsSync,
+  settingsSyncSummary,
+  settingsSyncErrors,
+  formattedLastFavoritesSync,
+  favoritesSyncSummary,
+  favoritesSyncErrors,
+  nextSyncTimeDisplay,
+  uploadItems,
+  toggleUpload,
+  toggleAutoSync,
+  updateAutoSyncIntervalSeconds,
+  updateAutoSyncMaxDelay,
+} = useAccountSyncStatus(playlistSync);
+
+const {
+  showOverwriteConfirm,
+  pendingOverwriteAction,
+  overwriteStatsLoading,
+  overwriteStats,
+  overwriteMessage,
+  requestOverwrite,
+  confirmOverwrite,
+} = useAccountOverwriteSync(playlistSync);
 
 const draftBaseUrl = ref(getAuthBaseUrl());
 const draftApiSecret = ref(getAuthApiSecret() ?? '');
@@ -125,321 +146,6 @@ function handleChangePassword() {
 
 function handleDeleteAccount() {
   void showDeleteAccountDialog();
-}
-
-const uploadItems: Array<{ key: keyof typeof settingsStore.settings.upload; label: string; desc: string }> = [
-  { key: 'playlists', label: '歌单', desc: '自动同步本地创建与编辑的歌单' },
-  { key: 'favorites', label: '收藏', desc: '自动同步我的收藏歌曲' },
-  { key: 'plugins', label: '插件', desc: '自动同步已安装的插件配置' },
-  { key: 'settings', label: '本地设置', desc: '自动同步播放设置、歌词设置、快捷键等偏好配置' },
-];
-
-function toggleUpload(key: keyof typeof settingsStore.settings.upload) {
-  settingsStore.patchSettings({
-    upload: {
-      ...settingsStore.settings.upload,
-      [key]: !settingsStore.settings.upload[key],
-    },
-  });
-}
-const formattedLastSync = computed(() => {
-  if (!playlistSync.lastSyncTime.value) return null;
-  const date = new Date(playlistSync.lastSyncTime.value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-});
-const syncSummary = computed(() => {
-  const r = playlistSync.lastSyncResult.value;
-  if (!r) return null;
-  const parts: string[] = [];
-  if (r.uploadedPlaylists > 0) parts.push(`上传 ${r.uploadedPlaylists} 个歌单`);
-  if (r.downloadedPlaylists > 0) parts.push(`下载 ${r.downloadedPlaylists} 个歌单`);
-  if (r.uploadedSongs > 0) parts.push(`${r.uploadedSongs} 首歌曲`);
-  if (r.downloadedSongs > 0) parts.push(`${r.downloadedSongs} 首歌曲`);
-  if (r.errors.length > 0) parts.push(`${r.errors.length} 个错误`);
-  return parts.length > 0 ? parts.join('，') : '无变更';
-});
-const syncErrors = computed(() => {
-  const r = playlistSync.lastSyncResult.value;
-  if (!r || r.errors.length === 0) return [];
-  return r.errors;
-});
-const formattedLastPluginSync = computed(() => {
-  if (!playlistSync.lastPluginSyncTime.value) return null;
-  const date = new Date(playlistSync.lastPluginSyncTime.value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-});
-const pluginSyncSummary = computed(() => {
-  const r = playlistSync.lastPluginSyncResult.value;
-  if (!r) return null;
-  const parts: string[] = [];
-  if (r.uploadedPlugins > 0) parts.push(`上传 ${r.uploadedPlugins} 个插件`);
-  if (r.downloadedPlugins > 0) parts.push(`恢复 ${r.downloadedPlugins} 个插件`);
-  if (r.errors.length > 0) parts.push(`${r.errors.length} 个错误`);
-  return parts.length > 0 ? parts.join('，') : '无变更';
-});
-const pluginSyncErrors = computed(() => {
-  const r = playlistSync.lastPluginSyncResult.value;
-  if (!r || r.errors.length === 0) return [];
-  return r.errors;
-});
-const formattedLastSettingsSync = computed(() => {
-  if (!playlistSync.lastSettingsSyncTime.value) return null;
-  const date = new Date(playlistSync.lastSettingsSyncTime.value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-});
-const settingsSyncSummary = computed(() => {
-  const r = playlistSync.lastSettingsSyncResult.value;
-  if (!r) return null;
-  const parts: string[] = [];
-  if (r.uploaded) parts.push('已上传');
-  if (r.downloaded) parts.push('已下载');
-  if (r.errors.length > 0) parts.push(`${r.errors.length} 个错误`);
-  return parts.length > 0 ? parts.join('，') : '无变更';
-});
-const settingsSyncErrors = computed(() => {
-  const r = playlistSync.lastSettingsSyncResult.value;
-  if (!r || r.errors.length === 0) return [];
-  return r.errors;
-});
-const formattedLastFavoritesSync = computed(() => {
-  if (!playlistSync.lastFavoritesSyncTime.value) return null;
-  const date = new Date(playlistSync.lastFavoritesSyncTime.value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-});
-
-const favoritesSyncSummary = computed(() => {
-  const r = playlistSync.lastFavoritesSyncResult.value;
-  if (!r) return null;
-  const parts: string[] = [];
-  if (r.uploadedSongs > 0) parts.push(`上传 ${r.uploadedSongs} 首`);
-  if (r.downloadedSongs > 0) parts.push(`下载 ${r.downloadedSongs} 首`);
-  if (r.errors.length > 0) parts.push(`${r.errors.length} 个错误`);
-  return parts.length > 0 ? parts.join('，') : '无变更';
-});
-
-const favoritesSyncErrors = computed(() => {
-  const r = playlistSync.lastFavoritesSyncResult.value;
-  if (!r || r.errors.length === 0) return [];
-  return r.errors;
-});
-
-const nextSyncTimeDisplay = computed(() => {
-  const nextSyncAt = settingsStore.settings.autoSync.nextSyncAt;
-  if (!nextSyncAt || nextSyncAt <= 0) return null;
-  const date = new Date(nextSyncAt);
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-});
-function toggleAutoSync() {
-  const enabled = !settingsStore.settings.autoSync.enabled;
-  playlistSync.patchAutoSyncConfig({ enabled });
-  if (enabled) {
-    showToast('自动同步已开启', 'success');
-  } else {
-    showToast('自动同步已关闭', 'info');
-  }
-}
-function updateAutoSyncIntervalSeconds(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const hours = Math.max(0, Math.min(168, Math.round(parseFloat(target.value) || 0)));
-  if (hours === 0) {
-    showToast('同步间隔不能为 0，已自动设为 1 小时', 'info');
-    playlistSync.patchAutoSyncConfig({ syncIntervalSeconds: 3600 });
-    target.value = '1';
-    return;
-  }
-  target.value = String(hours);
-  playlistSync.patchAutoSyncConfig({ syncIntervalSeconds: hours * 3600 });
-}
-function updateAutoSyncMaxDelay(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const value = Math.max(1, Math.min(720, Math.round(parseFloat(target.value) || 1)));
-  target.value = String(value);
-  playlistSync.patchAutoSyncConfig({ maxDelayMinutes: value });
-}
-
-// ==================== 手动覆盖同步：确认弹窗 ====================
-// 手动按钮=强制覆盖（上传覆盖云端/下载覆盖本地），自动同步仍走对比合并。
-type OverwriteAction =
-  | 'playlist-upload' | 'playlist-download'
-  | 'plugin-upload' | 'plugin-download'
-  | 'settings-upload' | 'settings-download'
-  | 'favorites-upload' | 'favorites-download';
-
-const OVERWRITE_CONFIRM_TEXT: Record<OverwriteAction, { title: string; message: string }> = {
-  'playlist-upload': { title: '覆盖上传歌单', message: '将用本地歌单全量覆盖云端，云端多出的歌单会被移除，操作不可逆，确定继续吗？' },
-  'playlist-download': { title: '覆盖下载歌单', message: '将用云端歌单全量覆盖本地，本地多出的歌单会被移除，操作不可逆，确定继续吗？' },
-  'plugin-upload': { title: '覆盖上传插件', message: '将用本地插件全量覆盖云端，云端多出的插件与订阅会被移除，操作不可逆，确定继续吗？' },
-  'plugin-download': { title: '覆盖下载插件', message: '将清空本地插件与订阅，并按云端内容重新安装，操作不可逆，确定继续吗？' },
-  'settings-upload': { title: '覆盖上传设置', message: '将用本地设置覆盖云端设置，操作不可逆，确定继续吗？' },
-  'settings-download': { title: '覆盖下载设置', message: '将用云端设置覆盖本地设置，操作不可逆，确定继续吗？' },
-  'favorites-upload': { title: '覆盖上传收藏', message: '将用本地收藏全量覆盖云端，云端多出的收藏会被移除，操作不可逆，确定继续吗？' },
-  'favorites-download': { title: '覆盖下载收藏', message: '将用云端收藏全量覆盖本地，本地多出的收藏会被移除，操作不可逆，确定继续吗？' },
-};
-
-const showOverwriteConfirm = ref(false);
-const pendingOverwriteAction = ref<OverwriteAction | null>(null);
-
-// ==================== 手动覆盖同步：云端 vs 本地数量对比 ====================
-// 与移动端 account_settings_page 对齐：弹窗内异步取双端数量做直观对比，
-// 覆盖源数量全为 0 时红字警告，避免云端空数据误覆盖本地（设置域无数值语义不对比）
-interface OverwriteStatRow {
-  label: string;
-  unit: string;
-  cloud: number;
-  local: number;
-}
-
-const OVERWRITE_STAT_ACTIONS = new Set<OverwriteAction>([
-  'playlist-upload', 'playlist-download',
-  'plugin-upload', 'plugin-download',
-  'favorites-upload', 'favorites-download',
-]);
-
-const overwriteStatsLoading = ref(false);
-const overwriteStats = ref<{ rows: OverwriteStatRow[]; error?: string } | null>(null);
-
-const overwriteSourceIsCloud = computed(
-  () => pendingOverwriteAction.value?.endsWith('download') ?? false,
-);
-
-/** 数量明细："3 个歌单、120 首歌曲" */
-function statDetail(rows: OverwriteStatRow[], cloudSide: boolean): string {
-  return rows.map(r => `${cloudSide ? r.cloud : r.local} ${r.unit}${r.label}`).join('、');
-}
-
-/** 弹窗正文：取数成功后用「将用云端 N…覆盖本地 M…」带数量的动态描述，
- * 替换静态文案；取数失败（rows 为空）回退静态文案 */
-const overwriteMessage = computed(() => {
-  const action = pendingOverwriteAction.value;
-  if (!action) return '';
-  const rows = overwriteStats.value?.rows ?? [];
-  if (rows.length === 0 || !OVERWRITE_STAT_ACTIONS.has(action)) {
-    return OVERWRITE_CONFIRM_TEXT[action].message;
-  }
-  const source = overwriteSourceIsCloud.value
-    ? `云端 ${statDetail(rows, true)}`
-    : `本地 ${statDetail(rows, false)}`;
-  const target = overwriteSourceIsCloud.value
-    ? `本地 ${statDetail(rows, false)}`
-    : `云端 ${statDetail(rows, true)}`;
-  return `将用${source}覆盖${target}，操作不可逆，确定继续吗？`;
-});
-
-/** 本地歌单歌曲数：与上传收集口径一致（songs 元数据 ∪ songPaths∩曲库） */
-function countLocalPlaylistSongs(): number {
-  const byPath = new Map(libraryStore.songList.map(s => [s.path, s]));
-  let total = 0;
-  for (const pl of collectionsStore.playlists) {
-    const seen = new Set<string>();
-    for (const s of pl.songs ?? []) seen.add(s.path);
-    for (const p of pl.songPaths) if (byPath.has(p)) seen.add(p);
-    total += seen.size;
-  }
-  return total;
-}
-
-async function fetchOverwriteStats(action: OverwriteAction): Promise<OverwriteStatRow[]> {
-  const ciyuanxiId = getCiyuanxiId();
-  if (!ciyuanxiId) throw new Error('未登录或未获取到弦予号');
-  if (action.startsWith('playlist')) {
-    const data = await fileSyncDownload(ciyuanxiId);
-    const cloudPls = data?.playlists ?? [];
-    return [
-      {
-        label: '歌单', unit: '个',
-        cloud: cloudPls.length,
-        local: collectionsStore.playlists.length,
-      },
-      {
-        label: '歌曲', unit: '首',
-        cloud: cloudPls.reduce((n, pl) => n + (pl.songs?.length ?? 0), 0),
-        local: countLocalPlaylistSongs(),
-      },
-    ];
-  }
-  if (action.startsWith('favorites')) {
-    const cloudSongs = await downloadFavorites(ciyuanxiId);
-    return [{
-      label: '歌曲', unit: '首',
-      cloud: cloudSongs.length,
-      local: collectionsStore.favoritePaths.length,
-    }];
-  }
-  // 插件：云端只读快照（plugin_sync_download 无副作用），本地需先载入插件引擎
-  await loadPlugins();
-  const snapshot = await signedRequest<{ plugins?: unknown[]; subscriptions?: unknown[] }>(
-    'plugin_sync_download',
-    { user_id: ciyuanxiId },
-  );
-  return [
-    {
-      label: '插件', unit: '个',
-      cloud: (snapshot?.plugins ?? []).length,
-      local: getStoredPlugins().filter(p => !p.isBuiltin).length,
-    },
-    {
-      label: '订阅', unit: '条',
-      cloud: (snapshot?.subscriptions ?? []).length,
-      local: getSubscriptions().length,
-    },
-  ];
-}
-
-function requestOverwrite(action: OverwriteAction) {
-  pendingOverwriteAction.value = action;
-  showOverwriteConfirm.value = true;
-  if (!OVERWRITE_STAT_ACTIONS.has(action)) {
-    overwriteStats.value = null;
-    overwriteStatsLoading.value = false;
-    return;
-  }
-  // 秒开弹窗，取数期间显示 loading；失败仅提示不阻断（覆盖动作自身失败会安全退出）
-  overwriteStatsLoading.value = true;
-  overwriteStats.value = null;
-  fetchOverwriteStats(action)
-    .then(rows => {
-      overwriteStats.value = { rows };
-    })
-    .catch((err: unknown) => {
-      const msg = errorText(err);
-      overwriteStats.value = { rows: [], error: msg };
-    })
-    .finally(() => {
-      overwriteStatsLoading.value = false;
-    });
-}
-
-function confirmOverwrite() {
-  const action = pendingOverwriteAction.value;
-  showOverwriteConfirm.value = false;
-  pendingOverwriteAction.value = null;
-  if (!action) return;
-  switch (action) {
-    case 'playlist-upload':
-      void playlistSync.uploadOnly({ overwrite: true });
-      break;
-    case 'playlist-download':
-      void playlistSync.downloadOnly({ overwrite: true });
-      break;
-    case 'plugin-upload':
-      void playlistSync.uploadPluginsOnly({ overwrite: true });
-      break;
-    case 'plugin-download':
-      void playlistSync.downloadPluginsOnly({ overwrite: true });
-      break;
-    case 'settings-upload':
-      void playlistSync.uploadSettingsOnly();
-      break;
-    case 'settings-download':
-      void playlistSync.downloadSettingsOnly();
-      break;
-    case 'favorites-upload':
-      void playlistSync.uploadFavoritesOnly({ overwrite: true });
-      break;
-    case 'favorites-download':
-      void playlistSync.downloadFavoritesOnly({ overwrite: true });
-      break;
-  }
 }
 </script>
 
@@ -539,171 +245,50 @@ function confirmOverwrite() {
         <SettingHint text="手动将本地歌单、收藏、插件、设置同步到云端，或从云端拉取到本地。支持多设备间数据共享。" />
       </h2> 
       <div class="flex flex-col rounded-xl overflow-hidden bg-white/20 dark:bg-black/10 border border-gray-200/40 dark:border-gray-800/40">
-        <div class="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-white/40 dark:hover:bg-white/10">
-          <div class="manual-sync-head">
-            <div class="upload-copy min-w-0">
-              <div class="upload-label text-gray-900 dark:text-white/90">歌单</div>
-              <div class="manual-sync-sub text-gray-500 dark:text-white/50 truncate">
-                <span v-if="playlistSync.syncing.value">{{ playlistSync.syncProgress.value || '正在同步...' }}</span>
-                <span v-else-if="syncSummary">上次：{{ syncSummary }}<template v-if="formattedLastSync"> · {{ formattedLastSync }}</template></span>
-                <span v-else>未同步</span>
-              </div>
-              <div v-if="syncErrors.length > 0 && !playlistSync.syncing.value" class="sync-error-list">
-                <div v-for="(err, idx) in syncErrors" :key="idx" class="sync-error-item">
-                  {{ err }}
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button" 
-                class="bg-[#EC4141] hover:bg-[#d13b3b] text-white px-3 h-8 rounded-full text-xs font-medium transition active:scale-95 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.syncing.value"
-                @click="requestOverwrite('playlist-upload')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                同步至服务器
-              </button>
-              <button
-                type="button"
-                class="border border-black/15 dark:border-white/15 hover:border-[#EC4141]/40 text-black/70 dark:text-white/70 hover:text-[#EC4141] px-3 h-8 rounded-full text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.syncing.value"
-                @click="requestOverwrite('playlist-download')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                更新至本地
-              </button>
-            </div> 
-          </div> 
-        </div> 
-        <div class="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-white/40 dark:hover:bg-white/10">
-          <div class="manual-sync-head">
-            <div class="upload-copy min-w-0">
-              <div class="upload-label text-gray-900 dark:text-white/90">插件</div>
-              <div class="manual-sync-sub text-gray-500 dark:text-white/50 truncate">
-                <span v-if="playlistSync.pluginSyncing.value">{{ playlistSync.pluginSyncProgress.value || '正在同步...' }}</span>
-                <span v-else-if="pluginSyncSummary">上次：{{ pluginSyncSummary }}<template v-if="formattedLastPluginSync"> · {{ formattedLastPluginSync }}</template></span>
-                <span v-else>未同步</span>
-              </div>
-              <div v-if="pluginSyncErrors.length > 0 && !playlistSync.pluginSyncing.value" class="sync-error-list">
-                <div v-for="(err, idx) in pluginSyncErrors" :key="idx" class="sync-error-item">
-                  {{ err }}
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button" 
-                class="bg-[#EC4141] hover:bg-[#d13b3b] text-white px-3 h-8 rounded-full text-xs font-medium transition active:scale-95 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.pluginSyncing.value"
-                @click="requestOverwrite('plugin-upload')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                同步至服务器
-              </button>
-              <button
-                type="button" 
-                class="border border-black/15 dark:border-white/15 hover:border-[#EC4141]/40 text-black/70 dark:text-white/70 hover:text-[#EC4141] px-3 h-8 rounded-full text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.pluginSyncing.value"
-                @click="requestOverwrite('plugin-download')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                更新至本地
-              </button>
-            </div> 
-          </div> 
-        </div> 
-        <div class="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-white/40 dark:hover:bg-white/10">
-          <div class="manual-sync-head">
-            <div class="upload-copy min-w-0">
-              <div class="upload-label text-gray-900 dark:text-white/90">设置</div>
-              <div class="manual-sync-sub text-gray-500 dark:text-white/50 truncate">
-                <span v-if="playlistSync.settingsSyncing.value">{{ playlistSync.settingsSyncProgress.value || '正在同步...' }}</span>
-                <span v-else-if="settingsSyncSummary">上次：{{ settingsSyncSummary }}<template v-if="formattedLastSettingsSync"> · {{ formattedLastSettingsSync }}</template></span>
-                <span v-else>未同步</span>
-              </div>
-              <div v-if="settingsSyncErrors.length > 0 && !playlistSync.settingsSyncing.value" class="sync-error-list">
-                <div v-for="(err, idx) in settingsSyncErrors" :key="idx" class="sync-error-item">
-                  {{ err }}
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button" 
-                class="bg-[#EC4141] hover:bg-[#d13b3b] text-white px-3 h-8 rounded-full text-xs font-medium transition active:scale-95 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.settingsSyncing.value"
-                @click="requestOverwrite('settings-upload')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                同步至服务器
-              </button>
-              <button
-                type="button" 
-                class="border border-black/15 dark:border-white/15 hover:border-[#EC4141]/40 text-black/70 dark:text-white/70 hover:text-[#EC4141] px-3 h-8 rounded-full text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.settingsSyncing.value"
-                @click="requestOverwrite('settings-download')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                更新至本地
-              </button>
-            </div>
-          </div> 
-        </div> 
-
-        <div class="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-white/40 dark:hover:bg-white/10">
-          <div class="manual-sync-head">
-            <div class="upload-copy min-w-0">
-              <div class="upload-label text-gray-900 dark:text-white/90">收藏</div>
-              <div class="manual-sync-sub text-gray-500 dark:text-white/50 truncate">
-                <span v-if="playlistSync.favoritesSyncing.value">{{ playlistSync.favoritesSyncProgress.value || '正在同步...' }}</span>
-                <span v-else-if="favoritesSyncSummary">上次：{{ favoritesSyncSummary }}<template v-if="formattedLastFavoritesSync"> · {{ formattedLastFavoritesSync }}</template></span>
-                <span v-else>未同步</span>
-              </div>
-              <div v-if="favoritesSyncErrors.length > 0 && !playlistSync.favoritesSyncing.value" class="sync-error-list">
-                <div v-for="(err, idx) in favoritesSyncErrors" :key="idx" class="sync-error-item">
-                  {{ err }}
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button" 
-                class="bg-[#EC4141] hover:bg-[#d13b3b] text-white px-3 h-8 rounded-full text-xs font-medium transition active:scale-95 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.favoritesSyncing.value"
-                @click="requestOverwrite('favorites-upload')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                同步至服务器
-              </button>
-              <button
-                type="button" 
-                class="border border-black/15 dark:border-white/15 hover:border-[#EC4141]/40 text-black/70 dark:text-white/70 hover:text-[#EC4141] px-3 h-8 rounded-full text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                :disabled="playlistSync.favoritesSyncing.value"
-                @click="requestOverwrite('favorites-download')"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                更新至本地
-              </button>
-            </div>
-          </div>
-        </div>
+        <ManualSyncRow
+          label="歌单"
+          :syncing="playlistSync.syncing.value"
+          :progress="playlistSync.syncProgress.value"
+          :summary="syncSummary"
+          :last-sync="formattedLastSync"
+          :errors="syncErrors"
+          upload-action="playlist-upload"
+          download-action="playlist-download"
+          @request="requestOverwrite"
+        />
+        <ManualSyncRow
+          label="插件"
+          :syncing="playlistSync.pluginSyncing.value"
+          :progress="playlistSync.pluginSyncProgress.value"
+          :summary="pluginSyncSummary"
+          :last-sync="formattedLastPluginSync"
+          :errors="pluginSyncErrors"
+          upload-action="plugin-upload"
+          download-action="plugin-download"
+          @request="requestOverwrite"
+        />
+        <ManualSyncRow
+          label="设置"
+          :syncing="playlistSync.settingsSyncing.value"
+          :progress="playlistSync.settingsSyncProgress.value"
+          :summary="settingsSyncSummary"
+          :last-sync="formattedLastSettingsSync"
+          :errors="settingsSyncErrors"
+          upload-action="settings-upload"
+          download-action="settings-download"
+          @request="requestOverwrite"
+        />
+        <ManualSyncRow
+          label="收藏"
+          :syncing="playlistSync.favoritesSyncing.value"
+          :progress="playlistSync.favoritesSyncProgress.value"
+          :summary="favoritesSyncSummary"
+          :last-sync="formattedLastFavoritesSync"
+          :errors="favoritesSyncErrors"
+          upload-action="favorites-upload"
+          download-action="favorites-download"
+          @request="requestOverwrite"
+        />
       </div> 
     </section> 
 
