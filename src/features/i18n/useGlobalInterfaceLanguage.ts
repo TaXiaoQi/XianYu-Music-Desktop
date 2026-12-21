@@ -4,6 +4,7 @@ import { useI18n } from './index';
 import { englishTranslationsReady, preloadEnglishTranslations, toEnglish } from './english';
 import { preloadTraditionalConverters, toTraditional, traditionalConverterReady } from './traditional';
 import type { AppLanguage } from '../../types';
+import { warnBoundaryIssue } from '../../utils/boundaryDiagnostics';
 
 const SKIP_TAGS = new Set([
   'SCRIPT',
@@ -270,26 +271,26 @@ export function useGlobalInterfaceLanguage(): void {
     });
   };
 
-  const ensureTranslationPack = (value: AppLanguage): boolean => {
+  const ensureTranslationPack = (value: AppLanguage): void => {
     if (value === 'en-US' && !englishTranslationsReady.value) {
-      void preloadEnglishTranslations().catch(() => {});
-      return false;
+      void preloadEnglishTranslations().catch((error: unknown) => {
+        warnBoundaryIssue('i18n', '英文翻译表加载失败，暂保持原文', error);
+      });
     }
     if (value === 'zh-TW' && !traditionalConverterReady.value) {
-      void preloadTraditionalConverters().catch(() => {});
-      return false;
+      void preloadTraditionalConverters().catch((error: unknown) => {
+        warnBoundaryIssue('i18n', '繁简转换词典加载失败，暂保持原文', error);
+      });
     }
-    return true;
   };
 
   watch(
     [language, englishTranslationsReady, traditionalConverterReady],
     ([value]) => {
       if (typeof document === 'undefined') return;
-      if (!ensureTranslationPack(value)) {
-        stopObserver();
-        return;
-      }
+      ensureTranslationPack(value);
+      // 语言包加载期间也让观察器保持工作：加载完成后 ready ref 会再次触发本 watch，
+      // 对整棵 DOM 强制重译；加载失败时也不会让后续动态节点失去翻译。
       startObserver(value);
     },
     { immediate: true },

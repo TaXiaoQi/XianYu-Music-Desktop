@@ -1,6 +1,7 @@
 
 import { APP_VERSION } from '../../../version';
-import { signedRequest, getStoredAuth } from '../auth/authService';
+import { signedRequest } from '../auth/authHttp';
+import { getStoredAuth } from '../auth/authSession';
 import { errorText } from '../tauri/invoke';
 import {
   FEEDBACK_MAX_REQUEST_ESTIMATED_BYTES,

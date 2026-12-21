@@ -1,4 +1,4 @@
-import { getDeviceId } from '../domain/usageStats';
+import { getDeviceId } from '../domain/usageStatsDevice';
 import { getAuthErrorMessage, mapUser } from './authShared';
 import {
   getAuthToken,

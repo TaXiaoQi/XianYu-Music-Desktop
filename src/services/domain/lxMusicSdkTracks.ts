@@ -11,7 +11,6 @@ import {
   txHandleResult,
 } from './lxSearchPlatform';
 import { buildKugouCoverUrl } from './lxSearchKg';
-import { fetchWySheetAllTracks } from './playlistImportWy';
 import { decodeName, formatSingerName } from '../../utils/musicFormat';
 import type { LxSourceId } from './lxMusicSdkTypes';
 import { asRawRecord, pluginErrorText, type PluginRawItem } from './pluginRawData';
@@ -704,6 +703,7 @@ export async function lxGetPlaylistTracks(
         // （匿名 v6 明细只吐 10 条，trackIds 却是全量——「歌单只显示 10 首」根因；
         // 与 wy.js 插件 / Rust playlist_fetcher wy.rs 同源）
         try {
+          const { fetchWySheetAllTracks } = await import('./playlistImportWy');
           const all = await fetchWySheetAllTracks(playlistId);
           if (all.length > 0) {
             const list = all.map(d => buildSimpleLxItem(

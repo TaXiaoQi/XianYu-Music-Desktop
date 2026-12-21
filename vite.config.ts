@@ -116,35 +116,8 @@ export default defineConfig({
                     if (id.includes("/lucide-vue-next/")) {
                         return "vendor-icons";
                     }
-                    if (
-                        id.includes("/axios/") ||
-                        id.includes("/follow-redirects/") ||
-                        id.includes("/proxy-from-env/") ||
-                        id.includes("/https-proxy-agent/") ||
-                        id.includes("/form-data/") ||
-                        id.includes("/asynckit/") ||
-                        id.includes("/combined-stream/") ||
-                        id.includes("/delayed-stream/") ||
-                        id.includes("/mime-types/") ||
-                        id.includes("/qs/") ||
-                        id.includes("/side-channel/") ||
-                        id.includes("/object-inspect/") ||
-                        id.includes("/get-intrinsic/") ||
-                        id.includes("/call-bind") ||
-                        id.includes("/dunder-proto/") ||
-                        id.includes("/es-errors/") ||
-                        id.includes("/es-define-property/") ||
-                        id.includes("/es-object-atoms/") ||
-                        id.includes("/function-bind/") ||
-                        id.includes("/gopd/") ||
-                        id.includes("/has-symbols/") ||
-                        id.includes("/hasown/") ||
-                        id.includes("/math-intrinsics/")
-                    ) {
-                        return "vendor-http";
-                    }
-                    // 其余零散三方库统一收入 vendor-misc，避免 node_modules 撑大入口 chunk。
-                    // 与已独立分包库存在直接互相依赖的包不要单独再拆，避免形成循环 chunk。
+                    // 其余第三方库（axios/qs 及其共享 helper、零散小库）统一收入 vendor-misc；
+                    // 同组内互相依赖的包必须留在同一 chunk，拆开会产生循环 chunk。
                     return "vendor-misc";
                 },
             },
