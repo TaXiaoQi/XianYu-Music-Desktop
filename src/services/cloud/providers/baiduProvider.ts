@@ -113,7 +113,7 @@ export class BaiduProvider extends CloudProvider {
     }
     if (bduss === '') return this._completeOAuthLogin(tokenRaw);
     let nickname = this.displayName;
-    let accountId = (await md5Hex(bduss)).substring(0, 12);
+    const accountId = (await md5Hex(bduss)).substring(0, 12);
     // 昵称尽力取：getinfo 接口现已要求风控参数（errno=2 params error），
     // 改抓 disk/main 页面内嵌用户信息 JSON 段的 "username":"..."（同一
     // 登录会话，2026-10 实测稳定返回）。

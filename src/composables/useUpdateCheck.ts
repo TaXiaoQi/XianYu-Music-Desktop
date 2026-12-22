@@ -232,6 +232,7 @@ export function useUpdateCheck() {
 
             const path = await updateApi.downloadUpdateFile(
                 latestUpdate.value!.downloadUrl,
+                latestUpdate.value!.sha256,
             );
 
             await updateApi.runInstaller(path);

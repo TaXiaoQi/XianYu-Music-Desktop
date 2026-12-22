@@ -209,7 +209,7 @@ use super::*;
             Arc::new(StdMutex::new(Vec::new()));
         let sink = captured.clone();
         let emitter: PluginEventEmitter = Arc::new(move |event, payload| {
-            sink.lock().unwrap().push((event.to_string(), payload));
+            sink.lock().unwrap_or_else(|e| e.into_inner()).push((event.to_string(), payload));
         });
         let engine = PluginEngine::with_emitter(None, Some(emitter));
         let result = engine
@@ -221,7 +221,7 @@ use super::*;
             .await;
         assert!(result.ok, "lx load failed: {:?}", result.error);
 
-        let events = captured.lock().unwrap();
+        let events = captured.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(
             events.len(),
             1,
@@ -249,7 +249,7 @@ use super::*;
             Arc::new(StdMutex::new(Vec::new()));
         let sink = captured.clone();
         let emitter: PluginEventEmitter = Arc::new(move |event, payload| {
-            sink.lock().unwrap().push((event.to_string(), payload));
+            sink.lock().unwrap_or_else(|e| e.into_inner()).push((event.to_string(), payload));
         });
         let engine = PluginEngine::with_emitter(None, Some(emitter));
         let result = engine
@@ -266,7 +266,7 @@ use super::*;
         let mut events: Vec<(String, serde_json::Value)> = Vec::new();
         for _ in 0..50 {
             tokio::time::sleep(Duration::from_millis(200)).await;
-            events = captured.lock().unwrap().clone();
+            events = captured.lock().unwrap_or_else(|e| e.into_inner()).clone();
             if events.len() >= 1 {
                 break;
             }

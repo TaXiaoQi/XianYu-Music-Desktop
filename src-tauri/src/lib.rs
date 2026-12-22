@@ -519,7 +519,6 @@ fn dispatch_run_event(app_handle: &tauri::AppHandle, event: tauri::RunEvent) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-#[allow(dependency_on_unit_never_type_fallback)]
 pub fn run() {
     claim_windows_app_model_id();
     maybe_disable_gpu_for_startup();

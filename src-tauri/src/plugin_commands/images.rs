@@ -49,22 +49,27 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         .await
         .map_err(|e| CommandError::invalid_argument(format!("图片链接校验失败: {e}")))?;
 
-    let client = crate::netproxy::client_builder()
+    // 仅对已知证书 CN 不匹配的酷我 CDN 主机放宽校验，不再对所有图片域名关闭 TLS 校验。
+    let host = reqwest::Url::parse(&url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(|h| h.to_ascii_lowercase()))
+        .unwrap_or_default();
+    let relax_tls_verify = host == "kwcdn.kuwo.cn" || host.ends_with(".kwcdn.kuwo.cn");
+    let mut client_builder = crate::netproxy::client_builder()
         .timeout(Duration::from_secs(15))
         .redirect(ssrf::ssrf_redirect_policy())
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
-        // 封面图是非敏感内容：部分网络环境 DNS 污染后 CDN 证书 CN 不匹配
-        // （如 kwcdn.kuwo.cn 报 ERR_CERT_COMMON_NAME_INVALID），直连与严格
-        // 校验的代理双双失败。此处放宽证书校验保住封面加载；SSRF 防护
-        // （URL 校验 / pinned DNS / 重定向策略）不受影响。
-        .danger_accept_invalid_certs(true)
         // 图片本身就是压缩格式，禁用传输压缩：避免 CDN 返回的 gzip/br 流
         // 在弱网/污染链路下解码失败（reqwest "error decoding response body"），
         // 也省去 4MB+ 大图的解压开销。
         .no_gzip()
         .no_brotli()
         .no_deflate()
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+    if relax_tls_verify {
+        client_builder = client_builder.danger_accept_invalid_certs(true);
+    }
+    let client = client_builder
         .build()
         .map_err(|e| CommandError::network(e.to_string()))?;
 
@@ -90,7 +95,7 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         req = req.header("Referer", &ref_url);
     }
 
-    let response = req.send().await.map_err(|e| CommandError::network(e.to_string()))?;
+    let mut response = req.send().await.map_err(|e| CommandError::network(e.to_string()))?;
     if !response.status().is_success() {
         return Err(CommandError::network(format!("HTTP {}", response.status())));
     }
@@ -102,11 +107,16 @@ pub async fn proxy_image(url: String, referer: Option<String>) -> Result<String,
         .unwrap_or("image/jpeg")
         .to_string();
 
-    let bytes = response.bytes().await.map_err(|e| CommandError::network(e.to_string()))?;
-
     const MAX_NETWORK_BYTES: usize = 20 * 1024 * 1024;
-    if bytes.len() > MAX_NETWORK_BYTES {
+    if response.content_length().map(|len| len as usize > MAX_NETWORK_BYTES).unwrap_or(false) {
         return Err(CommandError::invalid_argument("Image too large"));
+    }
+    let mut bytes: Vec<u8> = Vec::with_capacity(4096);
+    while let Some(chunk) = response.chunk().await.map_err(|e| CommandError::network(e.to_string()))? {
+        if bytes.len() + chunk.len() > MAX_NETWORK_BYTES {
+            return Err(CommandError::invalid_argument("Image too large"));
+        }
+        bytes.extend_from_slice(&chunk);
     }
 
     use base64::{engine::general_purpose, Engine as _};

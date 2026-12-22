@@ -67,12 +67,12 @@ impl HttpBridge {
     /// 丢弃已缓存的 client，下次请求会按当前代理配置重建。
     /// 网络代理开关变化后调用，使插件链路无需重启即可切换。
     pub fn clear_clients(&self) {
-        self.clients.lock().unwrap().clear();
+        self.clients.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     fn client_for(&self, redirect_limit: usize) -> Result<reqwest::Client, String> {
         {
-            let clients = self.clients.lock().unwrap();
+            let clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(client) = clients.get(&redirect_limit) {
                 return Ok(client.clone());
             }
@@ -91,7 +91,7 @@ impl HttpBridge {
             .user_agent(USER_AGENT)
             .build()
             .map_err(|e| e.to_string())?;
-        let mut clients = self.clients.lock().unwrap();
+        let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
         Ok(clients.entry(redirect_limit).or_insert(client).clone())
     }
 

@@ -1,5 +1,8 @@
 import { getStoredAuth } from '../auth/authService';
 import { requestAction } from '../auth/authHttp';
+import {
+  trackDailyRecommendFeedback,
+} from './dailyRecommendEvents';
 
 export interface DailyLikeSignalSong {
   songName: string;
@@ -30,6 +33,13 @@ export async function reportDailyLikeSignals(
   } catch {
     // 上报失败不影响收藏/加歌单主流程
   }
+  for (const song of payload) {
+    trackDailyRecommendFeedback(
+      song.song_name,
+      song.singer,
+      signalType === 'playlist' ? 'playlist' : 'favorite',
+    );
+  }
 }
 
 export async function reportDailyDislikeSignal(song: DailyLikeSignalSong): Promise<void> {
@@ -49,4 +59,5 @@ export async function reportDailyDislikeSignal(song: DailyLikeSignalSong): Promi
   } catch {
     // 上报失败不影响跳过主流程
   }
+  trackDailyRecommendFeedback(songName, song.singer?.trim() ?? '', 'dislike');
 }

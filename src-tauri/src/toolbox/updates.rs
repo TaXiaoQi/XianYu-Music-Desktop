@@ -50,11 +50,31 @@ fn detected_installer_ext(content_disposition: &str, url_haystack: &str) -> Opti
         })
 }
 
+/// 更新包下载体积上限（1 GiB），防止异常/恶意响应写满磁盘。
+const MAX_UPDATE_DOWNLOAD_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// 仅当 URL 精确指向 github.com 时才改走镜像代理，避免子串匹配把任意域名改写。
+fn rewrite_github_download_url(raw: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(raw).ok()?;
+    if parsed.scheme() != "https" {
+        return None;
+    }
+    if parsed.host_str()? != "github.com" {
+        return None;
+    }
+    if !parsed.path().starts_with('/') || parsed.path() == "/" {
+        return None;
+    }
+    Some(format!("https://gh-proxy.com/{}", raw))
+}
+
 #[tauri::command]
 pub async fn download_update_file(
     app_handle: tauri::AppHandle,
     url: String,
+    expected_sha256: Option<String>,
 ) -> Result<String, CommandError> {
+    use sha2::{Digest, Sha256};
     use std::time::Instant;
     use tauri::{Manager, Emitter};
     use tokio::fs::{File};
@@ -68,14 +88,14 @@ pub async fn download_update_file(
         .build()
         .map_err(|e| CommandError::network(format!("创建下载请求客户端失败: {e}")))?;
 
-    let mut download_url = url.clone();
-    if download_url.contains("github.com") {
-        download_url = format!("https://gh-proxy.com/{}", download_url);
-    }
-
-    ssrf::validate_outbound_url(&download_url)
+    let download_url = rewrite_github_download_url(&url).unwrap_or_else(|| url.clone());
+    let download_url = ssrf::validate_outbound_url(&download_url)
         .await
-        .map_err(|e| CommandError::invalid_argument(format!("更新包下载链接校验失败: {e}")))?;
+        .map_err(|e| CommandError::invalid_argument(format!("更新包下载链接校验失败: {e}")))?
+        .to_string();
+    if !download_url.starts_with("https://") {
+        return Err(CommandError::invalid_argument("更新包下载仅支持 https 链接"));
+    }
 
     let response = client
         .get(&download_url)
@@ -118,6 +138,12 @@ pub async fn download_update_file(
         Some("dmg") => "XianYu.Player_Setup.dmg",
         _ => "XianYu.Player_Setup.msi",
     };
+    if total_size > MAX_UPDATE_DOWNLOAD_BYTES {
+        return Err(CommandError::invalid_argument(format!(
+            "更新包过大（{} 字节，上限 {} 字节）",
+            total_size, MAX_UPDATE_DOWNLOAD_BYTES
+        )));
+    }
     let dest_path = download_dir.join(filename);
 
     let mut file = File::create(&dest_path)
@@ -126,46 +152,78 @@ pub async fn download_update_file(
     let mut downloaded: u64 = 0;
     let start_time = Instant::now();
     let mut last_emit = Instant::now();
+    let mut hasher = Sha256::new();
 
     let mut response = response;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| CommandError::network(format!("下载数据分块失败: {e}")))?
-    {
-        file.write_all(&chunk)
+    let download_result: Result<(), CommandError> = async {
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?;
-        downloaded += chunk.len() as u64;
+            .map_err(|e| CommandError::network(format!("下载数据分块失败: {e}")))?
+        {
+            downloaded += chunk.len() as u64;
+            if downloaded > MAX_UPDATE_DOWNLOAD_BYTES {
+                return Err(CommandError::invalid_argument(format!(
+                    "更新包超过大小上限（{} 字节）",
+                    MAX_UPDATE_DOWNLOAD_BYTES
+                )));
+            }
+            hasher.update(&chunk);
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?;
 
-        let now = Instant::now();
-        if now.duration_since(last_emit).as_millis() >= 100 || downloaded == total_size {
-            let elapsed = start_time.elapsed().as_secs_f64();
-            let speed = if elapsed > 0.0 {
-                downloaded as f64 / elapsed
-            } else {
-                0.0
-            };
-            let progress = if total_size > 0 {
-                (downloaded as f64 / total_size as f64) * 100.0
-            } else {
-                0.0
-            };
+            let now = Instant::now();
+            if now.duration_since(last_emit).as_millis() >= 100 || downloaded == total_size {
+                let elapsed = start_time.elapsed().as_secs_f64();
+                let speed = if elapsed > 0.0 {
+                    downloaded as f64 / elapsed
+                } else {
+                    0.0
+                };
+                let progress = if total_size > 0 {
+                    (downloaded as f64 / total_size as f64) * 100.0
+                } else {
+                    0.0
+                };
 
-            let payload = DownloadProgress {
-                progress,
-                downloaded,
-                total: total_size,
-                speed,
-            };
-            let _ = app_handle.emit("update-download-progress", payload);
-            last_emit = now;
+                let payload = DownloadProgress {
+                    progress,
+                    downloaded,
+                    total: total_size,
+                    speed,
+                };
+                let _ = app_handle.emit("update-download-progress", payload);
+                last_emit = now;
+            }
         }
+        file.flush()
+            .await
+            .map_err(|e| CommandError::io(format!("刷新文件缓存失败: {e}")))?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = download_result {
+        drop(file);
+        let _ = tokio::fs::remove_file(&dest_path).await;
+        return Err(err);
     }
 
-    file.flush()
-        .await
-        .map_err(|e| CommandError::io(format!("刷新文件缓存失败: {e}")))?;
+    if let Some(expected) = expected_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let actual = hex::encode(hasher.finalize());
+        if !actual.eq_ignore_ascii_case(expected) {
+            drop(file);
+            let _ = tokio::fs::remove_file(&dest_path).await;
+            return Err(CommandError::invalid_argument(format!(
+                "更新包完整性校验失败（期望 {expected}，实际 {actual}）"
+            )));
+        }
+    }
 
     Ok(dest_path.to_string_lossy().to_string())
 }
@@ -194,6 +252,43 @@ pub fn is_store_build() -> bool {
     #[cfg(all(not(feature = "store-build"), not(target_os = "windows")))]
     let store = false;
     store
+}
+
+/// 以管理员身份（UAC 提权）启动安装程序，不经过 shell 解析命令行。
+#[cfg(windows)]
+fn shell_execute_runas_windows(file: &str, params: &str) -> Result<(), CommandError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    fn wide(value: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(value)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let verb = wide("runas");
+    let file_w = wide(file);
+    let params_w = wide(params);
+    // SAFETY: 所有字符串均为以 NUL 结尾的 UTF-16 缓冲区，生命周期覆盖调用。
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file_w.as_ptr(),
+            params_w.as_ptr(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = result as isize;
+    if code <= 32 {
+        return Err(CommandError::io(format!(
+            "启动安装程序失败（ShellExecuteW 错误码 {code}）"
+        )));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -243,39 +338,27 @@ pub fn run_installer(app_handle: tauri::AppHandle, path: String) -> Result<(), C
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         if ext == "msi" {
-            // /qb-! 被动化：只显示基础进度条（不可取消），不再弹完整安装向导。
-            // MSI 没有 NSIS /R 的装完自动重启语义，用 cmd 链在安装结束后拉起新版应用。
+            // /qb-! 被动化：只显示基础进度条（不可取消）。
+            // 直接以参数数组启动 msiexec（不经过 cmd，避免命令元字符注入）；
+            // msiexec 客户端进程会等待安装完成，再由后台线程拉起新版应用。
             let current_exe =
                 std::env::current_exe().map_err(|e| CommandError::io(format!("获取应用路径失败: {e}")))?;
-            let exe_str = current_exe.to_string_lossy().to_string();
-            Command::new("cmd")
-                .args([
-                    "/C",
-                    "start",
-                    "/wait",
-                    "",
-                    "msiexec",
-                    "/i",
-                    &path_str,
-                    "/qb-!",
-                    "&&",
-                    "start",
-                    "",
-                    &exe_str,
-                ])
+            let mut child = Command::new("msiexec")
+                .args(["/i", &path_str, "/qb-!"])
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|e| CommandError::io(format!("启动 MSI 安装程序失败: {e}")))?;
+            std::thread::spawn(move || {
+                if child.wait().map(|status| status.success()).unwrap_or(false) {
+                    let _ = Command::new(current_exe).spawn();
+                }
+            });
         } else {
             // NSIS 安装器（perMachine）要求管理员权限，CreateProcess 直接启动会报
-            // ERROR_ELEVATION_REQUIRED (740) 导致更新永远装不上，必须经 cmd start
-            // （ShellExecute 语义）触发 UAC 提权。/P 被动模式（仅进度条），/R 安装
-            // 成功后自动重启应用。
-            Command::new("cmd")
-                .args(["/C", "start", "", &path_str, "/P", "/R"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn()
-                .map_err(|e| CommandError::io(format!("启动安装程序失败: {e}")))?;
+            // ERROR_ELEVATION_REQUIRED (740)。改用 ShellExecuteW("runas") 触发 UAC 提权，
+            // 不经过 cmd 拼命令行，路径中的 & ^ % 等字符不会被当作命令分隔符。
+            // /P 被动模式（仅进度条），/R 安装成功后自动重启应用。
+            shell_execute_runas_windows(&path_str, "/P /R")?;
         }
     }
 

@@ -20,6 +20,10 @@ import type { usePlaybackStore } from './store';
 import type { useSettingsStore } from '../settings/store';
 import type { useDlnaCastStore } from './castStore';
 import type { PlaySongOptions } from './playerPlaybackTypes';
+import {
+  trackDailyRecommendPlaybackPlay,
+  trackDailyRecommendPlaybackSkip,
+} from '../../services/domain/dailyRecommendEvents';
 import type { createOnlineLyricsLoader } from './onlineLyricsLoader';
 import type { createPlaybackStatistics } from './playbackStatistics';
 import type { createPreviewPlayback } from './previewPlayback';
@@ -259,10 +263,17 @@ export function createPlaySong(deps: PlaySongFlowDeps) {
 
     if (requestId !== getPlayRequestId()) return;
 
+    // 记录切歌前旧歌的播放位置：需在停止旧音频/重置进度前读取。
+    const previousSongTimeAtSwitch = previousSong ? playbackStore.currentTime : 0;
+
     flushPlaySession();
     if (previousAudioStopPromise) {
       await previousAudioStopPromise;
       if (requestId !== getPlayRequestId()) return;
+    }
+    // 确认本次请求仍是最新且旧音频已停止后再上报 skip，避免被取消的请求误记旧歌为跳过。
+    if (previousSong && previousSong.path !== song.path) {
+      trackDailyRecommendPlaybackSkip(previousSong, previousSongTimeAtSwitch);
     }
     if (!options.continueStatisticsSession) {
       getStatsController()?.reset();
@@ -336,7 +347,9 @@ export function createPlaySong(deps: PlaySongFlowDeps) {
       }
 
       historyRecordedForRequest = true;
-      scheduleAddToHistory(currentSong.value ?? song);
+      const startedSong = currentSong.value ?? song;
+      trackDailyRecommendPlaybackPlay(startedSong, playbackStore.currentTime);
+      scheduleAddToHistory(startedSong);
     };
 
     const startOffsetMs = cueStartOffset

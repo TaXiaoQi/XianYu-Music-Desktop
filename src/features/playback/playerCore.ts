@@ -231,6 +231,7 @@ function createPlayerCore() {
     playerUiShell,
   });
 
+  // eslint-disable-next-line prefer-const -- 先声明后赋值，供后面定义的函数闭包互相引用
   libraryRuntime = createLibraryRuntime({
     fetchLibraryFolders,
     fetchFolderTree,
@@ -254,6 +255,7 @@ function createPlayerCore() {
     showToast,
   });
 
+  // eslint-disable-next-line prefer-const -- 同上：先声明后赋值以支持闭包互引用
   libraryCoreActions = createLibraryCoreActions({
     libraryFileFacade,
     libraryFolderTree,
@@ -339,6 +341,7 @@ function createPlayerCore() {
     },
   });
 
+  // eslint-disable-next-line prefer-const -- 同上：先声明后赋值以支持闭包互引用
   playbackCoreActions = createPlaybackCoreActions({
     getPlayerPlayback: () => playerPlayback,
     getPlayerQueue: () => playerQueue,

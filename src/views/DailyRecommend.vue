@@ -161,6 +161,10 @@ import {
   type DailyRecommendAlgorithm,
   type DailyRecommendItem,
 } from '../services/domain/dailyRecommend';
+import {
+  trackDailyRecommendClick,
+  trackDailyRecommendExposure,
+} from '../services/domain/dailyRecommendEvents';
 import { getStoredPlugins, pluginsVersion } from '../services/domain/pluginEngine';
 import { extractDurationMs } from '../services/domain/pluginResultMappers';
 import { fetchWyTrackMetaByIds } from '../services/domain/playlistImport';
@@ -263,6 +267,9 @@ async function load(refresh: boolean) {
     algorithm.value = result.algorithm;
     items.value = result.items;
     batch.value = result.batch;
+    if (result.items.length > 0) {
+      trackDailyRecommendExposure(result.items, songList.value);
+    }
     if (result.items.length === 0) {
       loadError.value = '推荐生成失败，请检查音源后重试';
       items.value = [];
@@ -481,6 +488,7 @@ const memoryScopeKey = computed(
 // ==================== 播放 ====================
 
 const handlePlaySong = (song: Song) => {
+  trackDailyRecommendClick(song);
   markDailyRecommendPaths([song.path]);
   void playSong(song, { insertAfterCurrent: true });
 };
@@ -490,6 +498,7 @@ async function handlePlayAll() {
   try {
     const songs = songList.value;
     const firstSong = songs[0];
+    trackDailyRecommendClick(firstSong);
     markDailyRecommendPaths(songs.map(s => s.path));
     launchFlyingCover(firstSong.path, firstSong.cover_thumb_path || '');
     await clearQueue();

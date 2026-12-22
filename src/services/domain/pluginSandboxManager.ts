@@ -11,7 +11,7 @@ import { asRawRecord, type PluginSandboxMetadata } from './pluginRawData';
 import type { PluginEngineLogContract } from '../tauri/contracts';
 import { randomizePinnedDeviceIdentity } from './pluginSandbox.deviceIdentity';
 
-let _logCallback: ((msg: string) => void) | null = null;
+const _logCallback: ((msg: string) => void) | null = null;
 
 function log(msg: string) {
   try { if (_logCallback) { _logCallback(msg); } } catch { /* ignore */ }

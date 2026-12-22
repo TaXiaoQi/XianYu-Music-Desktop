@@ -16,7 +16,7 @@ fn json_quote(s: &str) -> String {
 }
 
 pub(super) fn take_logs(logs: &Arc<StdMutex<Vec<EngineLog>>>, call_id: u64) -> Vec<EngineLog> {
-    let mut guard = logs.lock().unwrap();
+    let mut guard = logs.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = Vec::new();
     guard.retain(|entry| {
         if entry.call_id == call_id {

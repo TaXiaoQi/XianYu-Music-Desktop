@@ -73,8 +73,8 @@ export const normalizeTopBarLayout = (value: unknown): TopBarLayoutSettings => {
     return result;
   };
 
-  let left = cleanList(base.left);
-  let right = cleanList(base.right);
+  const left = cleanList(base.left);
+  const right = cleanList(base.right);
 
   if (!seen.has('settings') && !hiddenSet.has('settings')) {
     seen.add('settings');

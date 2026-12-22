@@ -59,19 +59,36 @@ pub async fn download_wallpaper( // 下载入口
             response.status()
         ))); // 服务器错误报错
     } // save_bytes_via_dialog
+    const MAX_WALLPAPER_BYTES: u64 = 100 * 1024 * 1024;
+    if response.content_length().map(|len| len > MAX_WALLPAPER_BYTES).unwrap_or(false) {
+        return Err(CommandError::invalid_argument("壁纸文件过大（上限 100MB）"));
+    }
     let mut file = File::create(&dest_path) // 创建文件
         .await // 异步等待
         .map_err(|e| CommandError::io(format!("创建文件失败: {e}")))?; // 创建失败
-    while let Some(chunk) = response // 循环读取分块
-        .chunk() // 数据分块
-        .await // 异步等待
-        .map_err(|e| CommandError::network(format!("读取响应数据失败: {e}")))? // 读取失败
-    {
-        file.write_all(&chunk) // 写入磁盘
+    let mut written: u64 = 0;
+    let write_result: Result<(), CommandError> = async {
+        while let Some(chunk) = response // 循环读取分块
+            .chunk() // 数据分块
             .await // 异步等待
-            .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?; // 写入失败
-    } // save_bytes_via_dialog
+            .map_err(|e| CommandError::network(format!("读取响应数据失败: {e}")))? // 读取失败
+        {
+            written += chunk.len() as u64;
+            if written > MAX_WALLPAPER_BYTES {
+                return Err(CommandError::invalid_argument("壁纸文件过大（上限 100MB）"));
+            }
+            file.write_all(&chunk) // 写入磁盘
+                .await // 异步等待
+                .map_err(|e| CommandError::io(format!("写入文件失败: {e}")))?; // 写入失败
+        }
+        Ok(())
+    }
+    .await;
     drop(file);
+    if let Err(err) = write_result {
+        let _ = tokio::fs::remove_file(&dest_path).await;
+        return Err(err);
+    }
 
     evict_wallpaper_cache(&wallpaper_dir, &dest_path, protected_path.as_deref()).await;
     Ok(dest_path.to_string_lossy().to_string()) // 返回保存路径

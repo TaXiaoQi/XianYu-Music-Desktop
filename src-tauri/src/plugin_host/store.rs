@@ -68,7 +68,7 @@ impl PluginStore {
         if name.is_empty() {
             return false;
         }
-        let mut data = self.data.lock().unwrap();
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         let domain = domain
             .filter(|d| !d.is_empty())
             .map(|d| d.to_string())
@@ -89,7 +89,7 @@ impl PluginStore {
         if host.is_empty() {
             return HashMap::new();
         }
-        let data = self.data.lock().unwrap();
+        let data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         data.cookies
             .iter()
             .filter(|(_, c)| cookie_domain_matches(&host, &c.domain))
@@ -107,7 +107,7 @@ impl PluginStore {
 
     pub fn cookie_header_for_domain(&self, domain_filter: &str) -> String {
         let filter = domain_filter.to_lowercase();
-        let data = self.data.lock().unwrap();
+        let data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         data.cookies
             .iter()
             .filter(|(_, c)| cookie_domain_matches(&filter, &c.domain) && !c.value.is_empty())
@@ -125,7 +125,7 @@ impl PluginStore {
             return;
         }
         let mut changed = false;
-        let mut data = self.data.lock().unwrap();
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         for raw in set_cookie_values {
             let first = raw.split(';').next().unwrap_or("");
             let mut parts = first.splitn(2, '=');
@@ -149,17 +149,17 @@ impl PluginStore {
     }
 
     pub fn storage_set(&self, key: &str, value: &str) {
-        let mut data = self.data.lock().unwrap();
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         data.storage.insert(key.to_string(), value.to_string());
         self.persist(&data);
     }
 
     pub fn storage_get(&self, key: &str) -> Option<String> {
-        self.data.lock().unwrap().storage.get(key).cloned()
+        self.data.lock().unwrap_or_else(|e| e.into_inner()).storage.get(key).cloned()
     }
 
     pub fn storage_remove(&self, key: &str) {
-        let mut data = self.data.lock().unwrap();
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         if data.storage.remove(key).is_some() {
             self.persist(&data);
         }
@@ -171,7 +171,7 @@ impl PluginStore {
         storage: HashMap<String, String>,
     ) {
         let mut changed = false;
-        let mut data = self.data.lock().unwrap();
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         for (name, entry) in cookies {
             if name.is_empty() || entry.value.is_empty() {
                 continue;

@@ -125,6 +125,8 @@ export interface ServerUpdateInfo {
     updateContent: string;
     updatedAt?: string;
     storeUrl?: string;
+    /** 服务端配置的安装包 SHA-256（存在时下载后强制校验，不匹配则拒绝安装） */
+    sha256?: string;
 }
 export async function fetchServerUpdate(): Promise<ServerUpdateInfo | null> {
     try {
@@ -138,6 +140,7 @@ export async function fetchServerUpdate(): Promise<ServerUpdateInfo | null> {
         }
 
         const downloadUrl = String(data.downloadUrl ?? data.download_url ?? "");
+        const rawSha256 = String(data.sha256 ?? data.sha256sum ?? data.checksum ?? "").trim();
 
         return {
             version: String(data.version || ""),
@@ -148,6 +151,7 @@ export async function fetchServerUpdate(): Promise<ServerUpdateInfo | null> {
             updatedAt:
                 typeof data.updatedAt === "string" ? data.updatedAt : undefined,
             storeUrl: String(data.storeUrl ?? data.store_url ?? "") || undefined,
+            sha256: /^[0-9a-fA-F]{64}$/.test(rawSha256) ? rawSha256 : undefined,
         };
     } catch (error) {
         console.error("[Update] 获取版本信息失败:", error);

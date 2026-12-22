@@ -30,7 +30,7 @@ pub(super) fn register_bridges<'js>(
         let current_call = current_call.clone();
         let f = Function::new(ctx.clone(), move |level: String, message: String| {
             let call_id = current_call.load(Ordering::Relaxed);
-            let mut guard = logs.lock().unwrap();
+            let mut guard = logs.lock().unwrap_or_else(|e| e.into_inner());
             if guard.len() < MAX_LOG_ENTRIES {
                 guard.push(EngineLog {
                     level,

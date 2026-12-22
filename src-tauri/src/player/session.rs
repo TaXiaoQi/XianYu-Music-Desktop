@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn test_playback_session_state_new() {
         let state = PlaybackSessionState::new();
-        let inner = state.inner.lock().unwrap();
+        let inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         assert!(inner.current_song_path.is_none());
         assert!(inner.play_queue_paths.is_empty());
     }

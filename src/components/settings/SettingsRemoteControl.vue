@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
         <!-- 配对码 -->
         <div class="mt-4 rounded-lg border border-black/5 bg-white/40 px-4 py-3 dark:border-white/5 dark:bg-white/5">
           <div class="flex items-center justify-between">
-            <span class="text-xs text-gray-500 dark:text-white/45">配对码（首次连接时在手机上输入）</span>
+            <span class="text-xs text-gray-500 dark:text-white/45">配对码（12 位字母数字，首次连接时在手机上输入，不区分大小写）</span>
             <button
               type="button"
               class="rounded-lg border border-black/10 bg-white/60 px-2.5 py-1 text-[11px] text-gray-600 transition hover:border-[#EC4141]/40 hover:text-[#EC4141] dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:text-[#EC4141]"
@@ -182,7 +182,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div v-if="pairingCode" class="mt-2 flex items-baseline gap-3">
-            <span class="font-mono text-2xl font-bold tracking-[0.35em] text-gray-800 dark:text-gray-100">{{ pairingCode }}</span>
+            <span class="font-mono text-xl font-bold tracking-[0.18em] break-all text-gray-800 dark:text-gray-100">{{ pairingCode }}</span>
             <span class="text-[11px] tabular-nums text-gray-400 dark:text-white/35">
               {{ formatCountdown(expiresIn) }} 后失效
             </span>

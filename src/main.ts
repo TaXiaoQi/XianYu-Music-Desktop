@@ -159,25 +159,35 @@ const formatComponentChain = (instance: unknown): string => {
 app.use(pinia)
 app.use(router)
 
+// 上报前脱敏本机用户名路径（stack / message 中可能包含 C:\Users\<name> 等）
+const sanitizeForReport = (value: string): string =>
+  value
+    .replace(/([A-Za-z]:\\+Users\\+)[^\\\s"'`]+/gi, '$1<user>')
+    .replace(/\/home\/[^/\s"'`]+/g, '/home/<user>')
+    .replace(/\/Users\/[^/\s"'`]+/g, '/Users/<user>')
+
+const reportSanitizedError = (
+  type: string,
+  message: string,
+  stack = '',
+  info = '',
+) => {
+  reportError(type, sanitizeForReport(message), sanitizeForReport(stack), info)
+}
+
+// 运行时错误（组件 / 全局脚本 / 未处理异步拒绝）只记录与上报，不再清空 #app：
+// 单次偶发异步失败不应让整个应用进入不可操作的致命错误页。
+// 致命错误页仅保留给启动阶段（挂载失败、初始路由解析失败）。
 app.config.errorHandler = (error, _instance, info) => {
   const chain = _instance ? formatComponentChain(_instance) : ''
-  console.error(`[VueError ${info}] component chain: ${chain || '(no instance)'}`)
-  if (chain && error instanceof Error) {
-    error = Object.assign(new Error(`${error.message}${chain}`), { name: error.name })
-  }
-  if (error instanceof Error) {
-    reportError(error.name || 'VueError', error.message, error.stack, info)
-  } else {
-    reportError('VueError', String(error), '', info)
-  }
+  console.error(`[VueError ${info}] component chain: ${chain || '(no instance)'}`, error)
   if (recoverDynamicImportError(error)) return
-
-  if (isBenignTauriChannelError(error)) {
-    console.error(`[BenignTauriError ${info}]`, error)
-    return
+  if (isBenignTauriChannelError(error)) return
+  if (error instanceof Error) {
+    reportSanitizedError(error.name || 'VueError', error.message, error.stack, info)
+  } else {
+    reportSanitizedError('VueError', String(error), '', info)
   }
-
-  showFatalError(`前端运行错误: ${info}`, error)
 }
 
 document.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -207,30 +217,30 @@ window.addEventListener('error', (event) => {
     event.preventDefault()
     return
   }
+  const locationInfo = sanitizeForReport(`${event.filename}:${event.lineno}:${event.colno}`)
   if (error instanceof Error) {
-    reportError(error.name || 'Error', error.message, error.stack, `${event.filename}:${event.lineno}:${event.colno}`)
+    reportSanitizedError(error.name || 'Error', error.message, error.stack, locationInfo)
   } else if (typeof error === 'string') {
-    reportError('WindowError', error, '', `${event.filename}:${event.lineno}:${event.colno}`)
+    reportSanitizedError('WindowError', error, '', locationInfo)
   }
+  console.error('[WindowError]', error)
   if (recoverDynamicImportError(error)) {
     event.preventDefault()
-    return
   }
-  showFatalError('窗口脚本错误', error)
 })
 
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason
-  if (reason instanceof Error) {
-    reportError('unhandledrejection', reason.message, reason.stack)
-  } else {
-    reportError('unhandledrejection', String(reason))
-  }
-  if (recoverDynamicImportError(event.reason) || isBenignTauriChannelError(reason)) {
+  if (recoverDynamicImportError(reason) || isBenignTauriChannelError(reason)) {
     event.preventDefault()
     return
   }
-  showFatalError('未处理的异步错误', event.reason)
+  if (reason instanceof Error) {
+    reportSanitizedError('unhandledrejection', reason.message, reason.stack)
+  } else {
+    reportSanitizedError('unhandledrejection', String(reason))
+  }
+  console.error('[UnhandledRejection]', reason)
 })
 
 const mountApp = () => {

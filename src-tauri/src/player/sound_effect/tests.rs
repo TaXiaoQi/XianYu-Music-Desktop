@@ -68,7 +68,7 @@ fn test_default_settings_passthrough() {
 fn test_handle_mutex_sync() {
   let h = SoundEffectHandle::new(SoundEffectSettings::default());
   assert!(!h.dirty.load(Ordering::Acquire));
-  assert_eq!(h.settings.lock().unwrap().audio_boost, 0.0);
+  assert_eq!(h.settings.lock().unwrap_or_else(|e| e.into_inner()).audio_boost, 0.0);
   let mut s = SoundEffectSettings::default();
   s.audio_boost = 50.0;
   h.set_settings(s);
@@ -76,7 +76,7 @@ fn test_handle_mutex_sync() {
     h.dirty.load(Ordering::Acquire),
     "set_settings 后 dirty 应为 true"
   );
-  assert_eq!(h.settings.lock().unwrap().audio_boost, 50.0);
+  assert_eq!(h.settings.lock().unwrap_or_else(|e| e.into_inner()).audio_boost, 50.0);
 }
 
 #[test]

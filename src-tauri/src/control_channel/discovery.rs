@@ -29,7 +29,7 @@ impl ControlAdvertiser {
     pub async fn start(cfg: ControlAdvertiseConfig) -> Result<Self, String> {
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        crate::dlna::spawn::spawn_persistent(async move {
+        let _ = crate::dlna::spawn::spawn_persistent(async move {
             let _ = run_advertiser(cfg, shutdown_rx, ready_tx).await;
         });
         ready_rx

@@ -33,13 +33,10 @@ export default tseslint.config(
         },
         rules: {
             "no-console": "off",
-            "no-empty": "off",
+            "no-empty": ["error", { allowEmptyCatch: true }],
             "no-useless-assignment": "off",
-            "prefer-const": "off",
             "@typescript-eslint/no-empty-object-type": "off",
-            "@typescript-eslint/no-explicit-any": "off",
             "@typescript-eslint/no-unused-expressions": "off",
-            "@typescript-eslint/no-unused-vars": "off",
             "vue/multi-word-component-names": "off",
             "vue/no-mutating-props": "off",
         },
@@ -56,6 +53,7 @@ export default tseslint.config(
                     caughtErrors: "none",
                 },
             ],
+            "prefer-const": ["error", { ignoreReadBeforeAssign: true }],
             // 表单/皮肤草稿等响应式对象按既有架构由子组件原地更新；
             // 仅限制直接改写 prop 本身，避免静默丢弃 v-model 更新。
             "vue/no-mutating-props": ["error", { shallowOnly: true }],

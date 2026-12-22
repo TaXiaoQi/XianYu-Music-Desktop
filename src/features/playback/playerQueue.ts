@@ -1,6 +1,7 @@
 import { storeToRefs } from "pinia";
 
 import { playbackApi } from "../../services/tauri/playbackApi";
+import { trackDailyRecommendPlaybackSkip } from "../../services/domain/dailyRecommendEvents";
 import { useLibraryStore } from "../library/store";
 import { usePlaybackStore } from "./store";
 import type { Song } from "../../types";
@@ -371,6 +372,10 @@ export const createPlayerQueue = ({
     };
 
     const clearQueue = async () => {
+        const leavingSong = currentSong.value;
+        if (leavingSong) {
+            trackDailyRecommendPlaybackSkip(leavingSong, playbackStore.currentTime);
+        }
         playQueue.value = [];
         tempQueue.value = [];
         resetShuffleState();

@@ -213,6 +213,7 @@ export async function ensureProbeRequestedUrls(
   if (!need.length) return;
   need.forEach(q => pending.add(q));
   let job: Promise<void> | undefined;
+  // eslint-disable-next-line prefer-const -- IIFE 内部会引用 job 自身做去重登记
   job = (async () => {
     try {
       const isPlugin = isPluginSong(song);

@@ -1,11 +1,23 @@
-// 控制通道 TCP server：纯 tokio 字节管道 + 帧协议，语义（播放控制/状态推送）
+// 控制通道 TCP server：tokio 字节管道 + 帧协议 + v3 加密握手，语义（播放控制/状态推送）
 // 全部上交 TS 层。连接生命周期：
 //   未鉴权连接 10s 内未完成 hello 握手即断开；
 //   已鉴权连接 30s 无任何帧判死（移动端 10s ping 兜活）；
-//   鉴权策略由注入的 HelloAuth 决定（阶段 1 测试桩 / 阶段 2 配对码+token）。
+//   握手帧明文，只含 nonce 与 HMAC 证明（token / 配对码不上线路）；
+//   鉴权通过后所有业务帧载荷为 AES-256-CTR + HMAC-SHA256 加密信封（见 crypto.rs）。
+//
+// v3 握手（HELLO 帧携带 JSON）：
+//   1) token 重连：客户端 {ver:3, role:"remote", name, enc, nonce:C, mode:"token", proof}
+//      → 桌面明文回 {auth:"ok", nonce:S, proof}，双方以 token 为 master 派生 c2s/s2c 密钥。
+//   2) 配对：客户端 {mode:"pairing", nonce:C, enc} → 桌面回 {auth:"challenge", nonce:S, ...}
+//      → 客户端回 {auth:"pair", name, proof} → 桌面以加密 HELLO 回 {auth:"ok", token, proof}。
+//   3) 探测：客户端 {mode:"probe"} → 桌面明文回 {auth:"challenge", name}。
+//      旧版明文 hello（无 mode/enc）回 {auth:"upgrade_required"} 并断开。
 
+use super::crypto::{self, FrameCipher, ENC_ALGO, KDF_ITERATIONS};
+use super::pairing::desktop_name;
 use super::protocol::{
     encode_frame, FrameDecoder, MSG_BYE, MSG_CMD, MSG_HELLO, MSG_PING, MSG_PONG,
+    PROTOCOL_VERSION,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,20 +43,30 @@ pub enum ServerEvent {
     },
 }
 
-/// hello 鉴权结果；新配对通过时携带下发的 token。
-pub struct AuthOutcome {
-    pub ok: bool,
-    pub desktop_name: String,
-    pub token: Option<String>,
-}
-
+/// 握手鉴权策略：服务端只接收 HMAC 证明，不接收明文凭据。
 pub trait HelloAuth: Send + Sync + 'static {
-    fn authenticate(
+    /// 总开关是否开启（关闭时直接拒绝握手）。
+    fn enabled(&self) -> bool;
+    /// 校验 token 客户端证明；返回匹配的 token（hex）表示通过。
+    fn verify_token_proof(
         &self,
+        client_nonce: &str,
         device_name: &str,
-        token: Option<&str>,
-        pairing_code: Option<&str>,
-    ) -> AuthOutcome;
+        client_eph_b64: &str,
+        proof: &str,
+    ) -> Option<String>;
+    /// 校验配对码客户端证明；通过后一次性作废配对码并返回 (签发 token, 配对基础密钥)。
+    #[allow(clippy::too_many_arguments)]
+    fn verify_pairing_proof(
+        &self,
+        client_nonce: &str,
+        server_nonce: &str,
+        client_eph_b64: &str,
+        server_eph_b64: &str,
+        shared_secret_hex: &str,
+        device_name: &str,
+        proof: &str,
+    ) -> Option<(String, Vec<u8>)>;
 }
 
 /// 当前在线 client 概要（状态查询用）。
@@ -56,10 +78,13 @@ pub struct ClientSummary {
 struct ClientHandle {
     #[allow(dead_code)] // 保留：后续按设备名上报/展示
     name: String,
-    /// 已鉴权 token（新配对时为下发值，重连时为 hello 携带值）
+    /// 已鉴权 token（新配对时为下发值，重连时为证明匹配到的 token）
     token: String,
     tx: mpsc::Sender<Vec<u8>>,
     close_tx: watch::Sender<bool>,
+    /// 该连接的出站加密器（s2c）。广播时按连接逐条加密；
+    /// 与连接任务共享同一实例以保证发送计数器严格递增（防重放）。
+    send_cipher: Arc<Mutex<FrameCipher>>,
 }
 
 struct ServerState {
@@ -75,19 +100,27 @@ pub struct ServerGuard {
 }
 
 impl ServerGuard {
-    /// 向所有已鉴权 client 广播一帧。
+    /// 向所有已鉴权 client 广播一帧（按各连接的会话密钥与发送计数器逐条加密）。
     pub fn broadcast(&self, msg_type: u8, payload: &str) {
-        let frame = encode_frame(msg_type, 0, payload);
-        let clients = self.state.clients.lock().unwrap();
+        let clients = self.state.clients.lock().unwrap_or_else(|e| e.into_inner());
         for client in clients.values() {
+            let Ok(sealed) = client
+                .send_cipher
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .seal(msg_type, payload)
+            else {
+                continue;
+            };
+            let frame = encode_frame(msg_type, 0, &sealed);
             // 通道满视为 consumer 卡死，丢帧优于阻塞广播方
-            let _ = client.tx.try_send(frame.clone());
+            let _ = client.tx.try_send(frame);
         }
     }
 
     #[allow(dead_code)] // 保留：状态上报用
     pub fn client_count(&self) -> usize {
-        self.state.clients.lock().unwrap().len()
+        self.state.clients.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
     /// 当前在线 client 列表（设置页连接状态展示用）。
@@ -95,7 +128,7 @@ impl ServerGuard {
         self.state
             .clients
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .map(|(id, c)| ClientSummary {
                 id: *id,
@@ -106,7 +139,7 @@ impl ServerGuard {
 
     /// 踢除指定 client（忘记设备用）。
     pub fn kick(&self, id: u64) {
-        let client = self.state.clients.lock().unwrap().remove(&id);
+        let client = self.state.clients.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         if let Some(c) = client {
             let _ = c.close_tx.send(true);
         }
@@ -115,7 +148,7 @@ impl ServerGuard {
     /// 踢除持有指定 token 的连接（忘记设备用）。
     pub fn kick_by_token(&self, token: &str) {
         let victims: Vec<u64> = {
-            let clients = self.state.clients.lock().unwrap();
+            let clients = self.state.clients.lock().unwrap_or_else(|e| e.into_inner());
             clients
                 .iter()
                 .filter(|(_, c)| c.token == token)
@@ -140,6 +173,20 @@ impl ServerGuard {
             let _ = c.close_tx.send(true);
         }
     }
+}
+
+fn derive_session_ciphers(
+    master_key: &[u8],
+    client_nonce: &str,
+    server_nonce: &str,
+) -> (FrameCipher, FrameCipher) {
+    let c2s = FrameCipher::derive(master_key, &crypto::c2s_info(client_nonce, server_nonce));
+    let s2c = FrameCipher::derive(master_key, &crypto::s2c_info(client_nonce, server_nonce));
+    (c2s, s2c)
+}
+
+fn send_plain(tx: &mpsc::Sender<Vec<u8>>, seq: u16, payload: &serde_json::Value) {
+    let _ = tx.try_send(encode_frame(MSG_HELLO, seq, &payload.to_string()));
 }
 
 /// 启动 accept 循环。listener 由调用方绑定（便于测试绑 127.0.0.1:0）。
@@ -173,6 +220,16 @@ pub async fn serve(
         }
     });
     ServerGuard { port, state }
+}
+
+/// 配对握手第一步后暂存的会话上下文（含服务端临时 X25519 私钥）。
+struct PendingPair {
+    client_nonce: String,
+    server_nonce: String,
+    client_eph_b64: String,
+    client_eph: Vec<u8>,
+    server_eph_b64: String,
+    server_key: crypto::EphemeralKey,
 }
 
 async fn handle_connection(
@@ -215,8 +272,13 @@ async fn handle_connection(
     let mut seq: u16 = 0;
     let mut buf = [0u8; 8192];
     let mut read_rx = close_rx.clone();
+    // 会话加密器：仅鉴权通过后存在（出站 s2c 与 ClientHandle 共享 / 入站 c2s）
+    let mut send_cipher: Option<Arc<Mutex<FrameCipher>>> = None;
+    let mut recv_cipher: Option<FrameCipher> = None;
+    // 配对握手第一步后暂存的临时密钥与 nonce
+    let mut pending_pair: Option<PendingPair> = None;
 
-    loop {
+    'conn: loop {
         if *read_rx.borrow() {
             break;
         }
@@ -237,44 +299,79 @@ async fn handle_connection(
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 for frame in decoder.feed(&buf[..n]) {
-                    match frame.msg_type {
-                        MSG_HELLO if !authenticated => {
-                            let hello: serde_json::Value =
-                                serde_json::from_str(&frame.payload).unwrap_or_default();
-                            let device_name =
-                                hello["name"].as_str().unwrap_or("remote").to_string();
-                            let token = hello["token"].as_str().map(str::to_string);
-                            let pairing_code =
-                                hello["pairing_code"].as_str().map(str::to_string);
-                            let outcome =
-                                auth.authenticate(&device_name, token.as_deref(), pairing_code.as_deref());
-                            seq = seq.wrapping_add(1);
-                            if outcome.ok {
-                                let mut resp = serde_json::json!({
-                                    "ver": 1,
-                                    "role": "desktop",
-                                    "name": outcome.desktop_name,
-                                    "auth": "ok",
-                                });
-                                if let Some(t) = &outcome.token {
-                                    resp["token"] = serde_json::Value::String(t.clone());
+                    if !authenticated {
+                        if frame.msg_type == MSG_BYE {
+                            break 'conn;
+                        }
+                        if frame.msg_type != MSG_HELLO {
+                            continue;
+                        }
+                        let hello: serde_json::Value =
+                            serde_json::from_str(&frame.payload).unwrap_or_default();
+                        let device_name =
+                            hello["name"].as_str().unwrap_or("remote").to_string();
+                        let desktop = desktop_name();
+                        seq = seq.wrapping_add(1);
+
+                        // ---- 配对第二步：用临时私钥协商共享密钥、校验配对证明 ----
+                        if let Some(pending) = pending_pair.take() {
+                            let proof = hello["proof"].as_str().unwrap_or("");
+                            let verified = if hello["auth"].as_str() == Some("pair") {
+                                match pending.server_key.agree(&pending.client_eph) {
+                                    Ok(shared) => {
+                                        let shared_hex = hex::encode(&shared);
+                                        auth.verify_pairing_proof(
+                                            &pending.client_nonce,
+                                            &pending.server_nonce,
+                                            &pending.client_eph_b64,
+                                            &pending.server_eph_b64,
+                                            &shared_hex,
+                                            &device_name,
+                                            proof,
+                                        )
+                                    }
+                                    Err(_) => None,
                                 }
-                                let _ = tx
-                                    .try_send(encode_frame(MSG_HELLO, seq, &resp.to_string()))
-                                    .ok();
+                            } else {
+                                None
+                            };
+                            if let Some((issued_token, base_key)) = verified {
+                                let master_key = crypto::pair_master_key(&base_key);
+                                let (c2s, mut s2c) = derive_session_ciphers(
+                                    &master_key,
+                                    &pending.client_nonce,
+                                    &pending.server_nonce,
+                                );
+                                let accept = serde_json::json!({
+                                    "ver": PROTOCOL_VERSION,
+                                    "role": "desktop",
+                                    "name": desktop,
+                                    "auth": "ok",
+                                    "token": issued_token,
+                                    "proof": crypto::pair_server_proof(
+                                        &base_key,
+                                        &pending.client_nonce,
+                                        &pending.server_nonce,
+                                        &pending.client_eph_b64,
+                                        &pending.server_eph_b64,
+                                    ),
+                                });
+                                if let Ok(sealed) = s2c.seal(MSG_HELLO, &accept.to_string()) {
+                                    let _ = tx.try_send(encode_frame(MSG_HELLO, seq, &sealed));
+                                }
                                 authenticated = true;
                                 my_name = device_name.clone();
-                                let issued_token = token
-                                    .clone()
-                                    .or_else(|| outcome.token.clone())
-                                    .unwrap_or_default();
-                                state.clients.lock().unwrap().insert(
+                                let shared_cipher = Arc::new(Mutex::new(s2c));
+                                recv_cipher = Some(c2s);
+                                send_cipher = Some(shared_cipher.clone());
+                                state.clients.lock().unwrap_or_else(|e| e.into_inner()).insert(
                                     id,
                                     ClientHandle {
                                         name: device_name,
                                         token: issued_token,
                                         tx: tx.clone(),
                                         close_tx: close_tx.clone(),
+                                        send_cipher: shared_cipher,
                                     },
                                 );
                                 let _ = event_tx
@@ -283,28 +380,201 @@ async fn handle_connection(
                                         name: my_name.clone(),
                                     })
                                     .await;
-                            } else {
-                                let resp = serde_json::json!({
-                                    "ver": 1,
-                                    "role": "desktop",
-                                    "name": outcome.desktop_name,
-                                    "auth": "bad_token",
-                                });
-                                let _ = tx
-                                    .try_send(encode_frame(MSG_HELLO, seq, &resp.to_string()))
-                                    .ok();
-                                tokio::time::sleep(Duration::from_millis(200)).await;
-                                break;
+                                continue;
                             }
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "bad_token",
+                            });
+                            send_plain(&tx, seq, &resp);
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                            break 'conn;
                         }
+
+                        // ---- 第一步 hello：校验协议版本 / 算法 / nonce ----
+                        let mode = hello["mode"].as_str().unwrap_or("");
+                        let enc_ok = hello["enc"].as_str() == Some(ENC_ALGO);
+                        let client_nonce = hello["nonce"].as_str().unwrap_or("");
+                        let nonce_ok = (16..=128).contains(&client_nonce.len())
+                            && client_nonce.bytes().all(|b| b.is_ascii_alphanumeric());
+                        if mode == "probe" {
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "challenge",
+                                "enc": ENC_ALGO,
+                            });
+                            send_plain(&tx, seq, &resp);
+                            continue;
+                        }
+                        let client_eph = crypto::decode_eph(hello["eph"].as_str().unwrap_or(""));
+                        if !enc_ok
+                            || !nonce_ok
+                            || client_eph.is_none()
+                            || (mode != "token" && mode != "pairing")
+                        {
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "upgrade_required",
+                                "enc": ENC_ALGO,
+                            });
+                            send_plain(&tx, seq, &resp);
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                            break 'conn;
+                        }
+                        let client_eph_bytes = client_eph.unwrap_or_default();
+                        let client_eph_b64 = crypto::encode_eph(&client_eph_bytes);
+                        if !auth.enabled() {
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "disabled",
+                            });
+                            send_plain(&tx, seq, &resp);
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                            break 'conn;
+                        }
+                        if mode == "pairing" {
+                            let Ok(server_nonce) = crypto::random_hex(16) else {
+                                break 'conn;
+                            };
+                            let Ok(server_key) = crypto::EphemeralKey::generate() else {
+                                break 'conn;
+                            };
+                            let server_eph_b64 = crypto::encode_eph(&server_key.public_key);
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "challenge",
+                                "nonce": server_nonce,
+                                "eph": server_eph_b64,
+                                "kdf": "hmac-sha256-iter",
+                                "iter": KDF_ITERATIONS,
+                                "enc": ENC_ALGO,
+                            });
+                            send_plain(&tx, seq, &resp);
+                            pending_pair = Some(PendingPair {
+                                client_nonce: client_nonce.to_string(),
+                                server_nonce,
+                                client_eph_b64,
+                                client_eph: client_eph_bytes,
+                                server_eph_b64,
+                                server_key,
+                            });
+                            continue;
+                        }
+
+                        // ---- token 重连：X25519 协商 + 校验 HMAC 证明，回发接受证明 ----
+                        let proof = hello["proof"].as_str().unwrap_or("");
+                        if let Some(token) = auth.verify_token_proof(
+                            client_nonce,
+                            &device_name,
+                            &client_eph_b64,
+                            proof,
+                        ) {
+                            let Ok(server_key) = crypto::EphemeralKey::generate() else {
+                                break 'conn;
+                            };
+                            let server_eph_b64 = crypto::encode_eph(&server_key.public_key);
+                            let Ok(shared) = server_key.agree(&client_eph_bytes) else {
+                                break 'conn;
+                            };
+                            let Ok(server_nonce) = crypto::random_hex(16) else {
+                                break 'conn;
+                            };
+                            let Some(master_key) = crypto::token_master_key(
+                                &token,
+                                client_nonce,
+                                &server_nonce,
+                                &hex::encode(&shared),
+                            ) else {
+                                break 'conn;
+                            };
+                            let (c2s, s2c) =
+                                derive_session_ciphers(&master_key, client_nonce, &server_nonce);
+                            let Some(server_proof) = crypto::token_server_proof(
+                                &token,
+                                client_nonce,
+                                &server_nonce,
+                                &client_eph_b64,
+                                &server_eph_b64,
+                            ) else {
+                                break 'conn;
+                            };
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "ok",
+                                "nonce": server_nonce,
+                                "eph": server_eph_b64,
+                                "proof": server_proof,
+                            });
+                            send_plain(&tx, seq, &resp);
+                            authenticated = true;
+                            my_name = device_name.clone();
+                            let shared_cipher = Arc::new(Mutex::new(s2c));
+                            recv_cipher = Some(c2s);
+                            send_cipher = Some(shared_cipher.clone());
+                            state.clients.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                                id,
+                                ClientHandle {
+                                    name: device_name,
+                                    token,
+                                    tx: tx.clone(),
+                                    close_tx: close_tx.clone(),
+                                    send_cipher: shared_cipher,
+                                },
+                            );
+                            let _ = event_tx
+                                .send(ServerEvent::ClientConnected {
+                                    id,
+                                    name: my_name.clone(),
+                                })
+                                .await;
+                        } else {
+                            let resp = serde_json::json!({
+                                "ver": PROTOCOL_VERSION,
+                                "role": "desktop",
+                                "name": desktop,
+                                "auth": "bad_token",
+                            });
+                            send_plain(&tx, seq, &resp);
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                            break 'conn;
+                        }
+                        continue;
+                    }
+
+                    // ---- 已鉴权：载荷必须能通过解密 + 验签（未加密/被篡改一律丢弃） ----
+                    let Some(plain_payload) = recv_cipher
+                        .as_mut()
+                        .and_then(|cipher| cipher.open(frame.msg_type, &frame.payload))
+                    else {
+                        continue;
+                    };
+                    match frame.msg_type {
                         MSG_PING => {
-                            if authenticated {
-                                seq = seq.wrapping_add(1);
-                                let _ = tx.try_send(encode_frame(MSG_PONG, seq, &frame.payload));
+                            if let Some(cipher) = send_cipher.as_ref() {
+                                if let Ok(sealed) = cipher
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .seal(MSG_PONG, &plain_payload)
+                                {
+                                    seq = seq.wrapping_add(1);
+                                    let _ = tx.try_send(encode_frame(MSG_PONG, seq, &sealed));
+                                }
                             }
                         }
-                        MSG_CMD if authenticated => {
-                            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&frame.payload)
+                        MSG_CMD => {
+                            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&plain_payload)
                             {
                                 let action = v["action"].as_str().unwrap_or_default().to_string();
                                 if action.is_empty() {
@@ -316,7 +586,7 @@ async fn handle_connection(
                                     .await;
                             }
                         }
-                        MSG_BYE => break,
+                        MSG_BYE => break 'conn,
                         _ => {}
                     }
                 }
@@ -325,7 +595,7 @@ async fn handle_connection(
     }
 
     // 清理：从已鉴权集合移除并上报断开
-    let removed = state.clients.lock().unwrap().remove(&id);
+    let removed = state.clients.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     if authenticated {
         let _ = event_tx
             .send(ServerEvent::ClientDisconnected {
@@ -343,149 +613,5 @@ async fn handle_connection(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::control_channel::protocol::{FrameDecoder, MSG_HELLO};
-
-    /// 阶段 1 桩：任意 hello 均通过。
-    struct AcceptAll;
-
-    impl HelloAuth for AcceptAll {
-        fn authenticate(
-            &self,
-            _device_name: &str,
-            _token: Option<&str>,
-            _pairing_code: Option<&str>,
-        ) -> AuthOutcome {
-            AuthOutcome {
-                ok: true,
-                desktop_name: "TEST-DESKTOP".to_string(),
-                token: Some("newtoken".to_string()),
-            }
-        }
-    }
-
-    fn hello_frame(token: Option<&str>) -> Vec<u8> {
-        let mut payload = serde_json::json!({
-            "ver": 1,
-            "role": "remote",
-            "name": "测试手机",
-        });
-        match token {
-            Some(t) => payload["token"] = serde_json::json!(t),
-            None => payload["pairing_code"] = serde_json::json!("123456"),
-        }
-        encode_frame(MSG_HELLO, 1, &payload.to_string())
-    }
-
-    #[tokio::test]
-    async fn handshake_cmd_and_broadcast_roundtrip() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (event_tx, mut event_rx) = mpsc::channel(16);
-        let guard = serve(listener, Arc::new(AcceptAll), event_tx).await;
-        let port = guard.port;
-
-        let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        client.write_all(&hello_frame(None)).await.unwrap();
-
-        // 读到 auth ok 响应
-        let mut dec = FrameDecoder::new();
-        let hello_resp = loop {
-            let mut buf = [0u8; 4096];
-            let n = client.read(&mut buf).await.unwrap();
-            assert!(n > 0, "connection closed during handshake");
-            let frames = dec.feed(&buf[..n]);
-            if let Some(f) = frames
-                .iter()
-                .find(|f| f.msg_type == MSG_HELLO)
-            {
-                break f.clone();
-            }
-        };
-        let resp: serde_json::Value = serde_json::from_str(&hello_resp.payload).unwrap();
-        assert_eq!(resp["auth"], "ok");
-        assert_eq!(resp["name"], "TEST-DESKTOP");
-        assert_eq!(resp["token"], "newtoken");
-
-        // server 侧确认连接事件
-        let evt = event_rx.recv().await.unwrap();
-        assert!(matches!(evt, ServerEvent::ClientConnected { .. }));
-
-        // 发 cmd 指令
-        let cmd = encode_frame(
-            MSG_CMD,
-            2,
-            r#"{"action":"seek","arg":{"pos":30.5}}"#,
-        );
-        client.write_all(&cmd).await.unwrap();
-        let evt = event_rx.recv().await.unwrap();
-        match evt {
-            ServerEvent::Command { action, arg, .. } => {
-                assert_eq!(action, "seek");
-                assert_eq!(arg["pos"], 30.5);
-            }
-            other => panic!("expected command, got {other:?}"),
-        }
-
-        // 广播状态帧 → client 收到
-        guard.broadcast(super::super::protocol::MSG_STATE, r#"{"isPlaying":true}"#);
-        let state_frame = loop {
-            let mut buf = [0u8; 4096];
-            let n = client.read(&mut buf).await.unwrap();
-            assert!(n > 0);
-            let frames = dec.feed(&buf[..n]);
-            if let Some(f) = frames.into_iter().find(|f| f.msg_type == super::super::protocol::MSG_STATE) {
-                break f;
-            }
-        };
-        assert_eq!(state_frame.payload, r#"{"isPlaying":true}"#);
-
-        // bye 断开 → server 上报
-        client
-            .write_all(&encode_frame(MSG_BYE, 3, "{}"))
-            .await
-            .unwrap();
-        drop(client);
-        let evt = event_rx.recv().await.unwrap();
-        assert!(matches!(evt, ServerEvent::ClientDisconnected { .. }));
-    }
-
-    #[tokio::test]
-    async fn bad_auth_gets_rejected() {
-        struct RejectAll;
-        impl HelloAuth for RejectAll {
-            fn authenticate(
-                &self,
-                _d: &str,
-                _t: Option<&str>,
-                _p: Option<&str>,
-            ) -> AuthOutcome {
-                AuthOutcome {
-                    ok: false,
-                    desktop_name: "TEST".to_string(),
-                    token: None,
-                }
-            }
-        }
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (event_tx, _event_rx) = mpsc::channel(16);
-        let guard = serve(listener, Arc::new(RejectAll), event_tx).await;
-
-        let mut client = TcpStream::connect(("127.0.0.1", guard.port)).await.unwrap();
-        client.write_all(&hello_frame(None)).await.unwrap();
-        let mut dec = FrameDecoder::new();
-        loop {
-            let mut buf = [0u8; 4096];
-            let n = client.read(&mut buf).await.unwrap();
-            let frames = dec.feed(&buf[..n]);
-            if let Some(f) = frames.iter().find(|f| f.msg_type == MSG_HELLO) {
-                let resp: serde_json::Value = serde_json::from_str(&f.payload).unwrap();
-                assert_eq!(resp["auth"], "bad_token");
-                break;
-            }
-        }
-        // server 随后断开连接
-        let mut buf = [0u8; 64];
-        assert_eq!(client.read(&mut buf).await.unwrap_or(0), 0);
-    }
-}
+#[path = "server_tests.rs"]
+mod tests;

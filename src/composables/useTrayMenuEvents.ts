@@ -101,8 +101,6 @@ const openTrayWindow = async (): Promise<WebviewWindow> => {
         while (Date.now() < deadline && (await findTrayWindow())) {
             await new Promise((resolve) => window.setTimeout(resolve, 50));
         }
-        if (await findTrayWindow()) {
-        }
     }
 
     if (lease.creation) {

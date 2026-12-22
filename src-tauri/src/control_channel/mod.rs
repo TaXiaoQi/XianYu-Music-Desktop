@@ -4,6 +4,7 @@
 // 播放状态经 command 推回广播）。
 
 pub mod commands;
+pub mod crypto;
 pub mod discovery;
 pub mod pairing;
 pub mod protocol;
@@ -49,7 +50,7 @@ impl ControlCore {
     /// 注入鉴权策略（测试钩子；生产路径使用 init_pairing 注入 PairingManager）。
     #[allow(dead_code)] // 预留测试钩子，当前测试直接走 PairingManager
     pub fn set_auth(&self, auth: Arc<dyn server::HelloAuth>) {
-        *CUSTOM_AUTH.lock().unwrap() = Some(auth);
+        *CUSTOM_AUTH.lock().unwrap_or_else(|e| e.into_inner()) = Some(auth);
     }
 
     /// 初始化配对管理器（幂等；须在 ensure_started 前调用）。
@@ -74,7 +75,7 @@ impl ControlCore {
         let (event_tx, event_rx) = mpsc::channel::<ServerEvent>(64);
         let auth: Arc<dyn server::HelloAuth> = match self.pairing() {
             Some(pm) => pm.clone(),
-            None => match CUSTOM_AUTH.lock().unwrap().clone() {
+            None => match CUSTOM_AUTH.lock().unwrap_or_else(|e| e.into_inner()).clone() {
                 Some(a) => a,
                 None => Arc::new(OpenStub),
             },
@@ -92,7 +93,7 @@ impl ControlCore {
         let listener = bound.ok_or_else(|| "9979-9983 端口均被占用".to_string())?;
         let guard = Arc::new(server::serve(listener, auth, event_tx).await);
         self.port.store(guard.port as u64, Ordering::SeqCst);
-        *self.guard.lock().unwrap() = Some(guard);
+        *self.guard.lock().unwrap_or_else(|e| e.into_inner()) = Some(guard);
         *self.event_rx.lock().await = Some(event_rx);
         self.ensure_advertising();
         Ok(self.port.load(Ordering::SeqCst) as u16)
@@ -118,9 +119,9 @@ impl ControlCore {
             name: pairing::desktop_name(),
         };
         let slot = self.advertiser.clone();
-        crate::dlna::spawn::spawn_persistent(async move {
+        let _ = crate::dlna::spawn::spawn_persistent(async move {
             match discovery::ControlAdvertiser::start(cfg).await {
-                Ok(a) => *slot.lock().unwrap() = Some(a),
+                Ok(a) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(a),
                 Err(e) => eprintln!("[control] SSDP advertise failed: {e}"),
             }
         });
@@ -135,7 +136,7 @@ impl ControlCore {
     /// 停止 SSDP 通告。
     pub fn stop_advertising(&self) {
         self.adv_running.store(false, Ordering::SeqCst);
-        if let Some(a) = self.advertiser.lock().unwrap().take() {
+        if let Some(a) = self.advertiser.lock().unwrap_or_else(|e| e.into_inner()).take() {
             a.stop();
         }
     }
@@ -146,7 +147,7 @@ impl ControlCore {
 
     /// 广播一帧给所有已鉴权 client。
     pub fn broadcast(&self, msg_type: u8, payload: &str) {
-        if let Some(g) = self.guard.lock().unwrap().as_ref() {
+        if let Some(g) = self.guard.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             g.broadcast(msg_type, payload);
         }
     }
@@ -175,19 +176,19 @@ impl ControlCore {
     /// 按 client id 踢出（设置页设备管理预留接口）。
     #[allow(dead_code)]
     pub fn kick_client(&self, id: u64) {
-        if let Some(g) = self.guard.lock().unwrap().as_ref() {
+        if let Some(g) = self.guard.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             g.kick(id);
         }
     }
 
     pub fn kick_by_token(&self, token: &str) {
-        if let Some(g) = self.guard.lock().unwrap().as_ref() {
+        if let Some(g) = self.guard.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             g.kick_by_token(token);
         }
     }
 
     pub fn kick_all(&self) {
-        if let Some(g) = self.guard.lock().unwrap().as_ref() {
+        if let Some(g) = self.guard.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             g.kick_all();
         }
     }
@@ -200,21 +201,35 @@ impl ControlCore {
 
 static CUSTOM_AUTH: Mutex<Option<Arc<dyn server::HelloAuth>>> = Mutex::new(None);
 
-/// 阶段 1 无鉴权桩：仅用于独立验证；生产路径使用 PairingManager。
+/// 未注入配对管理器时的兜底：fail-closed 拒绝所有鉴权（仅测试绑定端口用）。
 struct OpenStub;
 
 impl server::HelloAuth for OpenStub {
-    fn authenticate(
+    fn enabled(&self) -> bool {
+        false
+    }
+
+    fn verify_token_proof(
         &self,
-        device_name: &str,
-        _token: Option<&str>,
-        _pairing_code: Option<&str>,
-    ) -> server::AuthOutcome {
-        server::AuthOutcome {
-            ok: true,
-            desktop_name: device_name.to_string(),
-            token: None,
-        }
+        _client_nonce: &str,
+        _device_name: &str,
+        _client_eph_b64: &str,
+        _proof: &str,
+    ) -> Option<String> {
+        None
+    }
+
+    fn verify_pairing_proof(
+        &self,
+        _client_nonce: &str,
+        _server_nonce: &str,
+        _client_eph_b64: &str,
+        _server_eph_b64: &str,
+        _shared_secret_hex: &str,
+        _device_name: &str,
+        _proof: &str,
+    ) -> Option<(String, Vec<u8>)> {
+        None
     }
 }
 

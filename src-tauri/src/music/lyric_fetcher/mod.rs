@@ -10,6 +10,5 @@ mod netease;
 mod orchestrator;
 mod qq;
 
-pub(crate) use common::decode_html_entities;
 pub use orchestrator::fetch_lyric_from_source;
 pub use qq::decrypt_plugin_lyric;

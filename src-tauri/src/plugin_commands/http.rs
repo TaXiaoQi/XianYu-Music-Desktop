@@ -22,56 +22,18 @@ pub struct PluginHttpBinaryResponse {
     pub body_base64: String,
 }
 
-fn validate_plugin_http_url(url: &str) -> Result<(), String> {
-    let parsed = reqwest::Url::parse(url).map_err(|e| format!("URL 格式非法: {e}"))?;
-    let scheme = parsed.scheme();
-    if scheme != "http" && scheme != "https" {
-        return Err(format!("仅允许 http/https 协议，当前: {scheme}"));
-    }
-    let host = parsed.host_str().unwrap_or("").to_lowercase();
-    if host.is_empty() {
-        return Err("URL 缺少主机名".to_string());
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("URL 不得包含用户凭据".to_string());
-    }
-    if host == "localhost"
-        || host.ends_with(".localhost")
-        || host.ends_with(".local")
-        || host.ends_with(".internal")
-    {
-        return Err(format!("禁止访问内网地址: {host}"));
-    }
-    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        let blocked = match ip {
-            std::net::IpAddr::V4(v4) => {
-                v4.is_loopback()
-                    || v4.is_private()
-                    || v4.is_link_local()
-                    || v4.is_unspecified()
-                    || v4.is_multicast()
-            }
-            std::net::IpAddr::V6(v6) => {
-                v6.is_loopback() || v6.is_unique_local() || v6.is_unspecified() || v6.is_multicast()
-            }
-        };
-        if blocked {
-            return Err(format!("禁止访问内网/保留地址: {host}"));
-        }
-    }
-    Ok(())
+/// 插件 HTTP 出站统一走共享 Core 的 SSRF 校验（含 DNS 解析检查与 fake-ip 兼容），
+/// 不再在本文件维护第二份白/黑名单实现。
+async fn validate_plugin_http_url(url: &str) -> Result<(), String> {
+    crate::security::ssrf::validate_outbound_url(url)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
-fn plugin_ssrf_redirect_policy(redirect_limit: usize) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() > redirect_limit {
-            return attempt.stop();
-        }
-        if validate_plugin_http_url(attempt.url().as_str()).is_ok() {
-            attempt.follow()
-        } else {
-            attempt.error(std::io::Error::other("重定向目标被安全策略禁止"))
-        }
+fn plugin_ssrf_redirect_policy(redirect_limit: u32) -> reqwest::redirect::Policy {
+    crate::security::ssrf::limited_redirect_policy(redirect_limit as usize, |target| {
+        crate::security::ssrf::redirect_target_allowed(target)
     })
 }
 
@@ -107,7 +69,7 @@ fn cached_plugin_http_client(
         }
     }
     let mut builder = crate::netproxy::client_builder()
-        .redirect(plugin_ssrf_redirect_policy(redirect_limit as usize))
+        .redirect(plugin_ssrf_redirect_policy(redirect_limit))
         .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
     if compression {
@@ -132,7 +94,9 @@ pub async fn plugin_http_request(
     timeout: Option<u64>,
     follow: Option<u32>,
 ) -> Result<PluginHttpResponse, CommandError> {
-    validate_plugin_http_url(&url).map_err(CommandError::invalid_argument)?;
+    validate_plugin_http_url(&url)
+        .await
+        .map_err(CommandError::invalid_argument)?;
     let method = reqwest::Method::from_bytes(method.trim().as_bytes())
         .map_err(|error| CommandError::invalid_argument(error.to_string()))?;
 
@@ -173,7 +137,10 @@ pub async fn plugin_http_request(
             match response.chunk().await {
                 Ok(Some(chunk)) => {
                     if buf.len() + chunk.len() > MAX_BODY_SIZE {
-                        break;
+                        return Err(CommandError::invalid_argument(format!(
+                            "响应体超过大小上限（{} 字节）",
+                            MAX_BODY_SIZE
+                        )));
                     }
                     buf.extend_from_slice(&chunk);
                 }
@@ -203,12 +170,19 @@ pub async fn plugin_http_request_binary(
 ) -> Result<PluginHttpBinaryResponse, CommandError> {
     use base64::{engine::general_purpose, Engine as _};
 
-    validate_plugin_http_url(&url).map_err(CommandError::invalid_argument)?;
+    validate_plugin_http_url(&url)
+        .await
+        .map_err(CommandError::invalid_argument)?;
     let method = reqwest::Method::from_bytes(method.trim().as_bytes())
         .map_err(|error| CommandError::invalid_argument(error.to_string()))?;
 
     let redirect_limit = follow.unwrap_or(10);
-    let client = cached_plugin_http_client(Some(timeout.unwrap_or(30)), redirect_limit, false)?;
+    let timeout_secs = timeout.unwrap_or(30);
+    let client = cached_plugin_http_client(
+        if timeout_secs == 0 { None } else { Some(timeout_secs) },
+        redirect_limit,
+        false,
+    )?;
 
     let mut request = client.request(method, &url);
     if let Some(headers) = headers {
@@ -239,7 +213,10 @@ pub async fn plugin_http_request_binary(
             match response.chunk().await {
                 Ok(Some(chunk)) => {
                     if buf.len() + chunk.len() > MAX_BODY_SIZE {
-                        break;
+                        return Err(CommandError::invalid_argument(format!(
+                            "响应体超过大小上限（{} 字节）",
+                            MAX_BODY_SIZE
+                        )));
                     }
                     buf.extend_from_slice(&chunk);
                 }

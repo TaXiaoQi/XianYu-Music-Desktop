@@ -74,10 +74,17 @@ const readStoredEntries = (): ApplicationLogEntry[] => {
 
 export const filterLogEntriesForRetention = (
     source: readonly ApplicationLogEntry[],
-    _retentionDays: number,
-    _now = Date.now(),
+    retentionDays: number,
+    now = Date.now(),
 ) => {
-    let result = source.slice(-MAX_LOG_ENTRIES);
+    const days =
+        Number.isFinite(retentionDays) && retentionDays > 0
+            ? retentionDays
+            : defaultConfig.retentionDays;
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    let result = source
+        .filter((entry) => entry.timestamp >= cutoff)
+        .slice(-MAX_LOG_ENTRIES);
     const errorEntries = result.filter((e) => e.level === "error");
     if (errorEntries.length > MAX_ERROR_LOG_ENTRIES) {
         const oldestErrorIdsToRemove = new Set(
@@ -177,7 +184,10 @@ export function configureApplicationLogger(config: LogSettings) {
         minimumLevel: isLogLevel(config.minimumLevel)
             ? config.minimumLevel
             : defaultConfig.minimumLevel,
-        retentionDays: 1,
+        retentionDays:
+            Number.isFinite(config.retentionDays) && config.retentionDays > 0
+                ? config.retentionDays
+                : defaultConfig.retentionDays,
         autoAnalyze: Boolean(config.autoAnalyze),
     };
     logEntries.value = filterLogEntriesForRetention(

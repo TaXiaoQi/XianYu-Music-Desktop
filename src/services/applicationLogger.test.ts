@@ -24,21 +24,20 @@ const createEntry = (
 });
 
 describe("application logger", () => {
-    it("keeps entries within the count-based retention limits (last 200 total, last 10 errors)", () => {
+    it("drops entries older than the configured retention days and keeps recent ones", () => {
         const now = Date.UTC(2026, 7, 2, 12, 0, 0);
-        const startOfToday = new Date(now);
-        startOfToday.setHours(0, 0, 0, 0);
-        const cutoff = startOfToday.getTime();
-
+        const hour = 60 * 60 * 1000;
         const entries = [
-            createEntry("info", cutoff - 2 * 60 * 60 * 1000), // 前一天 22:00
-            createEntry("warn", cutoff + 6 * 60 * 60 * 1000),
+            createEntry("info", now - 30 * hour), // 超过 1 天保留期
+            createEntry("warn", now - 2 * hour),
         ];
 
-        expect(filterLogEntriesForRetention(entries, 1, now)).toEqual([
-            entries[0],
-            entries[1],
-        ]);
+        // 默认 1 天保留期：30 小时前的记录被清理
+        expect(filterLogEntriesForRetention(entries, 1, now)).toEqual([entries[1]]);
+        // 保留期调到 3 天后两条都保留
+        expect(filterLogEntriesForRetention(entries, 3, now)).toEqual(entries);
+        // 非法保留期回退默认值 1 天
+        expect(filterLogEntriesForRetention(entries, 0, now)).toEqual([entries[1]]);
     });
 
     it("classifies errors as critical and identifies their main feature category", () => {

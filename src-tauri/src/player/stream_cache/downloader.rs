@@ -632,7 +632,7 @@ fn send_audio_request(
     if let Some(rest) = url.strip_prefix("http://") {
         let https_url = format!("https://{rest}");
         let skip_probe = registrable_audio_domain(url)
-            .map(|d| http_only_audio_domains().lock().unwrap().contains(&d))
+            .map(|d| http_only_audio_domains().lock().unwrap_or_else(|e| e.into_inner()).contains(&d))
             .unwrap_or(false);
         if !skip_probe {
             let probe_ok = if let Ok(probe) = crate::netproxy::blocking_client_builder()
@@ -673,7 +673,7 @@ fn send_audio_request(
             };
             if !probe_ok {
                 if let Some(d) = registrable_audio_domain(url) {
-                    http_only_audio_domains().lock().unwrap().insert(d);
+                    http_only_audio_domains().lock().unwrap_or_else(|e| e.into_inner()).insert(d);
                 }
             }
         }

@@ -7,7 +7,7 @@
 //   re-export，消费方路径与签名保持不变。
 
 use core::time::Duration;
-pub use xianyu_core::player::equalizer::{BANDS, EqualizerHandle, EqualizerSettings};
+pub use xianyu_core::player::equalizer::{EqualizerHandle, EqualizerSettings};
 use xianyu_core::player::equalizer as core_eq;
 
 use rodio::source::SeekError;

@@ -47,10 +47,17 @@ pub fn host_linuxapi_encrypt(payload: String) -> String {
 
 #[tauri::command]
 pub fn host_weapi_encrypt(payload: String) -> WeapiResult {
-    let (params, enc_sec_key) = weapi_encrypt(&payload);
-    WeapiResult {
-        params,
-        enc_sec_key,
+    // Core 的 weapi_encrypt 改为返回 Result（随机密钥生成失败时不再 panic）；
+    // 极端失败下返回空串，由调用方按加密失败处理，保持命令返回形状不变。
+    match weapi_encrypt(&payload) {
+        Ok((params, enc_sec_key)) => WeapiResult {
+            params,
+            enc_sec_key,
+        },
+        Err(_) => WeapiResult {
+            params: String::new(),
+            enc_sec_key: String::new(),
+        },
     }
 }
 

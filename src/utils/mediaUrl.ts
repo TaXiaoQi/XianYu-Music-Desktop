@@ -45,7 +45,7 @@ export const sanitizeMediaUrl = (raw: unknown): string => {
         return "";
     }
 
-    let url = stripTrailingDirty(raw.substring(start));
+    const url = stripTrailingDirty(raw.substring(start));
 
     if (!url) return "";
 

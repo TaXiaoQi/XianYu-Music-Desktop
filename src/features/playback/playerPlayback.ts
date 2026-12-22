@@ -13,6 +13,10 @@ import {useRenderingPower} from '../../composables/renderingPower';
 import {useToast} from '../../composables/toast';
 import {listen} from '@tauri-apps/api/event';
 import {reportUserBehavior} from '../../services/domain/usageStats';
+import {
+  trackDailyRecommendPlaybackFinish,
+  trackDailyRecommendPlaybackPlay,
+} from '../../services/domain/dailyRecommendEvents';
 import {useAuthStore} from '../auth/store';
 import {preloadAmlLyricPlayer} from '../../components/player/amlLyricPlayerLoader';
 import {sanitizeMediaUrl} from '../../utils/mediaUrl';
@@ -301,6 +305,20 @@ export const createPlayerPlayback = ({
     isCurrentRequest: (nextSong, requestId) => requestId === requestState.getPlayRequestId() && currentSong.value?.path === nextSong.path,
   });
 
+  // 日推 finish 埋点：优先使用实时播放位置（交叉淡入提前切换时不会多算到整首时长），
+  // 位置不可用时回退整首时长；trackDailyRecommendPlaybackFinish 内部会按 duration 截断。
+  const finishCurrentDailySong = () => {
+    const endedSong = currentSong.value;
+    if (!endedSong) return;
+    const duration = endedSong.duration || 0;
+    const position = currentTime.value > 0 ? currentTime.value : duration;
+    trackDailyRecommendPlaybackFinish(endedSong, position, duration);
+  };
+  const finishAndAutoNext = () => {
+    finishCurrentDailySong();
+    handleAutoNext();
+  };
+
   playbackRuntimeController = createPlaybackRuntime({
     currentSong,
     currentTime,
@@ -323,7 +341,7 @@ export const createPlayerPlayback = ({
     getPreviewDetectedPath,
     setPreviewDetectedPath,
     onPreviewDetected: handlePreviewClipDetected,
-    onAutoNext: handleAutoNext,
+    onAutoNext: finishAndAutoNext,
     isGaplessPending: () => gaplessQueue.isGaplessPending(),
     onGaplessStuck: () => { gaplessQueue.setPendingGapless(null); },
     getAbLoop: () => abLoopStore.activeRange(),
@@ -372,10 +390,14 @@ export const createPlayerPlayback = ({
     gaplessQueue.setPendingGapless(null);
     if (!pending) {
       // 预拼接状态丢失（如交叉中途 seek 作废后槽位残留再拼接）：按普通自动切歌对齐
-      handleAutoNext();
+      // （同样先记 finish，避免已播完的歌被下一首的 playSong 误记成 skip）
+      finishAndAutoNext();
       return;
     }
     const spliced = pending.song;
+    if (currentSong.value && currentSong.value.path !== spliced.path) {
+      finishCurrentDailySong();
+    }
     advanceQueueForSplicedSong?.(spliced, pending.source);
     requestState.setOnlineStreamFailureCtx(null);
 
@@ -394,6 +416,7 @@ export const createPlayerPlayback = ({
     scheduleAddToHistory(spliced);
     reanchorPlaybackClock(0);
     resetPlaybackProgressTracking();
+    trackDailyRecommendPlaybackPlay(spliced, 0);
     void loadLyrics();
 
     const coverLookupPath = spliced.cue_source_path || spliced.path;

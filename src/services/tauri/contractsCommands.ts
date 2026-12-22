@@ -1012,7 +1012,10 @@ export interface TauriCommandMap {
   };
   // ============ 更新检查 ============
   check_update_by_rust: { payload: { owner: string; repo: string }; response: string };
-  download_update_file: { payload: { url: string }; response: string };
+  download_update_file: {
+    payload: { url: string; expectedSha256?: string | null };
+    response: string;
+  };
   run_installer: { payload: { path: string }; response: void };
   is_store_build: { payload: undefined; response: boolean };
   // ============ 应用生命周期 ============

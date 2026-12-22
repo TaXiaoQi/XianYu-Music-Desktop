@@ -44,6 +44,7 @@ const buildQueueHarness = () => {
     const runtimeStopper = vi.fn();
     let queue!: ReturnType<typeof createPlayerQueue>;
 
+    // eslint-disable-next-line prefer-const -- 选项回调在初始化完成后才读取 queue
     queue = createPlayerQueue({
         playSong: (song, options) => {
             queue.handleBeforePlay(song, options);

@@ -1,13 +1,16 @@
-// 控制通道帧协议：与移动端腕表链路（XianYu-Music-Mobile lib/src/watch_link/protocol.dart）
+// 控制通道帧协议：与移动端（XianYu-Music-Mobile lib/src/watch_link/protocol.dart）
 // 逐字节同构的 Rust 复刻，仅实现本通道实际用到的能力：
 // - 编码：单帧（本通道各帧均 <4KB，无 chunk 分片需求）
 // - 解码：magic 重同步 + CRC 校验 + chunk 跳过 + 未知类型跳过
+// - v3：握手阶段明文（只含 nonce/HMAC 证明，不含 token/配对码），
+//   鉴权通过后所有业务帧载荷为加密信封 {"e":"base64(iv||ct||hmac)"}（见 crypto.rs）
 // 帧布局：magic[0..4] + ver@4 + type@5 + seq:u16BE@6 + len:u32BE@8 + crc16:u16BE@12 + payload。
 // CRC16-CCITT-FALSE（初值 0xFFFF、多项式 0x1021、MSB-first），
 // 计算范围为 frame[4..末尾] 且 crc 字段自身两字节置零（与 Dart 编/解码两侧一致）。
 
 pub const FRAME_MAGIC: [u8; 4] = [0x58, 0x59, 0x57, 0x31]; // "XYW1"
-pub const PROTOCOL_VERSION: u8 = 1;
+/// v4：X25519 临时密钥交换 + HMAC 证明 + 会话加密（带防重放计数器），不再明文传 token/配对码。
+pub const PROTOCOL_VERSION: u8 = 4;
 pub const HEADER_BYTES: usize = 14;
 pub const MAX_PAYLOAD_BYTES: usize = 4 * 1024;
 

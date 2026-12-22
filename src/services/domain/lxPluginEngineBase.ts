@@ -27,7 +27,7 @@ export const _sandboxedPlugins: Set<string> = _g.__lxSandboxedPlugins;
 
 // ==================== 日志 ====================
 
-let _logCallback: ((msg: string) => void) | null = null;
+const _logCallback: ((msg: string) => void) | null = null;
 
 export function log(msg: string) {
   try { if (_logCallback) { _logCallback(msg); } } catch { /* ignore */ }
