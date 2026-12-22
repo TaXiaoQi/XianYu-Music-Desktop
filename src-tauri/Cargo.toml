@@ -100,7 +100,6 @@ flate2 = "1"
 url = "2"
 getrandom = "0.3"
 num-bigint = "0.4"
-rquickjs = { version = "0.12", features = ["futures", "parallel"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "rand_core"] }
 # DLNA 双向投屏（dlna/ 模块，双端同步一份代码）
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }

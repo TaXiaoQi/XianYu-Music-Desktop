@@ -1,12 +1,24 @@
-use super::store::CookieEntry;
-use super::{EngineCallResult, EngineLoadResult, PluginEngine, PluginEventEmitter};
 use std::collections::HashMap;
 use std::sync::Arc;
+
 use tauri::Manager;
 use xianyu_core::error::CommandError;
+use xianyu_core::plugin_host::{
+    CookieEntry, EngineCallResult, EngineLoadResult, HttpClientFactory, PluginEngine,
+};
 
 pub struct PluginEngineState {
     pub engine: PluginEngine,
+}
+
+fn emit_lx_update_alerts(app: &tauri::AppHandle, alerts: &Option<Vec<serde_json::Value>>) {
+    use tauri::Emitter;
+    let Some(items) = alerts else {
+        return;
+    };
+    for payload in items {
+        let _ = app.emit("plugin-lx-update-alert", payload.clone());
+    }
 }
 
 pub fn init_engine_state(app: &tauri::AppHandle) -> PluginEngineState {
@@ -15,45 +27,69 @@ pub fn init_engine_state(app: &tauri::AppHandle) -> PluginEngineState {
         .app_data_dir()
         .ok()
         .map(|dir| dir.join("plugin_host_store.json"));
-    // LX 插件 updateAlert 自报更新 → 经 Tauri 事件推给前端弹窗展示
-    let app_handle = app.clone();
-    let emitter: PluginEventEmitter = Arc::new(move |event, payload| {
-        use tauri::Emitter;
-        let _ = app_handle.emit(event, payload);
+    // 桌面端注入系统代理 client builder，同时保留 SSRF 逐跳校验 + DNS pinning。
+    let factory: HttpClientFactory = Arc::new(|redirect_limit| {
+        let policy = if redirect_limit == 0 {
+            reqwest::redirect::Policy::none()
+        } else {
+            crate::security::ssrf::limited_redirect_policy(
+                redirect_limit,
+                crate::security::ssrf::redirect_target_allowed,
+            )
+        };
+        crate::netproxy::client_builder()
+            .redirect(policy)
+            .dns_resolver(crate::security::ssrf::pinned_dns_resolver())
+            .gzip(true)
+            .brotli(true)
+            .deflate(true)
+            .user_agent(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+                 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            )
+            .build()
+            .map_err(|e| e.to_string())
     });
     PluginEngineState {
-        engine: PluginEngine::with_emitter(store_path, Some(emitter)),
+        engine: PluginEngine::with_http_factory(store_path, Some(factory)),
     }
 }
 
 #[tauri::command]
 pub async fn plugin_engine_load_musicfree(
+    app: tauri::AppHandle,
     state: tauri::State<'_, PluginEngineState>,
     plugin_id: String,
     script: String,
     user_vars_json: String,
 ) -> Result<EngineLoadResult, CommandError> {
-    Ok(state
+    let result = state
         .engine
         .load_musicfree(&plugin_id, &script, &user_vars_json)
-        .await)
+        .await;
+    emit_lx_update_alerts(&app, &result.lx_update_alerts);
+    Ok(result)
 }
 
 #[tauri::command]
 pub async fn plugin_engine_load_lx(
+    app: tauri::AppHandle,
     state: tauri::State<'_, PluginEngineState>,
     plugin_id: String,
     script: String,
     script_info_json: String,
 ) -> Result<EngineLoadResult, CommandError> {
-    Ok(state
+    let result = state
         .engine
         .load_lx(&plugin_id, &script, &script_info_json)
-        .await)
+        .await;
+    emit_lx_update_alerts(&app, &result.lx_update_alerts);
+    Ok(result)
 }
 
 #[tauri::command]
 pub async fn plugin_engine_call(
+    app: tauri::AppHandle,
     state: tauri::State<'_, PluginEngineState>,
     plugin_id: String,
     method: String,
@@ -61,7 +97,7 @@ pub async fn plugin_engine_call(
     user_vars_json: Option<String>,
     timeout_ms: u64,
 ) -> Result<EngineCallResult, CommandError> {
-    Ok(state
+    let result = state
         .engine
         .call(
             &plugin_id,
@@ -70,7 +106,9 @@ pub async fn plugin_engine_call(
             user_vars_json.as_deref(),
             timeout_ms,
         )
-        .await)
+        .await;
+    emit_lx_update_alerts(&app, &result.lx_update_alerts);
+    Ok(result)
 }
 
 #[tauri::command]

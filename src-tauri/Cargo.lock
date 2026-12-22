@@ -7899,7 +7899,6 @@ dependencies = [
  "rayon",
  "regex",
  "reqwest 0.12.28",
- "rquickjs",
  "rubato",
  "rusqlite",
  "rustfft",
@@ -7922,6 +7921,7 @@ dependencies = [
  "walkdir",
  "wavicle",
  "windows-sys 0.59.0",
+ "xy-net-guard",
  "xy-plugin-host",
 ]
 
@@ -7963,7 +7963,6 @@ dependencies = [
  "reqwest 0.12.28",
  "ring",
  "rodio",
- "rquickjs",
  "rusqlite",
  "rustfft",
  "serde",
@@ -8011,6 +8010,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
+name = "xy-net-guard"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "xy-plugin-host"
 version = "0.1.0"
 dependencies = [
@@ -8025,6 +8034,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+ "xy-net-guard",
 ]
 
 [[package]]
