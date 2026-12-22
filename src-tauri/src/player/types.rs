@@ -17,59 +17,10 @@ use std::sync::{
 };
 use core::time::Duration;
 
-/// 可视化频段数量。
-pub const VISUALIZER_BAND_COUNT: usize = 48; // 与频谱分析约定一致
-/// 可视化窗口长度（采样数）。
-pub const VISUALIZER_WINDOW_SIZE: usize = 2048; // FFT 窗尺寸
-
-/// 最近采样的环形窗：音频线程负责写，UI 侧读取快照。
-pub struct SharedVisualizer { // SharedVisualizer
-  cells: Vec<AtomicU32>,
-  pub cursor: AtomicU64, // 全局写入游标，单调递增
-}
-
-impl SharedVisualizer { // SharedVisualizer
-  pub fn new() -> Self {
-    let mut cells = Vec::new();
-    cells.resize_with(VISUALIZER_WINDOW_SIZE, || AtomicU32::new(0.0_f32.to_bits()));
-    Self {
-      cells,
-      cursor: AtomicU64::new(0),
-    }
-  }
-
-  /// 清空环形窗并把写入游标归零。
-  pub fn reset(&self) {
-    for cell in &self.cells {
-      cell.store(0.0_f32.to_bits(), Ordering::Relaxed);
-    }
-    self.cursor.store(0, Ordering::Relaxed);
-  }
-
-  /// 追加一个采样：先限幅到 [-1,1] 再按位存入，游标单调递增。
-  pub fn push_sample(&self, sample: f32) {
-    let slot = (self.cursor.fetch_add(1, Ordering::Relaxed) as usize) % VISUALIZER_WINDOW_SIZE;
-    self.cells[slot].store(sample.clamp(-1.0, 1.0).to_bits(), Ordering::Relaxed);
-  }
-
-  /// 按时间先后导出窗口内容；不足窗口的部分在队首补零。
-  pub fn snapshot(&self) -> Vec<f32> {
-    let written = self.cursor.load(Ordering::Relaxed) as usize;
-    let valid = written.min(VISUALIZER_WINDOW_SIZE);
-
-    let mut out = vec![0.0_f32; VISUALIZER_WINDOW_SIZE - valid];
-    for offset in 0..valid {
-      let ring = if written < VISUALIZER_WINDOW_SIZE {
-        offset
-      } else {
-        (written + offset) % VISUALIZER_WINDOW_SIZE
-      };
-      out.push(f32::from_bits(self.cells[ring].load(Ordering::Relaxed)));
-    }
-
-    out
-  }
-}
+// 可视化环形窗统一在共享 core（xianyu_core::player::types）。
+pub use xianyu_core::player::types::{
+  SharedVisualizer, VISUALIZER_BAND_COUNT, VISUALIZER_WINDOW_SIZE,
+};
 
 /// 计时包装源：统计已播采样数，并按帧把声道均值喂给可视化窗。
 pub struct TimedSource<S> { // TimedSource

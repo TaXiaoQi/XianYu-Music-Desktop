@@ -1,7 +1,7 @@
 // 远程音频缓存：缓存预算、LRU 淘汰、播放源决策与下载统一在共享 core
 // （xianyu_core::remote::cache）；桌面端只保留 Tauri 路径解析与进度事件适配。
 
-use super::types::{RemoteCacheUsage, RemoteDownloadProgress, RemoteSourceCredentials};
+use super::types::{RemoteCacheUsage, RemoteDownloadProgress};
 use crate::database::DbState;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -75,49 +75,6 @@ pub(crate) fn remote_playback_source(
         .map_err(|e| e.to_string())
 }
 
-/// 缓存远程文件（带进度事件、重试与 5 GiB LRU 预算）。
-pub(crate) async fn cache_remote_file(
-    app: &AppHandle,
-    source: &RemoteSourceCredentials,
-    remote_path: &str,
-    remote_uri: &str,
-    etag: Option<&str>,
-) -> Result<String, String> {
-    let root = cache_directory(app)?;
-    let result = xianyu_core::remote::cache::cache_remote_file_with_progress(
-        &root,
-        source,
-        remote_path,
-        remote_uri,
-        etag,
-        MAX_REMOTE_CACHE_BYTES,
-        |downloaded, total| {
-            publish_download_progress(app, remote_uri, downloaded, total, false, false, None);
-        },
-    )
-    .await;
-
-    match result {
-        Ok(path) => {
-            publish_download_progress(app, remote_uri, 1, Some(1), true, false, None);
-            Ok(path)
-        }
-        Err(error) => {
-            let message = error.to_string();
-            publish_download_progress(
-                app,
-                remote_uri,
-                0,
-                None,
-                true,
-                true,
-                Some(message.clone()),
-            );
-            Err(message)
-        }
-    }
-}
-
 /// 确保远程文件已缓存并回写 `songs.cache_path`。
 pub(crate) async fn ensure_cached_path(
     app: &AppHandle,
@@ -176,16 +133,23 @@ mod tests {
 
     #[test]
     fn registered_cache_path_wins_over_remote_stream() {
+        let cache_path = std::env::temp_dir().join(format!(
+            "xianyu-remote-cache-test-{}.flac",
+            std::process::id()
+        ));
+        std::fs::write(&cache_path, b"test").expect("write temp cache file");
+        let cache_path_str = cache_path.to_string_lossy().into_owned();
         let plan = choose_remote_playback_source(
             "remote://source/song.flac",
-            Some("C:\\cache\\song.flac".to_string()),
+            Some(cache_path_str.clone()),
             streaming_source(),
             "/song.flac".to_string(),
         );
+        let _ = std::fs::remove_file(&cache_path);
 
         assert!(matches!(
             plan,
-            RemotePlaybackSource::Cached { path } if path == "C:\\cache\\song.flac"
+            RemotePlaybackSource::Cached { path } if path == cache_path_str
         ));
     }
 
