@@ -7,6 +7,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use xianyu_core::build_info::{
+    build_id, BUILD_CHANNEL, BUILD_ID_HEADER, CHANNEL_HEADER,
+};
 use xianyu_core::music::auth::{
     build_signed_headers, is_stale_saved_secret, local_now_secs, parse_http_date,
     DEFAULT_API_SECRET, DEFAULT_AUTH_BASE_URL,
@@ -165,7 +168,17 @@ pub async fn authed_request(
     fetch_timeout_ms: Option<u64>,
 ) -> Result<Value, CommandError> {
     let base_url = read_base_url(&app_handle);
-    let url = format!("{}/?action={}", base_url, action);
+    let base_url = base_url.trim().trim_end_matches('/');
+    if base_url.is_empty() {
+        return Err(CommandError::invalid_argument(
+            "未配置账号服务器地址，请在设置中填写自部署服务器地址",
+        ));
+    }
+    let url = format!(
+        "{}/?action={}",
+        base_url,
+        urlencoding::encode(&action)
+    );
     let api_secret = read_api_secret(&app_handle);
 
     do_signed_post(
@@ -190,6 +203,9 @@ async fn do_signed_post(
 ) -> Result<Value, String> {
     let body_str = serde_json::to_string(&body).unwrap_or_default();
     let timeout_ms = fetch_timeout_ms.unwrap_or(DEFAULT_FETCH_TIMEOUT_MS);
+    if api_secret.trim().is_empty() {
+        return Err("未配置 API 签名密钥，请在设置中填写服务器 API 密钥".to_string());
+    }
     let client = http_client().as_ref().map_err(|e| e.clone())?;
     let mut offset = read_time_offset(app);
 
@@ -204,6 +220,8 @@ async fn do_signed_post(
             .header("X-Timestamp", &headers.timestamp)
             .header("X-Nonce", &headers.nonce)
             .header("X-Sign", &headers.sign)
+            .header(CHANNEL_HEADER, BUILD_CHANNEL)
+            .header(BUILD_ID_HEADER, build_id())
             .body(body_str.clone())
             .send()
             .await
@@ -266,7 +284,9 @@ async fn do_signed_post(
         })?;
         return Ok(payload);
     }
-    unreachable!("重试循环两次尝试内必然返回")
+    Err(format!(
+        "请求失败（action={action}）：重试次数耗尽"
+    ))
 }
 
 #[tauri::command]
@@ -332,7 +352,15 @@ pub async fn set_auth_base_url(app_handle: AppHandle, base_url: String) -> Resul
     let url = if trimmed.is_empty() {
         DEFAULT_AUTH_BASE_URL.to_string()
     } else {
-        trimmed.to_string()
+        let parsed = reqwest::Url::parse(trimmed)
+            .map_err(|e| CommandError::invalid_argument(format!("无效的后端地址: {e}")))?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(CommandError::invalid_argument("后端地址仅支持 http/https"));
+        }
+        if parsed.host_str().unwrap_or("").is_empty() {
+            return Err(CommandError::invalid_argument("后端地址缺少主机名"));
+        }
+        trimmed.trim_end_matches('/').to_string()
     };
 
     let path = base_url_file_path(&app_handle)?;

@@ -28,12 +28,19 @@ jobs:
           ref: ${{ inputs.tag }}
           persist-credentials: false 
 
+      - name: Setup pnpm
+ 
+
+        uses: pnpm/action-setup@v4
+
+ 
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -54,10 +61,23 @@ jobs:
           git rev-parse "refs/tags/$env:RELEASE_TAG"
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate official build secrets
+        shell: pwsh
+        env:
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:XY_OFFICIAL_API_SECRET)) {
+            throw "Missing GitHub Secret: XY_OFFICIAL_API_SECRET (official build requires it)"
+          }
 
       - name: Build Tauri release
-        run: npm run tauri build x86
+        env:
+          XY_BUILD_CHANNEL: official
+          XY_BUILD_COMMIT: ${{ github.sha }}
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
+        run: pnpm run tauri build x86
 
       - name: Stage release assets
         shell: pwsh
@@ -109,12 +129,19 @@ jobs:
           ref: ${{ inputs.tag }}
           persist-credentials: false 
 
+      - name: Setup pnpm
+ 
+
+        uses: pnpm/action-setup@v4
+
+ 
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -128,7 +155,7 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Fetch static ffmpeg sidecar
         run: |
@@ -141,13 +168,26 @@ jobs:
           unzip -o "$TMP_DIR/ffmpeg.zip" -d "$TMP_DIR"
           install -m 0755 "$TMP_DIR/ffmpeg" "src-tauri/bin/ffmpeg-${{ matrix.target }}"
 
+      - name: Validate official build secrets
+        env:
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
+        run: |
+          if [ -z "$(printf '%s' "$XY_OFFICIAL_API_SECRET" | tr -d '[:space:]')" ]; then
+            echo "Missing GitHub Secret: XY_OFFICIAL_API_SECRET (official build requires it)" >&2
+            exit 1
+          fi
+
       - name: Build Tauri release
         # 统一入口 scripts/tauri.js：按 matrix 目标选择架构参数
+        env:
+          XY_BUILD_CHANNEL: official
+          XY_BUILD_COMMIT: ${{ github.sha }}
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
         run: |
           if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            npm run tauri build arm64
+            pnpm run tauri build arm64
           else
-            npm run tauri build x86
+            pnpm run tauri build x86
           fi
 
       - name: Stage release assets
@@ -180,12 +220,19 @@ jobs:
           ref: ${{ inputs.tag }}
           persist-credentials: false 
 
+      - name: Setup pnpm
+ 
+
+        uses: pnpm/action-setup@v4
+
+ 
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -203,12 +250,24 @@ jobs:
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate official build secrets
+        env:
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
+        run: |
+          if [ -z "$(printf '%s' "$XY_OFFICIAL_API_SECRET" | tr -d '[:space:]')" ]; then
+            echo "Missing GitHub Secret: XY_OFFICIAL_API_SECRET (official build requires it)" >&2
+            exit 1
+          fi
 
       - name: Build Tauri release
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npm run tauri build x86
+          XY_BUILD_CHANNEL: official
+          XY_BUILD_COMMIT: ${{ github.sha }}
+          XY_OFFICIAL_API_SECRET: ${{ secrets.XY_OFFICIAL_API_SECRET }}
+        run: pnpm run tauri build x86
 
       - name: Stage release assets
         run: |

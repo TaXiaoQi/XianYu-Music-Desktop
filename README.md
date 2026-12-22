@@ -97,11 +97,11 @@
 ```bash
 git clone https://github.com/ShenYichenCN/XianYu-Music-Desktop.git
 cd XianYu-Music-Desktop
-npm install
-npm link    # 一次性：把 tauri 注册为全局命令（指向 scripts/tauri.js 分发器）
+pnpm install
+pnpm link --global   # 一次性：把 tauri 注册为全局命令（指向 scripts/tauri.js 分发器）
 
-tauri dev    # 桌面端开发调试（自动适配 Windows / macOS / Linux）
-npm run dev  # 仅浏览器调试前端
+tauri dev     # 桌面端开发调试（自动适配 Windows / macOS / Linux）
+pnpm run dev  # 仅浏览器调试前端
 ```
 
 ### 构建各平台安装包
@@ -114,7 +114,7 @@ powershell -ExecutionPolicy Bypass -File scripts\ffmpeg\build-audio-ffmpeg.ps1  
 
 - `tauri build` 对 `externalBin`（内置 ffmpeg）强校验，`src-tauri/bin/ffmpeg-<target-triple>` 缺失会直接报错；当前仓库附带 Windows x64 与 Linux x64（gnu）产物，mac 侧产物由 CI 构建时自动拉取；Windows ARM64 产物（约 4MB）用下方脚本重编（首次自动下载 llvm-mingw 交叉工具链）：`powershell -ExecutionPolicy Bypass -File scripts\ffmpeg\build-audio-ffmpeg.ps1 -Arch arm64`
 
-所有 Tauri 命令统一走单入口分发器 `scripts/tauri.js`（`tauri <命令> [架构]`，首次使用需 `npm link` 注册；等价写法 `npm run tauri <命令> [架构]`），自动适配当前平台与架构：
+所有 Tauri 命令统一走单入口分发器 `scripts/tauri.js`（`tauri <命令> [架构]`，首次使用需 `pnpm link --global` 注册；等价写法 `pnpm run tauri <命令> [架构]`），自动适配当前平台与架构：
 
 ```bash
 tauri dev                # 开发者调试（Windows / macOS / Linux 自动适配对应配置）
@@ -223,3 +223,8 @@ Rust 后端由多个业务模块组成，通过 `src-tauri/src/lib.rs` 集中注
 ---
 
 *更新日期：2026-09-30*
+
+## 官方构建渠道
+
+- 本地 `pnpm run tauri build` 默认为社区构建（`community`，不内置官方服务器地址与密钥）。
+- 官方发布走 `.github/workflows/release.yml`，自动注入 `XY_BUILD_CHANNEL=official`、`XY_OFFICIAL_API_SECRET`（需在仓库 Secrets 配置）与 `XY_BUILD_COMMIT`。
