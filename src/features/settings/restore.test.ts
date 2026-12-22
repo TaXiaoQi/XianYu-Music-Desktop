@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 
 import type { AppSettings } from "../../types";
 import { restorePersistedAppSettings } from "./restore";
-import { createDefaultAppSettings, useSettingsStore } from "./store";
+import { createDefaultAppSettings, useSettingsStore } from "../../stores/settings/store";
 
 const bootPinia = () => setActivePinia(createPinia());
 

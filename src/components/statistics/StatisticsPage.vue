@@ -9,12 +9,12 @@ import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } fro
 import { storeToRefs } from 'pinia';
 import { Calendar, Clock, Database, Disc3, Headphones, Music, Play, TrendingUp } from 'lucide-vue-next';
 
-import { useStatisticsStore, type TimeRangeType } from '../../features/statistics/store';
-import { useAuthStore } from '../../features/auth/store';
+import { useStatisticsStore, type TimeRangeType } from '../../stores/statistics';
+import { useAuthStore } from '../../stores/auth';
 import { useLibraryBrowse } from '../../features/library/useLibraryBrowse';
-import { useI18n, type I18nKey } from '../../features/i18n';
+import { useI18n, type I18nKey } from '../../i18n';
 import { useSettings } from '../../features/settings/useSettings';
-import { useSettingsStore } from '../../features/settings/store';
+import { useSettingsStore } from '../../stores/settings/store';
 import { getListenStatsDisplay } from '../../services/domain/leaderboardService';
 import { formatLeaderboardDuration } from '../../services/domain/leaderboardFormat';
 import { formatFileSize } from '../../utils/format';

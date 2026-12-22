@@ -4,11 +4,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { watch, type WatchSource } from 'vue';
 import { storeToRefs } from 'pinia';
 import type { Song } from '../../types';
-import { isRemoteSong } from '../../utils/remoteSong';
+import { isRemoteSong } from '../../services/domain/remoteSong';
 import { sessionApi, buildSessionData, type PlaybackSessionData, type PlaybackSessionChangedPayload } from '../../services/tauri/sessionApi';
-import { usePlaybackStore } from './store';
-import { useLibraryStore } from '../library/store';
-import { useCollectionsStore } from '../collections/store';
+import { usePlaybackStore } from '../../stores/playback';
+import { useLibraryStore } from '../../stores/library';
+import { useCollectionsStore } from '../../stores/collections';
 
 const isMainWindow = (): boolean => {
   try {

@@ -1,7 +1,7 @@
 import { storeToRefs } from 'pinia';
 
-import { useCollectionsStore } from '../collections/store';
-import { useLibraryStore } from './store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import type {
   AlbumDetailSortMode,
   FolderSortMode,

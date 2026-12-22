@@ -1,3 +1,4 @@
+import { normalizeQualityKey } from './qualityLadder';
 import axios, {
   type AxiosAdapter,
   type AxiosRequestConfig,
@@ -11,7 +12,7 @@ import type {
   PluginSource,
   QualityKey,
 } from '../../types';
-import { ALL_QUALITY_KEYS, ALL_QUALITY_KEYS_DESC, QUALITY_META, normalizeQualityKey, resolveOnlinePlayQuality } from '../../types';
+import { ALL_QUALITY_KEYS, ALL_QUALITY_KEYS_DESC, QUALITY_META, resolveOnlinePlayQuality } from '../../types';
 import type { OnlineQualityFallbackBehavior } from '../../types';
 import { callSandboxMethod } from './pluginSandboxManager';
 import { qualityKeyToPluginString } from './pluginResultMappers';

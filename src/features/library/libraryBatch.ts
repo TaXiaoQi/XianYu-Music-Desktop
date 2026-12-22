@@ -1,8 +1,8 @@
 import { storeToRefs } from 'pinia';
 import type { Song } from '../../types';
 
-import { useLibraryStore } from './store';
-import { usePlaybackStore } from '../playback/store';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
 
 const LIBRARY_SCAN_BATCH_FLUSH_MS = 120;
 

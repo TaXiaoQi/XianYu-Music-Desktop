@@ -278,7 +278,7 @@
  */
 import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useI18n } from '../features/i18n';
+import { useI18n } from '../i18n';
 import { useSettings } from '../features/settings/useSettings';
 import { cloudProviders, cloudProviderById } from '../services/cloud/cloudRegistry';
 import {
@@ -289,12 +289,12 @@ import { CloudFolderSelectionStore } from '../services/cloud/cloudFolderSelectio
 import { listAllCloudAudio } from '../services/cloud/cloudScopedQuery';
 import { cloudFileToSong } from '../features/library/cloudFolderTree';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
-import { usePlaybackStore } from '../features/playback/store';
+import { usePlaybackStore } from '../stores/playback';
 import { usePlayerViewState } from '../composables/usePlayerViewState';
 import { useDragScrollX } from '../composables/useDragScrollX';
 import { useSongContextActions } from '../composables/useSongContextActions';
 import { useAddToPlaylistDialog } from '../features/collections/addToPlaylistDialog';
-import { useLibraryStore } from '../features/library/store';
+import { useLibraryStore } from '../stores/library';
 import type { Song } from '../types';
 import type { CloudProvider } from '../services/cloud/cloudProvider';
 import { errorText } from '../services/tauri/invoke';

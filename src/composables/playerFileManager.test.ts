@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 import type { Song } from "../types";
-import { useCollectionsStore } from "../features/collections/store";
-import { useLibraryStore } from "../features/library/store";
-import { usePlaybackStore } from "../features/playback/store";
-import { useSettingsStore } from "../features/settings/store";
+import { useCollectionsStore } from "../stores/collections";
+import { useLibraryStore } from "../stores/library";
+import { usePlaybackStore } from "../stores/playback";
+import { useSettingsStore } from "../stores/settings/store";
 import { createPlayerFileManager } from "../features/playback/playerFileManager";
 
 // refreshFolder 经 tauriInvoke 批量查询 folder 范围内路径，桩模拟后端语义

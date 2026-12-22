@@ -14,9 +14,9 @@ import { useLibraryAllSongPathCache } from '../../composables/useLibraryAllSongP
 import { useLibraryCollectionSongPathCache } from '../../composables/useLibraryCollectionSongPathCache';
 import { useLibraryDetailSongPathCache } from '../../composables/useLibraryDetailSongPathCache';
 import { useLibraryFolderSongPathCache } from '../../composables/useLibraryFolderSongPathCache';
-import { libraryMinFileSizeBytes, useSettingsStore } from '../settings/store';
-import { useLibraryStore } from './store';
-import { useStatisticsStore } from '../statistics/store';
+import { libraryMinFileSizeBytes, useSettingsStore } from '../../stores/settings/store';
+import { useLibraryStore } from '../../stores/library';
+import { useStatisticsStore } from '../../stores/statistics';
 import { errorText } from '../../services/tauri/invoke';
 
 const LIBRARY_SCAN_VISIBILITY_PRIORITY: Record<LibraryScanVisibility, number> = {

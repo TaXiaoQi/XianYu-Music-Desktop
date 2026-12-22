@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useCoverCache } from '../../composables/useCoverCache';
 import { useHomeNavigation } from '../../composables/useHomeNavigation';
 import { useLibraryCollections } from '../../features/collections/useLibraryCollections';
@@ -21,8 +21,8 @@ import { useSidebarPlaylistSelection } from '../../composables/useSidebarPlaylis
 import { useSidebarWidthResizer } from '../../composables/useSidebarWidthResizer';
 import { useToast } from '../../composables/toast'; // 轻提示
 import type { SidebarItemKey } from '../../types';
-import { useCollectionsStore, type FavoriteCollectionEntry } from '../../features/collections/store';
-import { openOnlineDetail } from '../../features/onlineDetail/store';
+import { useCollectionsStore, type FavoriteCollectionEntry } from '../../stores/collections';
+import { openOnlineDetail } from '../../stores/onlineDetail';
 import { useDesktopTheme } from '../../composables/useDesktopTheme';
 import SidebarBrand from './SidebarBrand.vue';
 import SidebarNavigation from './SidebarNavigation.vue';

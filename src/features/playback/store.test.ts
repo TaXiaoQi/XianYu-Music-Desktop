@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
-import { usePlaybackStore } from "./store";
-import { useUiStore } from "../../shared/stores/ui";
+import { usePlaybackStore } from "../../stores/playback";
+import { useUiStore } from "../../stores/ui";
 
 const demoSong = {
     path: "/music/demo.flac",

@@ -12,7 +12,7 @@ const { historyFavorites, useCollectionsActions } = vi.hoisted(() => ({
   useCollectionsActions: vi.fn(() => ({ createPlaylist: vi.fn() })),
 }));
 
-vi.mock('./playerHistoryFavorites', () => ({
+vi.mock('../../composables/playerHistoryFavorites', () => ({
   createPlayerHistoryFavorites: () => historyFavorites,
 }));
 
@@ -20,7 +20,7 @@ vi.mock('../collections/useCollectionsActions', () => ({
   useCollectionsActions,
 }));
 
-import { createHistoryCollectionsActions } from './historyCollectionsActions';
+import { createHistoryCollectionsActions } from '../../composables/historyCollectionsActions';
 
 describe('history collections actions', () => {
   it('combines playlist collection actions with history favorites actions', () => {

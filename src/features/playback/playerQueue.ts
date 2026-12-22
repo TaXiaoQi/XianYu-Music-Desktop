@@ -2,8 +2,8 @@ import { storeToRefs } from "pinia";
 
 import { playbackApi } from "../../services/tauri/playbackApi";
 import { trackDailyRecommendPlaybackSkip } from "../../services/domain/dailyRecommendEvents";
-import { useLibraryStore } from "../library/store";
-import { usePlaybackStore } from "./store";
+import { useLibraryStore } from "../../stores/library";
+import { usePlaybackStore } from "../../stores/playback";
 import type { Song } from "../../types";
 
 interface QueuePlaySongOptions {

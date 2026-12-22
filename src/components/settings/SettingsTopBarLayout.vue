@@ -16,7 +16,7 @@ import {
   normalizeTopBarLayout,
   setTopBarItemVisibility,
   type TopBarPreviewSlot,
-} from '../../features/settings/topBarItems';
+} from '../../stores/settings/topBarItems';
 import type { TopBarItemKey } from '../../types';
 import TopBarControlIcon from '../layout/TopBarControlIcon.vue';
 import TopBarControlItem from '../layout/TopBarControlItem.vue';

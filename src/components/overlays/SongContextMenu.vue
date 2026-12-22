@@ -26,14 +26,14 @@ import {
 import { useSongInfoDialog } from "../../composables/useSongInfoDialog";
 import { isDownloadableOnlineSong } from "../../services/domain/downloadService";
 import { useDownloadDialog } from "../../composables/useDownloadDialog";
-import { useCollectionsStore } from "../../features/collections/store";
+import { useCollectionsStore } from "../../stores/collections";
 import { songToSyncPayload, computeSongHashes } from "../../services/domain/playlistSync";
 import {
     addCloudKeepSongs,
     addLocalOnlySongs,
     addPendingDeletedSongs,
 } from "../../services/domain/playlistSongSyncState";
-import type { SyncDeleteScope } from "./SyncDeleteScopeModal.vue";
+import type { SyncDeleteScope } from '../../types/sync';
 import type { Song as SongEntity } from "../../types";
 
 import CtxRow from "./contextMenu/CtxRow.vue";

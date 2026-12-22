@@ -4,12 +4,12 @@ import { appApi } from '../services/tauri/appApi';
 import { lxSearch, type LxSearchResultItem, type LxSourceId } from '../services/domain/lxMusicSdk';
 import { getStoredPlugins, pluginMusicSearchWithDiagnostics } from '../services/domain/pluginEngine';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
-import { usePlayerCore } from '../features/playback/playerCore';
-import { useLibraryStore } from '../features/library/store';
-import { parseIntervalToSeconds } from '../utils/remoteSong';
+import { usePlayerCore } from './playerCore';
+import { useLibraryStore } from '../stores/library';
+import { parseIntervalToSeconds } from '../services/domain/remoteSong';
 import { useToast } from './toast';
 import { finishShareLinkDialog, showShareLinkDialog } from './useShareLinkDialog';
-import router from '../router';
+import { navigatePush } from '../services/domain/navigationBridge';
 import type { PluginSearchResult, PluginSource, Song } from '../types';
 
 type SongLinkParams = {
@@ -365,7 +365,7 @@ async function handleSongLink(raw: string) {
       mode: 'import',
     });
     if (action === 'cancel') return;
-    if (action === 'import') router.push('/plugins');
+    if (action === 'import') navigatePush('/plugins');
     return;
   }
 
@@ -431,7 +431,7 @@ async function handleSongLink(raw: string) {
     mode: 'import',
   });
   if (action === 'cancel') return;
-  if (action === 'import') router.push('/plugins');
+  if (action === 'import') navigatePush('/plugins');
 }
 
 /** 传输型深链动作（macOS Shortcuts / 命令行直达）：xianyu://toggle|play|pause|next|prev */

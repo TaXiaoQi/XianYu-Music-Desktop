@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SIDEBAR_ORDER, normalizeSidebarOrder } from './sidebarItems';
+import { DEFAULT_SIDEBAR_ORDER, normalizeSidebarOrder } from '../../stores/settings/sidebarItems';
 
 describe('normalizeSidebarOrder', () => {
   it('falls back to the default order for non-array input', () => {

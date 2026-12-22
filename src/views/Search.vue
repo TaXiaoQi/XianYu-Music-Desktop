@@ -101,9 +101,9 @@ import type { LxSearchResultItem } from '../services/domain/lxMusicSdk';
 import type { PluginArtistResult, PluginAlbumResult } from '../services/domain/pluginEngine';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
 import { scheduleCloudHeadMetaBatch } from '../features/playback/cloudHeadMeta';
-import { useUiStore } from '../shared/stores/ui';
-import { usePlaybackStore } from '../features/playback/store';
-import { useOnlineDetailStore, type SearchResultsSnapshot } from '../features/onlineDetail/store';
+import { useUiStore } from '../stores/ui';
+import { usePlaybackStore } from '../stores/playback';
+import { useOnlineDetailStore, type SearchResultsSnapshot } from '../stores/onlineDetail';
 
 import DragGhost from '../components/common/DragGhost.vue';
 import SearchSourceBar from '../components/search/SearchSourceBar.vue';

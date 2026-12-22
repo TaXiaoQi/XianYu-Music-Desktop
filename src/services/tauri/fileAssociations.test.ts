@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { AUDIO_FILE_ASSOCIATION_EXTENSIONS } from '../../features/settings/audioFileAssociations';
+import { AUDIO_FILE_ASSOCIATION_EXTENSIONS } from '../../stores/settings/audioFileAssociations';
 
 const PROJECT_ROOT = process.cwd();
 

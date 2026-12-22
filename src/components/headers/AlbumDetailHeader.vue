@@ -3,10 +3,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { albumHeaderCache } from '../../caches/imageCaches';
 import { useCoverCache } from '../../composables/useCoverCache';
-import { getDisplayCoverUrl } from '../../utils/coverProxy';
+import { getDisplayCoverUrl } from '../../services/domain/coverProxy';
 import { useScrollShrinkHeader } from '../../composables/useScrollShrinkHeader';
 import { usePlayerViewState } from '../../composables/usePlayerViewState';
-import type { FavoriteCollectionEntry } from '../../features/collections/store';
+import type { FavoriteCollectionEntry } from '../../stores/collections';
 import SortModeIcon from '../common/SortModeIcon.vue';
 import CollectionFavoriteButton from '../favorites/CollectionFavoriteButton.vue';
 import SortOptionPopover from './sortPopover/SortOptionPopover.vue';

@@ -5,7 +5,7 @@
 import type { AppSettings } from "../../types";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createDefaultAppSettings, useSettingsStore } from "./store";
+import { createDefaultAppSettings, useSettingsStore } from "../../stores/settings/store";
 import { restorePersistedAppSettings } from "./restore";
 
 type EqConfig = AppSettings["audio"]["equalizer"];

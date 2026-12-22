@@ -128,8 +128,8 @@ import type { PluginPlaylistSearchResult, PluginSource } from '../types';
 import { getStoredPlugins, pluginGetTopLists, pluginSupportsTopLists, pluginsVersion, lxToplistSourcesOf } from '../services/domain/pluginEngine';
 import { enrichTopListCovers } from '../services/domain/toplistCoverEnrich';
 import { LX_SOURCE_NAMES, type LxSourceId } from '../services/domain/lxMusicSdk';
-import { getDisplayCoverUrl, tryProxyImage } from '../utils/coverProxy';
-import { useOnlineDetailStore, openOnlineDetail, type TopListsCache } from '../features/onlineDetail/store';
+import { getDisplayCoverUrl, tryProxyImage } from '../services/domain/coverProxy';
+import { useOnlineDetailStore, openOnlineDetail, type TopListsCache } from '../stores/onlineDetail';
 import { useDragScrollX } from '../composables/useDragScrollX';
 import { subscribeWindowResizeSettled } from '../composables/windowResizeCoordinator';
 

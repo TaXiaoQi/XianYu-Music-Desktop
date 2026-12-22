@@ -12,7 +12,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Check, ChevronDown } from 'lucide-vue-next';
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useToast } from '../../composables/toast';
 import { cloudProviders } from '../../services/cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../../services/cloud/cloudCredentialsStore';

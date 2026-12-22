@@ -9,7 +9,7 @@ import {
     analyzeMvAudioSync,
     analyzeMvAudioSyncLocal,
 } from "../services/domain/mvAutoSync";
-import { usePlaybackStore } from "../features/playback/store";
+import { usePlaybackStore } from "../stores/playback";
 import { useSettings } from "../features/settings/useSettings";
 import type { Song } from "../types";
 import {

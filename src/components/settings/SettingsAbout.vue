@@ -6,9 +6,9 @@ import { APP_VERSION } from '../../../version';
 import { useUpdateCheck } from '../../composables/useUpdateCheck'; // 更新检查
 import { useToast } from '../../composables/toast';
 import { useDeveloperMode } from '../../features/settings/developerMode';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useThemeSettings } from '../../composables/useThemeSettings';
-import { aboutConfig, startAboutConfigPolling, stopAboutConfigPolling } from '../../utils/aboutConfig';
+import { aboutConfig, startAboutConfigPolling, stopAboutConfigPolling } from '../../services/domain/aboutConfig';
 import AcknowledgementsModal from '../common/AcknowledgementsModal.vue';
 
 const appVersion = APP_VERSION; // 应用版本号

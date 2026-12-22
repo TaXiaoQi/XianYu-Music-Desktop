@@ -1,8 +1,8 @@
 import { open } from '@tauri-apps/plugin-dialog';
-import { toEnglishWhenEnglish } from '../i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 import { storeToRefs } from 'pinia';
 
-import { useLibraryStore } from './store';
+import { useLibraryStore } from '../../stores/library';
 import { buildCloudTreeNodes, isCloudFolderPath, listCloudFolderChildren } from './cloudFolderTree';
 import { libraryApi } from '../../services/tauri/libraryApi';
 import type { FolderNode } from '../../types';

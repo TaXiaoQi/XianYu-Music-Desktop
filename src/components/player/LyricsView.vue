@@ -7,7 +7,7 @@ import {
   type AmlPlayerLine, type LyricsFontPreset, useLyrics,
 } from '../../composables/lyrics';
 import { usePlayer } from '../../features/playback';
-import { useSettingsStore } from '../../features/settings/store';
+import { useSettingsStore } from '../../stores/settings/store';
 const WordLyricPlayer = defineAsyncComponent({
   loader: () => import('./WordLyricPlayer.vue'),
   loadingComponent: () => h('div', { class: 'word-lyric-loading-placeholder' }),
@@ -20,7 +20,7 @@ import { getPlaybackSeekSecondsForLyricLine } from './seekLayout';
 import type { WordLyricLineClickEvent } from './WordLyricPlayer';
 import { useThemeSettings } from '../../composables/useThemeSettings';
 import { AMLL_COVER_CENTER_RATIO, AMLL_FONT_SCALE_BOOST, AMLL_LINE_GAP_BOOST, AMLL_WORD_FADE_WIDTH, usePlayerDetailSkin } from '../../composables/usePlayerDetailSkin';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { getLyricsStylePanelPosition } from './lyricsStylePanelPosition';
 import LyricsStyleBackgroundTab from './lyricsStyle/LyricsStyleBackgroundTab.vue';
 import LyricsStyleLyricsTab from './lyricsStyle/LyricsStyleLyricsTab.vue';

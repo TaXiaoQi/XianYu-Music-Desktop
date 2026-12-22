@@ -1,5 +1,5 @@
 import { it, describe, expect } from 'vitest';
-import type { LyricLine, SemanticLine } from './types';
+import type { LyricLine, SemanticLine } from '../../types/lyrics';
 import { semanticLineToLyricLine, convertLyricsToAmlLines, getCurrentLyricDisplayLines } from './converters';
 
 /** 播放器会在相邻 ruby 片段之间插入不可见分隔符，比对前先去掉。 */

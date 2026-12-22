@@ -7,7 +7,7 @@ import type { EmbedMetadataRequestContract } from '../tauri/contracts';
 import {
   isDegradedLossless,
 } from './audioQualityVerify';
-import { usePlaybackStore } from '../../features/playback/store';
+import { getPlaybackSnapshot } from './playbackSnapshot';
 import {
   ResolvedOnlineQualityUrl,
   ResolveDownloadContext,
@@ -159,10 +159,10 @@ export async function downloadSong(
   const isQsSong = !isPlugin && parseLxPath(song.cue_source_path || song.path || '')?.source === 'qs';
 
   for (const q of candidates) {
-    const playbackStore = usePlaybackStore();
-    const playingUrl = playbackStore.currentPlayingAudioUrl;
-    const playingQuality = playbackStore.currentPlayingQuality;
-    const currentSongPath = playbackStore.currentSong?.path;
+    const playbackSnapshot = getPlaybackSnapshot();
+    const playingUrl = playbackSnapshot.currentPlayingAudioUrl;
+    const playingQuality = playbackSnapshot.currentPlayingQuality;
+    const currentSongPath = playbackSnapshot.currentSong?.path;
     if (
       !isQsSong
       && playingUrl

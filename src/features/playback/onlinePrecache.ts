@@ -8,8 +8,8 @@ import { isDownloadableOnlineSong } from '../../services/domain/downloadFormat';
 import { seedSharedProbeUrl } from '../../services/domain/qualitySharedProbe';
 import { normalizeMediaRequestHeaders } from '../../utils/mediaUrl';
 import { playbackApi } from '../../services/tauri/playbackApi';
-import { useLibraryStore } from '../library/store';
-import { usePlaybackStore } from './store';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
 
 const MAX_PREFETCH_SONGS = 5;
 const PREFETCH_TTL_MS = 10 * 60_000;

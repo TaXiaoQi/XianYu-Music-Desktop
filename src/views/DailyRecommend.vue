@@ -146,14 +146,14 @@
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { useAuthStore } from '../features/auth/store';
+import { useAuthStore } from '../stores/auth';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
 import { useToast } from '../composables/toast';
 import { launchFlyingCover } from '../composables/useFlyingCover';
 import { useSongContextActions } from '../composables/useSongContextActions';
 import { useSongDrag } from '../composables/useSongDrag';
 import { useAddToPlaylistDialog } from '../features/collections/addToPlaylistDialog';
-import { useLibraryStore } from '../features/library/store';
+import { useLibraryStore } from '../stores/library';
 import {
   DailyRecommendError,
   anyBoundSearchableDrive,
@@ -168,7 +168,7 @@ import {
 import { getStoredPlugins, pluginsVersion } from '../services/domain/pluginEngine';
 import { extractDurationMs } from '../services/domain/pluginResultMappers';
 import { fetchWyTrackMetaByIds } from '../services/domain/playlistImport';
-import { parseIntervalToSeconds } from '../utils/remoteSong';
+import { parseIntervalToSeconds } from '../services/domain/remoteSong';
 import { CloudFile } from '../services/cloud/cloudTypes';
 import { cloudFileToSong } from '../features/library/cloudFolderTree';
 import type { PluginSearchResult, PluginSource, Song } from '../types';

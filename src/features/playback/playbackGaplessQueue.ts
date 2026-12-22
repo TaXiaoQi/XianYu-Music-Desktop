@@ -1,7 +1,7 @@
 import { playbackApi } from '../../services/tauri/playbackApi';
 import type { Song } from '../../types';
 import type { PeekedNextTrack } from './playerQueue';
-import type { useSettingsStore } from '../settings/store';
+import type { useSettingsStore } from '../../stores/settings/store';
 
 export interface PlaybackGaplessQueueOptions {
   settingsStore: ReturnType<typeof useSettingsStore>;

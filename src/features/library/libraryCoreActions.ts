@@ -5,7 +5,7 @@ import type { createLibraryFolderImport } from './libraryFolderImport';
 import type { createLibraryFolderTree } from './libraryFolderTree';
 import type { createLibraryRuntime } from './libraryRuntime';
 import type { LibraryRefreshSummary } from './libraryRefreshSummary';
-import { useStatisticsStore } from '../statistics/store';
+import { useStatisticsStore } from '../../stores/statistics';
 
 interface CreateLibraryCoreActionsDeps {
   libraryFileFacade: ReturnType<typeof createPlayerLibraryFileFacade>;

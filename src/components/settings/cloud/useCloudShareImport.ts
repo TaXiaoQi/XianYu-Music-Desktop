@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { useI18n } from '../../../features/i18n';
+import { useI18n } from '../../../i18n';
 import { useToast } from '../../../composables/toast';
 import { usePlaybackController } from '../../../features/playback/usePlaybackController';
 import { cloudProviderById } from '../../../services/cloud/cloudRegistry';

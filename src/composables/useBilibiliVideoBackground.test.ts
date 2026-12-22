@@ -41,7 +41,7 @@ vi.mock("../services/domain/mvAutoSync", () => ({
 }));
 
 const playbackUrlMock = vi.hoisted(() => ({ value: null as string | null }));
-vi.mock("../features/playback/store", () => ({
+vi.mock("../stores/playback", () => ({
     usePlaybackStore: () => ({
         currentPlayingAudioUrl: playbackUrlMock.value,
         currentTime: 0,

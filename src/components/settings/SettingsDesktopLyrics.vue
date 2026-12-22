@@ -7,7 +7,7 @@ import {
   LYRICS_SYNC_OFFSET_MAX_MS,
   LYRICS_SYNC_OFFSET_MIN_MS,
   LYRICS_SYNC_OFFSET_STEP_MS,
-} from '../../features/settings/lyricsSyncOffset';
+} from '../../stores/settings/lyricsSyncOffset';
 import RangeSlider from '../common/RangeSlider.vue';
 import DesktopLyricsAlignmentCell from './desktopLyrics/DesktopLyricsAlignmentCell.vue';
 import DesktopLyricsColorOverlay from './desktopLyrics/DesktopLyricsColorOverlay.vue';

@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { usePlaybackStore } from '../features/playback/store';
+import { usePlaybackStore } from '../stores/playback';
 
 const FLY_DURATION = 520;
 const FADE_DURATION = 220;

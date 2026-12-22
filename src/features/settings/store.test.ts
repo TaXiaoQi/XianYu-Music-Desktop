@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
 import type { EqualizerSettings } from '../../types';
-import { createDefaultThemeSettings, mergeAppSettings, useSettingsStore } from './store';
+import { createDefaultThemeSettings, mergeAppSettings, useSettingsStore } from '../../stores/settings/store';
 
 type SettingsStore = ReturnType<typeof useSettingsStore>;
 

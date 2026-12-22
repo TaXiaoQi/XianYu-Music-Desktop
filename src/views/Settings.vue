@@ -70,7 +70,7 @@ import {
   type SettingsTabId,
 } from '../features/settings/searchIndex';
 import { clamp } from '../utils/math';
-import { useI18n } from '../features/i18n';
+import { useI18n } from '../i18n';
 
 type SettingsViewTabId = SettingsTabId | 'debug';
 

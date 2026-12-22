@@ -4,8 +4,8 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import type { ArtistCatalogItem, AlbumCatalogItem, Playlist } from '../../types';
 import type { CatalogGridEntry } from '../../composables/search/useSearchResults';
 import type { SearchTypeKey } from '../../composables/search/useSearchQuery';
-import { getDisplayCoverUrl, tryProxyImage } from '../../utils/coverProxy';
-import { useLibraryStore } from '../../features/library/store';
+import { getDisplayCoverUrl, tryProxyImage } from '../../services/domain/coverProxy';
+import { useLibraryStore } from '../../stores/library';
 import { coalesceWindowResize, subscribeWindowResizeSettled } from '../../composables/windowResizeCoordinator';
 
 const props = defineProps<{

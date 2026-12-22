@@ -9,18 +9,18 @@ import {
   openOnlineDetail,
   type OnlineDetailType,
   type OnlineDetailStateCache,
-} from '../features/onlineDetail/store';
+} from '../stores/onlineDetail';
 import {
   buildOnlineCollectionKey,
   buildSheetCacheKey,
   resolveOnlineCollectionPlatformId,
   type FavoriteCollectionEntry,
-} from '../features/collections/store';
+} from '../stores/collections';
 import { localStore } from '../services/storage/localStore';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
 import { useAddToPlaylistDialog } from '../features/collections/addToPlaylistDialog';
-import { useLibraryStore } from '../features/library/store';
-import { useAuthStore } from '../features/auth/store';
+import { useLibraryStore } from '../stores/library';
+import { useAuthStore } from '../stores/auth';
 import { useToast } from '../composables/toast';
 import { launchFlyingCover } from '../composables/useFlyingCover';
 import { useHomeNavigation } from '../composables/useHomeNavigation';
@@ -28,12 +28,12 @@ import { showLoginRequiredDialog } from '../composables/useBanDialog';
 import { downloadFavorites as downloadUserFavorites } from '../services/domain/favoritesSync';
 import { fileSyncDownload as downloadUserPlaylists, firstRemoteSongCover } from '../services/domain/playlistSync';
 import { getCiyuanxiId } from '../services/domain/playlistSync';
-import { getDisplayCoverUrl } from '../utils/coverProxy';
+import { getDisplayCoverUrl } from '../services/domain/coverProxy';
 import { pluginGetArtistInfo } from '../services/domain/pluginEngine';
 import { getStoredPlugins, pluginsVersion } from '../services/domain/pluginEngine';
 import { cacheLxSong } from '../services/domain/lxSongCache';
 import { cacheLxSongInfo } from '../services/domain/lxLyricFetcher';
-import { parseIntervalToSeconds } from '../utils/remoteSong';
+import { parseIntervalToSeconds } from '../services/domain/remoteSong';
 import { errorText } from '../services/tauri/invoke';
 import type { LxSearchResultItem } from '../services/domain/lxMusicSdk';
 
@@ -60,7 +60,7 @@ import type {
   OnlineDetailGridItem,
   OnlineDetailSongRow,
   UserPlaylistSnapshot,
-} from '../features/onlineDetail/onlineDetailRows';
+} from '../stores/onlineDetailRows';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
 

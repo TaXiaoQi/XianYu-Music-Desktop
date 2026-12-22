@@ -1,6 +1,8 @@
 // 曲库视图共用的纯函数工具集：路径层级判断、艺人 / 专辑元数据归一，
 // 以及曲目号相关的稳定排序比较。全部为无副作用函数，供播放器与库两侧复用。
 import type { AlbumCatalogItem, ArtistCatalogItem, Song } from "../../types";
+import { getSongAlbumKey, matchesAlbumKey } from '../../utils/songKeys';
+export { getSongAlbumKey, matchesAlbumKey };
 
 export type { AlbumCatalogItem as AlbumListItem };
 export type { ArtistCatalogItem as ArtistListItem };
@@ -104,21 +106,6 @@ export function songHasArtist(song: Song, artistName: string): boolean {
     return getSongArtistNames(song).includes(artistName);
 }
 
-/** 专辑聚合键：优先预计算的 album_key，缺失时按 “专辑::艺人” 拼出 */
-export function getSongAlbumKey(song: Song): string {
-    if (song.album_key) {
-        return song.album_key;
-    }
-
-    const albumPart = song.album || "Unknown";
-    const performerPart = song.album_artist || song.artist || "Unknown";
-    return `${albumPart}::${performerPart}`;
-}
-
-/** 歌曲是否属于指定专辑聚合键 */
-export function matchesAlbumKey(song: Song, albumKey: string): boolean {
-    return getSongAlbumKey(song) === albumKey;
-}
 
 /** 艺人搜索文本：主艺人 + 专辑艺人 + 全部候选名合并成小写串 */
 export function getSongArtistSearchText(song: Song): string {

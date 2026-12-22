@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue';
 
 import type { SidebarItemKey, SidebarSettings } from '../../types';
-import { useI18n, type I18nKey } from '../../features/i18n';
-import { SIDEBAR_ITEMS, normalizeSidebarOrder } from '../../features/settings/sidebarItems';
+import { useI18n, type I18nKey } from '../../i18n';
+import { SIDEBAR_ITEMS, normalizeSidebarOrder } from '../../stores/settings/sidebarItems';
 import { useDesktopTheme } from '../../composables/useDesktopTheme';
 
 interface Props {

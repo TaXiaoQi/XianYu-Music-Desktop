@@ -10,8 +10,8 @@ import { useLyrics } from "./lyrics";
 import { useThemeSettings } from "./useThemeSettings";
 import { useLibraryCollections } from "../features/collections/useLibraryCollections";
 import { usePlaybackController } from "../features/playback/usePlaybackController";
-import { usePlaybackStore } from "../features/playback/store";
-import { useUiStore } from "../shared/stores/ui";
+import { usePlaybackStore } from "../stores/playback";
+import { useUiStore } from "../stores/ui";
 import {
     APP_TRAY_MENU_EVENT,
     APP_TRAY_MENU_OPEN_EVENT,

@@ -6,8 +6,8 @@ import {
   dismissAnnouncement,
   confirmAnnouncement,
   type Announcement,
-} from '../utils/announcement';
-import { useI18n } from '../features/i18n';
+} from '../services/domain/announcementService';
+import { useI18n } from '../i18n';
 import { useToast } from './toast';
 const announcementVisible = ref(false);
 const currentAnnouncement = ref<Announcement | null>(null);

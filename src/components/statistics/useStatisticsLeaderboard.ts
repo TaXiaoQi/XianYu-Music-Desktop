@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAuthStore } from '../../features/auth/store';
-import { openOnlineDetail } from '../../features/onlineDetail/store';
+import { useAuthStore } from '../../stores/auth';
+import { openOnlineDetail } from '../../stores/onlineDetail';
 import {
   fetchAllLeaderboards,
   type LeaderboardData,
@@ -9,8 +9,8 @@ import {
   type LeaderboardPeriod,
 } from '../../services/domain/leaderboardService';
 import { errorText } from '../../services/tauri/invoke';
-import { useI18n } from '../../features/i18n';
-import type { useStatisticsStore } from '../../features/statistics/store';
+import { useI18n } from '../../i18n';
+import type { useStatisticsStore } from '../../stores/statistics';
 
 interface UseStatisticsLeaderboardOptions {
   /** 玻璃档时内联排行榜不加载（由独立 LeaderboardPage 负责） */

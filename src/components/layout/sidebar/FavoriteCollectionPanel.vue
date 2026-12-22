@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Heart } from 'lucide-vue-next';
 
-import type { FavoriteCollectionEntry } from '../../../features/collections/store';
-import { getDisplayCoverUrl } from '../../../utils/coverProxy';
+import type { FavoriteCollectionEntry } from '../../../stores/collections';
+import { getDisplayCoverUrl } from '../../../services/domain/coverProxy';
 
 interface Props {
   collections: FavoriteCollectionEntry[];

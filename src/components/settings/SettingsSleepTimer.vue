@@ -6,7 +6,7 @@
 import { computed, onMounted } from 'vue';
 import { Check, ChevronDown } from 'lucide-vue-next';
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useSleepTimerStore } from '../../features/sleepTimer/store';
 import { useInlineSelectDropdown } from '../../composables/useInlineSelectDropdown';
 import type { SleepTimerAction } from '../../types';

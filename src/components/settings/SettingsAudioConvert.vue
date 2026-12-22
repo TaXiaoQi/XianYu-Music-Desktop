@@ -5,7 +5,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { listen } from '@tauri-apps/api/event';
 import { useToast } from '../../composables/toast';
 import { audioConvertApi, type ConvertAudioResult, type FfmpegDetection } from '../../services/tauri/audioConvertApi';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 import { errorMessageText } from '../../utils/errorMessage';
 
 const toast = useToast();

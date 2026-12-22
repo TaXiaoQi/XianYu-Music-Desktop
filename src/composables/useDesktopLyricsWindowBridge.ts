@@ -8,9 +8,9 @@ import { useRouter } from 'vue-router';
 
 import { useLyrics } from './lyrics';
 import { usePlayer } from '../features/playback';
-import { usePlaybackStore } from '../features/playback/store';
-import { useSettingsStore } from '../features/settings/store';
-import { useUiStore } from '../shared/stores/ui';
+import { usePlaybackStore } from '../stores/playback';
+import { useSettingsStore } from '../stores/settings/store';
+import { useUiStore } from '../stores/ui';
 import { useRenderingPower } from './renderingPower';
 import {
   applyDesktopLyricsVisibilityPreference,
@@ -26,7 +26,7 @@ import {
   type DesktopLyricsAction, type DesktopLyricsPlaybackPayload, type DesktopLyricsStatePayload,
   type DesktopLyricsWorkArea, type DesktopLyricsWindowBounds,
 } from '../features/desktopLyrics/shared';
-import { normalizeLyricsSyncOffsetSeconds } from '../features/settings/lyricsSyncOffset';
+import { normalizeLyricsSyncOffsetSeconds } from '../stores/settings/lyricsSyncOffset';
 
 // 主窗口侧的桌面歌词桥：负责歌词窗口的创建/销毁、边界持久化与状态推送。
 

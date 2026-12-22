@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { ref } from "vue";
 
 import { useAppShellTheme } from "./useAppShellTheme";
-import { useSettingsStore } from "../features/settings/store";
+import { useSettingsStore } from "../stores/settings/store";
 
 /** 开启流动动态背景并返回主题 store */
 const enableFlowBackground = () => {

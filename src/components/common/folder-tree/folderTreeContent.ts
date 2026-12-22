@@ -2,7 +2,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 
 import { useCoverCache } from '../../../composables/useCoverCache';
-import { useLibraryStore } from '../../../features/library/store';
+import { useLibraryStore } from '../../../stores/library';
 import {
   compareSongPathsByTrackNumber,
   getSongFileNameLabel,

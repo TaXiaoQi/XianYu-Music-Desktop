@@ -21,7 +21,7 @@ import type {
   SongDetail,
 } from '../../types';
 import type { AudioOutputMode } from '../../types';
-import type { LyricsPayload } from '../../composables/lyrics/types';
+import type { LyricsPayload } from '../../types/lyrics';
 
 import type {
   AlternativeSourceResultContract,

@@ -2,9 +2,9 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
 
-import { useAuthStore } from '../../features/auth/store';
-import { useSettingsStore } from '../../features/settings/store';
-import { useI18n } from '../../features/i18n';
+import { useAuthStore } from '../../stores/auth';
+import { useSettingsStore } from '../../stores/settings/store';
+import { useI18n } from '../../i18n';
 import { useToast } from '../../composables/toast';
 import { usePlaylistSync } from '../../composables/usePlaylistSync';
 import { showChangePasswordDialog } from '../../composables/useChangePasswordDialog';

@@ -1,9 +1,9 @@
 import { computed } from "vue";
 import { storeToRefs } from "pinia";
 
-import { useCollectionsStore } from "../collections/store";
-import { useLibraryStore } from "./store";
-import { useNavigationStore } from "../../shared/stores/navigation";
+import { useCollectionsStore } from "../../stores/collections";
+import { useLibraryStore } from "../../stores/library";
+import { useNavigationStore } from "../../stores/navigation";
 import { useLibraryCatalogSelectors } from "./useLibraryCatalogSelectors";
 import { useLibraryCollectionSelectors } from "./useLibraryCollectionSelectors";
 import { useLibraryCurrentViewSongs } from "./useLibraryCurrentViewSongs";

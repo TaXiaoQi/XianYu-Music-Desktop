@@ -39,7 +39,10 @@ vi.mock('../pluginSync', () => ({
 }));
 
 import { createSettingsSyncFlow, type SettingsSyncPorts } from './settingsSyncService';
-import { createDefaultAppSettings } from '../../../features/settings/store';
+import {
+  createDefaultAppSettings,
+  mergeAppSettings,
+} from '../../../stores/settings/store';
 import type { AppSettings } from '../../../types';
 
 const noop = () => undefined;
@@ -57,6 +60,8 @@ function makePorts(live: { current: AppSettings }) {
       applied.push(next);
       live.current = next;
     },
+    mergeWithDefaults: (cloudSettings) =>
+      mergeAppSettings(createDefaultAppSettings(), cloudSettings),
     applySectionTimestamps: noop,
     onProgress: noop,
     notify: noop,

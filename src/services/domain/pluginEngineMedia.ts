@@ -1,3 +1,4 @@
+import { qualityKeyToMfQuality } from './qualityLadder';
 import type {
   QualityKey,
   OnlineQualityFallbackBehavior,
@@ -5,7 +6,7 @@ import type {
   PluginSearchResult,
   PluginMusicInfo,
 } from '../../types';
-import { QUALITY_META, qualityKeyToMfQuality } from '../../types';
+import { QUALITY_META } from '../../types';
 import {
   buildNativePluginQualityPairs,
   inferActualQualityFromPluginResult,

@@ -13,7 +13,7 @@ import DialogSurface from '../common/modal/DialogSurface.vue';
 
 const ModernModal = defineAsyncComponent(() => import('../common/ModernModal.vue'));
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { cloudProviders } from '../../services/cloud/cloudRegistry';
 import { CloudLoginKind } from '../../services/cloud/cloudTypes';
 import { useCloudBindManagement } from './cloud/useCloudBindManagement';

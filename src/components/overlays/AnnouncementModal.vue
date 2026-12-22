@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { Announcement } from '../../utils/announcement';
+import type { Announcement } from '../../services/domain/announcementService';
 
 const props = defineProps<{
   visible: boolean;

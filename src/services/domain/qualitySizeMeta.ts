@@ -1,5 +1,6 @@
+import { normalizeQualityKey } from './qualityLadder';
 import type { QualityKey, Song } from '../../types';
-import { normalizeQualityKey } from '../../types';
+
 import { downloadApi } from '../tauri/downloadApi';
 import { errorMessageText } from '../../utils/errorMessage';
 

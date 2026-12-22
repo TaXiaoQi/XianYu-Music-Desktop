@@ -1,7 +1,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
-import type { useCollectionsStore } from '../collections/store';
+import type { useCollectionsStore } from '../../stores/collections';
 
-import { useLibraryStore } from './store';
+import { useLibraryStore } from '../../stores/library';
 import { cloudFolderRegistryVersion, isCloudFolderPath, loadCloudFolderSongs } from './cloudFolderTree';
 
 import {
@@ -700,7 +700,7 @@ export function useLibraryCurrentViewSongs(viewOptions: UseLibraryCurrentViewSon
   const loadCollectionsStore = async () => {
     if (collectionsStoreRef) return collectionsStoreRef;
     try {
-      const mod = await import('../../features/collections/store');
+      const mod = await import('../../stores/collections');
       collectionsStoreRef = mod.useCollectionsStore();
       return collectionsStoreRef;
     } catch {

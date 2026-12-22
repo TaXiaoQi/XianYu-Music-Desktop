@@ -7,7 +7,13 @@ import {
   requestPermission as pluginRequestPermission,
   sendNotification as pluginSendNotification,
 } from '@tauri-apps/plugin-notification';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+
+// 通知文案本地化由应用装配层（main.ts）注入，tauri 服务层不依赖 features/i18n
+let notificationTextTransform: (text: string) => string = (text) => text;
+
+function setNotificationTextTransform(transform: (text: string) => string): void {
+  notificationTextTransform = transform;
+}
 
 /** 查询通知权限是否已授予（macOS 需系统「设置 → 通知」授权） */
 async function isPermissionGranted(): Promise<boolean> {
@@ -43,8 +49,8 @@ async function sendNotification(title: string, body: string): Promise<void> {
     }
     // 系统通知不经过页面 DOM，observer 翻译不到；在发送前做语言感知翻译。
     pluginSendNotification({
-      title: toEnglishWhenEnglish(title),
-      body: toEnglishWhenEnglish(body),
+      title: notificationTextTransform(title),
+      body: notificationTextTransform(body),
     });
   } catch (error) {
     console.warn('[notification] 发送通知失败:', error);
@@ -55,4 +61,5 @@ export const notificationApi = {
   isPermissionGranted,
   requestPermission,
   sendNotification,
+  setNotificationTextTransform,
 };

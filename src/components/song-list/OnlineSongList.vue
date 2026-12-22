@@ -4,7 +4,7 @@ import type { Song } from '../../types';
 import { useSettings } from '../../features/settings/useSettings';
 import { launchFlyingCover } from '../../composables/useFlyingCover';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
-import { getDisplayCoverUrl, tryProxyImage } from '../../utils/coverProxy';
+import { getDisplayCoverUrl, tryProxyImage } from '../../services/domain/coverProxy';
 
 const { settings } = useSettings();
 const { currentSong, isPlaying } = usePlaybackController();

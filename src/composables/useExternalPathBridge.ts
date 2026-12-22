@@ -4,10 +4,10 @@ import { onMounted, onUnmounted, ref } from 'vue';
 
 import { appApi } from '../services/tauri/appApi';
 import { logApplicationEvent } from '../services/applicationLogger';
-import { importPluginScriptsFromPaths } from '../services/domain/pluginImport';
-import { usePlaybackStore } from '../features/playback/store';
-import { useSettingsStore } from '../features/settings/store';
-import { useUiStore } from '../shared/stores/ui';
+import { importPluginScriptsFromPaths } from './pluginImport';
+import { usePlaybackStore } from '../stores/playback';
+import { useSettingsStore } from '../stores/settings/store';
+import { useUiStore } from '../stores/ui';
 
 import { modalDragInterceptActive } from './dragState';
 

@@ -11,8 +11,8 @@ import {
   type WyTrackMetaPatch,
 } from '../../services/domain/playlistImport';
 import { extractMfSongId } from './songMappers';
-import type { OnlineDetailSongRow } from './onlineDetailRows';
-import type { OnlineDetailRawData } from './store';
+import type { OnlineDetailSongRow } from '../../stores/onlineDetailRows';
+import type { OnlineDetailRawData } from '../../stores/onlineDetail';
 
 interface OnlineDetailContextLike {
   type: string;

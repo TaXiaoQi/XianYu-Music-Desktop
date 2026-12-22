@@ -2,7 +2,7 @@
 // 收敛到一处数据驱动实现，供 useSettingsThemeControls 批量装配字段绑定。
 import { computed, type WritableComputedRef } from 'vue';
 
-import type { ThemeSettingsPatch } from '../features/settings/store';
+import type { ThemeSettingsPatch } from '../stores/settings/store';
 import type { ThemeSettings } from '../types';
 
 /** 读取当前主题快照（由调用方注入 getter，保持响应式追踪） */

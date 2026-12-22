@@ -8,7 +8,7 @@ import {
   DEFAULT_SIDEBAR_ORDER,
   SIDEBAR_ITEMS,
   normalizeSidebarOrder,
-} from '../../features/settings/sidebarItems';
+} from '../../stores/settings/sidebarItems';
 import type { SidebarItemKey } from '../../types';
 import { findVerticalScrollContainer, getEdgeAutoScrollSpeed, resolveDragTargetIndex } from '../../utils/dragSort';
 import SettingHint from './SettingHint.vue';

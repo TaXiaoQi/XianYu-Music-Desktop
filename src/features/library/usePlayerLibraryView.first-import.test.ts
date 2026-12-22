@@ -3,8 +3,8 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 
 import type { Song } from "../../types";
-import { useLibraryStore } from "./store";
-import { useNavigationStore } from "../../shared/stores/navigation";
+import { useLibraryStore } from "../../stores/library";
+import { useNavigationStore } from "../../stores/navigation";
 import { useLibraryAllSongPathCache } from "../../composables/useLibraryAllSongPathCache";
 import { usePlayerLibraryView } from "./usePlayerLibraryView";
 

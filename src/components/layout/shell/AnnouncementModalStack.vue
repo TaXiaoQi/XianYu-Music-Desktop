@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Announcement } from '../../../utils/announcement';
+import type { Announcement } from '../../../services/domain/announcementService';
 import { LazyAnnouncementModal } from './lazyShellOverlays';
 
 // 公告类弹窗汇聚层：启动公告 / 反馈通知 / 昵称变更通知 / 听歌重置通知

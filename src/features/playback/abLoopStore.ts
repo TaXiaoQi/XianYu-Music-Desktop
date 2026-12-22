@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { computed, ref, watch } from 'vue';
 import { playbackApi } from '../../services/tauri/playbackApi';
-import { usePlaybackStore } from './store';
+import { usePlaybackStore } from '../../stores/playback';
 
 /**
  * AB 循环状态：UI 时间轴秒数（不含 CUE 文件偏移）。

@@ -3,12 +3,12 @@ import { storeToRefs } from 'pinia';
 
 import type { Song } from '../../types';
 import { playbackApi } from '../../services/tauri/playbackApi';
-import { useCollectionsStore } from '../collections/store';
-import { useLibraryStore } from '../library/store';
-import { useNavigationStore } from '../../shared/stores/navigation';
-import { usePlaybackStore } from './store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
+import { useNavigationStore } from '../../stores/navigation';
+import { usePlaybackStore } from '../../stores/playback';
 import { useDlnaCastStore } from './castStore';
-import { useUiStore } from '../../shared/stores/ui';
+import { useUiStore } from '../../stores/ui';
 
 interface CreatePlayerUiShellDeps {
   addFolder: () => void | Promise<void>;

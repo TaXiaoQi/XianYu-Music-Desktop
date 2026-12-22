@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
 import { useCiyuanxiDialog } from '../../composables/useCiyuanxiDialog';
-import { useAuthStore } from '../../features/auth/store';
+import { useAuthStore } from '../../stores/auth';
 import { updateCiyuanxiId } from '../../services/auth/authService';
 import { useToast } from '../../composables/toast';
 

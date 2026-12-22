@@ -9,7 +9,7 @@ import {
     moveFooterItemToPreviewSlot,
     normalizeFooterLayout,
     setFooterItemVisibility,
-} from "./footerItems";
+} from "../../stores/settings/footerItems";
 
 describe("footer layout visual editor helpers", () => {
     it("migrates legacy layouts with every button visible", () => {

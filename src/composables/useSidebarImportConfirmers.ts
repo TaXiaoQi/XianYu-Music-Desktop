@@ -6,7 +6,7 @@ import type { PreparedPluginBackupImport } from '../services/domain/pluginBackup
 import { cacheLxSong } from '../services/domain/lxSongCache';
 import { toLxSearchResultItem } from '../services/domain/lxResultGuards';
 import { asRawRecord, type PluginRawItem } from '../services/domain/pluginRawData';
-import { useLibraryStore } from '../features/library/store';
+import { useLibraryStore } from '../stores/library';
 import { useToast } from './toast';
 
 type CreatePlaylistFn = (name: string, initialSongs?: string[], fullSongs?: Song[]) => string | null;

@@ -1,12 +1,12 @@
 import { storeToRefs } from 'pinia';
 import { toRaw } from 'vue';
 import type { Song } from '../../types';
-import { isRemoteSong } from '../../utils/remoteSong';
+import { isRemoteSong } from '../../services/domain/remoteSong';
 import { playerStorage } from '../../services/storage/playerStorage';
-import { useCollectionsStore } from '../collections/store';
-import { useLibraryStore } from '../library/store';
-import { usePlaybackStore } from './store';
-import { useSettingsStore } from '../settings/store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
+import { useSettingsStore } from '../../stores/settings/store';
 
 interface PlayerPersistenceKeys {
   playerPlaylistPaths: string;

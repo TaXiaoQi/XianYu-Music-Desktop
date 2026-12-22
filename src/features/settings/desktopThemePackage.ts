@@ -1,5 +1,5 @@
 import type { DesktopThemeMode, DesktopThemeSurface, DesktopThemeVisuals, PerPageBackground, ThemeSettings } from '../../types';
-import { createDefaultThemeSettings, mergeThemeSettings, type ThemeSettingsPatch } from './store';
+import { createDefaultThemeSettings, mergeThemeSettings, type ThemeSettingsPatch } from '../../stores/settings/store';
 import { toolboxApi } from '../../services/tauri/toolboxApi';
 
 const DESKTOP_THEME_ICON_SLOTS = [

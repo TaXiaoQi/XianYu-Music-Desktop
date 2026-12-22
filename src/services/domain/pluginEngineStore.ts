@@ -248,7 +248,7 @@ const pluginUpdateService = createPluginUpdateService({
   log,
   // 懒加载注入：pluginSync 经 pluginEngine barrel 反向依赖本模块，静态引入成环
   deleteCloudPlugins: async (pluginIds) => {
-    const { deleteCloudPlugins } = await import('./pluginSync');
+    const { deleteCloudPlugins } = await import('./pluginCloudDelete');
     return deleteCloudPlugins(pluginIds);
   },
 });
@@ -467,7 +467,7 @@ const pluginSubscriptionService = createPluginSubscriptionService({
   setPluginUserVariableValues,
   // 懒加载注入：pluginSync 经 pluginEngine barrel 反向依赖本模块，静态引入成环
   deleteCloudPlugins: async (pluginIds) => {
-    const { deleteCloudPlugins } = await import('./pluginSync');
+    const { deleteCloudPlugins } = await import('./pluginCloudDelete');
     return deleteCloudPlugins(pluginIds);
   },
 });

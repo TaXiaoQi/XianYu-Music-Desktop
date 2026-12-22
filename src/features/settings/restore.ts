@@ -1,7 +1,7 @@
 import type { AppSettings } from '../../types';
 import { playerStorage } from '../../services/storage/playerStorage';
-import { LEGACY_LYRICS_SETTINGS_KEY, LEGACY_DESKTOP_LYRICS_SETTINGS_KEY } from '../../composables/lyrics/constants';
-import { normalizeLyricsSettingsPatch, normalizeDesktopLyricsSettingsPatch } from '../../composables/lyrics/constants';
+import { LEGACY_LYRICS_SETTINGS_KEY, LEGACY_DESKTOP_LYRICS_SETTINGS_KEY } from '../../services/domain/lyricsSettingsDefaults';
+import { normalizeLyricsSettingsPatch, normalizeDesktopLyricsSettingsPatch } from '../../services/domain/lyricsSettingsDefaults';
 import {
   markMigrationApplied,
   migratedVinylMaterial,
@@ -9,7 +9,7 @@ import {
   VINYL_MATERIAL_LIGHT_MIGRATION_ID,
   type MigrationStorage,
 } from './migrations';
-import { mergeAppSettings } from './store';
+import { mergeAppSettings } from '../../stores/settings/store';
 
 /** 宽松的对象判定：非 null/undefined 的 object 即成立（数组是否放行由调用方决定） */
 const isObjectLike = (value: unknown): boolean => !!value && typeof value === 'object';

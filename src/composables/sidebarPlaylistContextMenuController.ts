@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from 'vue';
 
 import type { Playlist, Song } from '../types';
-import type { SyncDeleteScope } from '../components/overlays/SyncDeleteScopeModal.vue';
+import type { SyncDeleteScope } from '../types/sync';
 import {
   addDownloadSkipPlaylistIds,
   removeDownloadSkipPlaylistIds,

@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 
-vi.mock('../../router', () => ({
-  default: {
-    currentRoute: ref({
-      path: '/',
-      query: {},
-    }),
-    push: vi.fn().mockResolvedValue(undefined),
-    replace: vi.fn().mockResolvedValue(undefined),
-  },
-}));
 
 vi.mock('../../services/storage/playerStorage', () => ({
   playerStorage: {
@@ -29,12 +18,22 @@ vi.mock('../../services/tauri/historyApi', () => ({
 
 import { playerStorage } from '../../services/storage/playerStorage';
 import { historyApi } from '../../services/tauri/historyApi';
-import router from '../../router';
+import { registerNavigationBridge } from '../../services/domain/navigationBridge';
 import type { Song } from '../../types';
 import { useAddToPlaylistDialog } from './addToPlaylistDialog';
-import { useCollectionsStore } from './store';
-import { useLibraryStore } from '../library/store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import { useLibraryCollections } from './useLibraryCollections';
+
+const routeState = { path: '/', query: {} as Record<string, any> };
+const pushMock = vi.fn().mockResolvedValue(undefined);
+const replaceMock = vi.fn().mockResolvedValue(undefined);
+registerNavigationBridge({
+  push: (to: any) => pushMock(to),
+  replace: (to: any) => replaceMock(to),
+  currentPath: () => routeState.path,
+  currentQuery: () => routeState.query,
+});
 
 const makeSong = (overrides: Partial<Song> = {}): Song => ({
   path: '/music/demo.flac',
@@ -57,10 +56,8 @@ describe('library collections domain', () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
     useAddToPlaylistDialog().closeAddToPlaylistDialog();
-    (router.currentRoute as any).value = {
-      path: '/',
-      query: {},
-    };
+    routeState.path = '/';
+    routeState.query = {};
   });
 
   it('returns to home when deleting the currently opened playlist', () => {
@@ -70,19 +67,14 @@ describe('library collections domain', () => {
     const playlistId = createPlaylist('Daily Mix', ['/music/a.flac']);
     expect(playlistId).toBeTruthy();
 
-    (router.currentRoute as any).value = {
-      path: '/',
-      query: {
-        view: 'playlist',
-        filter: playlistId!,
-      },
-    };
+    routeState.path = '/';
+    routeState.query = { view: 'playlist', filter: playlistId! };
 
     const deleted = deletePlaylist(playlistId!);
 
     expect(deleted).toBe(true);
     expect(collectionsStore.playlists).toEqual([]);
-    expect(router.replace).toHaveBeenCalledWith({
+    expect(replaceMock).toHaveBeenCalledWith({
       path: '/',
       query: {
         view: 'all',
@@ -97,7 +89,7 @@ describe('library collections domain', () => {
     viewPlaylist(playlistId!);
     await Promise.resolve();
 
-    expect(router.push).toHaveBeenCalledWith({
+    expect(pushMock).toHaveBeenCalledWith({
       path: '/',
       query: {
         view: 'playlist',

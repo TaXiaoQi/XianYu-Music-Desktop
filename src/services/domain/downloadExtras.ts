@@ -1,6 +1,6 @@
 import type { Song, DownloadLyricsStyle } from '../../types';
 import { asPluginSearchResult } from './pluginRawData';
-import { usePlaybackStore } from '../../features/playback/store';
+import { getPlaybackSnapshot } from './playbackSnapshot';
 import {
   getStoredPlugins,
   pluginGetCover,
@@ -22,8 +22,7 @@ export async function fetchLyricText(
 ): Promise<string | null> {
   const path = song.cue_source_path || song.path;
 
-  const playbackStore = usePlaybackStore();
-  const playingSong = playbackStore.currentSong;
+  const playingSong = getPlaybackSnapshot().currentSong;
   const songRecord = song as Song & { lyrics?: string; lyric?: string };
   const playingRecord = playingSong as (Song & { lyrics?: string }) | null;
   const existingLyric = songRecord.lyrics

@@ -1,7 +1,7 @@
 import { storeToRefs } from "pinia";
 
-import { useLibraryStore } from "./store";
-import { useNavigationStore } from "../../shared/stores/navigation";
+import { useLibraryStore } from "../../stores/library";
+import { useNavigationStore } from "../../stores/navigation";
 import { usePlayerLibraryView } from "./usePlayerLibraryView";
 
 export function useLibraryBrowse() {

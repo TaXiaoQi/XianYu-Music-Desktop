@@ -3,13 +3,17 @@ import type { PluginRawItem } from '../../services/domain/pluginRawData';
 import type { Song } from '../../types';
 import { playerStorage } from '../../services/storage/playerStorage';
 import { historyApi } from '../../services/tauri/historyApi';
-import { useCollectionsStore } from './store';
-import { useLibraryStore } from '../library/store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import { isPluginSong } from '../../utils/pluginSong';
-import { isRemoteSong } from '../../utils/remoteSong';
+import { isRemoteSong } from '../../services/domain/remoteSong';
 import { reportDailyLikeSignals } from '../../services/domain/dailyRecommendFeedback';
 import { addHistorySkipPaths, removeHistorySkipPaths } from '../../services/domain/historySync';
-import router from '../../router';
+import {
+  currentRoutePath,
+  currentRouteQuery,
+  getNavigationRouter,
+} from '../../services/domain/navigationBridge';
 import { useHomeNavigation } from '../../composables/useHomeNavigation';
 import { useAddToPlaylistDialog } from './addToPlaylistDialog';
 
@@ -18,7 +22,7 @@ const LEGACY_HISTORY_STORAGE_KEY = 'player_history';
 
 export function useLibraryCollections() {
   const store = useCollectionsStore();
-  const homeNav = useHomeNavigation(router);
+  const homeNav = useHomeNavigation(getNavigationRouter());
   const storeRefs = storeToRefs(store);
   const dialog = useAddToPlaylistDialog();
 
@@ -43,9 +47,9 @@ export function useLibraryCollections() {
       return false;
     }
 
-    const route = router.currentRoute.value;
+    const routeQuery = currentRouteQuery();
     const isViewingDeletedPlaylist =
-      route.path === '/' && route.query.view === 'playlist' && route.query.filter === playlistId;
+      currentRoutePath() === '/' && routeQuery.view === 'playlist' && routeQuery.filter === playlistId;
     if (isViewingDeletedPlaylist) {
       void homeNav.openHomeAll({ replace: true });
     }

@@ -12,7 +12,7 @@ import {
     normalizeCustomFontName,
     normalizeLyricsFontPreset,
     type LyricsFontOption,
-} from "./constants";
+} from "../../services/domain/lyricsSettingsDefaults";
 
 /* ==================== 预设 → font-family ==================== */
 

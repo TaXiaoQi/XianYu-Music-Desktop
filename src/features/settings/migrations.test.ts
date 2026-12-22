@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
-import { createDefaultAppSettings, useSettingsStore } from './store';
+import { createDefaultAppSettings, useSettingsStore } from '../../stores/settings/store';
 import { restorePersistedAppSettings } from './restore';
 import {
   VINYL_MATERIAL_LIGHT_MIGRATION_ID,

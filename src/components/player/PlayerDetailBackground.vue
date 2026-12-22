@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { usePlayer } from "../../features/playback";
 import { useSoundEffectStore } from "../../features/playback/soundEffectStore";
-import { usePlaybackStore } from "../../features/playback/store";
+import { usePlaybackStore } from "../../stores/playback";
 import { playbackApi } from "../../services/tauri/playbackApi";
 import { lyricsSettings } from "../../composables/lyrics";
 import { fileApi } from "../../services/tauri/fileApi";

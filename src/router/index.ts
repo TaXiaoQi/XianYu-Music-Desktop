@@ -6,6 +6,7 @@ import {
   INITIALIZATION_ROUTE_NAME,
 } from '../composables/onboardingState';
 import { installOnboardingRouteGate } from './onboardingRouteGate';
+import { registerNavigationBridge } from '../services/domain/navigationBridge';
 
 const Home = () => import('../views/Home.vue');
 const Favorites = () => import('../views/Favorites.vue');
@@ -45,5 +46,13 @@ const router = createRouter({
 
 const { showOnboarding } = useOnboarding();
 installOnboardingRouteGate(router, showOnboarding);
+
+// 装配：向业务层注册导航端口，解除 features/composables → router → views 的循环依赖
+registerNavigationBridge({
+  push: (to) => router.push(to),
+  replace: (to) => router.replace(to),
+  currentPath: () => router.currentRoute.value.path,
+  currentQuery: () => router.currentRoute.value.query as Record<string, unknown>,
+});
 
 export default router;

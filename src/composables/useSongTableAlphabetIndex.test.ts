@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FolderNode, Song } from "../types";
-import { usePlaybackStore } from "../features/playback/store";
+import { usePlaybackStore } from "../stores/playback";
 import { useSongTableAlphabetIndex } from "./useSongTableAlphabetIndex";
 
 vi.mock("vue", async (importOriginal) => {

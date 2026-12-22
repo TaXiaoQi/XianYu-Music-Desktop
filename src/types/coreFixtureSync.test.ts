@@ -1,3 +1,4 @@
+import { normalizeQualityKey, qualityKeyToBakaLegacyQuality } from '../services/domain/qualityLadder';
 // Core 防漂移同步测试：桌面 fallback 表 vs Core 生成的 fixture。
 // fixture 来源：XianYu-Music-Core/tests/fixtures/quality_ladder.json 与
 // version_vectors.json（由 cargo test --test core_fixtures 生成）。
@@ -5,7 +6,7 @@
 // 后需重新生成并复制到本目录（fixtures/core/）。
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALL_QUALITY_KEYS, normalizeQualityKey, qualityKeyToBakaLegacyQuality } from './index';
+import { ALL_QUALITY_KEYS } from './index';
 import { compareVersions } from '../services/domain/pluginUpdateVersion';
 
 // 相对本测试文件（src/types/）解析，避免依赖运行 cwd。

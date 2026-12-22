@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 import type { Song } from "../../types";
-import { useLibraryStore } from "./store";
+import { useLibraryStore } from "../../stores/library";
 
 // 缺省歌曲样例：字段与后端返回的数据规格一致，用例可按需覆盖。
 const SONG_SAMPLE = {

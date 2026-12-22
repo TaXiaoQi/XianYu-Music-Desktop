@@ -6,7 +6,7 @@ import { expectSourceContains } from '../../testing/sourceText';
 
 import settingsAudioOutputSource from '../../components/settings/SettingsAudioOutput.vue?raw';
 import settingsGeneralSource from '../../components/settings/SettingsGeneral.vue?raw';
-import settingsStoreSource from '../settings/store.ts?raw';
+import settingsStoreSource from '../../stores/settings/store.ts?raw';
 import settingsTypesSource from '../../types/index.ts?raw';
 import appShellSource from '../../composables/useAppShell.ts?raw';
 import externalPathSource from '../../composables/useExternalPathBridge.ts?raw';

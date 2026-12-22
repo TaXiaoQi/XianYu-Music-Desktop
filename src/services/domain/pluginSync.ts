@@ -3,8 +3,13 @@ import { signedRequest } from "../auth/authService";
 import { pluginApi } from "../tauri/pluginApi";
 import { fetchWithTimeout } from "./pluginFetch";
 import { getCiyuanxiId } from "./playlistSync";
+import { deleteCloudPlugins } from './pluginCloudDelete';
 import {
     getStoredPlugins,
+    getPluginUserVariableValues,
+} from "./pluginEngineBase";
+import { setPluginUserVariableValues } from "./pluginEngineUserVars";
+import {
     getPluginScript,
     restorePluginFromSync,
     loadPlugins,
@@ -13,16 +18,13 @@ import {
     removeSubscriptionsByUrls,
     removePluginSource,
     addPluginSource,
-    getPluginUserVariableValues,
-    setPluginUserVariableValues,
-} from "./pluginEngine";
+} from "./pluginEngineStore";
 import {
     setSyncedPluginIds,
     addSyncedPluginIds,
     removeSyncedPluginIds,
     getSyncedPluginIds,
     getDownloadSkipIds,
-    removeDownloadSkipIds,
     getUploadSkipIds,
     clearPluginSyncTombstones,
     getUploadedScriptHashes,
@@ -825,39 +827,8 @@ export async function downloadPlugins(
 }
 // ==================== 云端删除 ====================
 
-export async function deleteCloudPlugins(
-    pluginIds: string[],
-): Promise<boolean> {
-    if (pluginIds.length === 0) return true;
-    const ciyuanxiId = getCiyuanxiId();
-    if (!ciyuanxiId) {
-        logSyncError("deleteCloudPlugins: 未获取到弦予号");
-        return false;
-    }
-    try {
-        await signedRequest<{ deleted: number; plugin_count: number }>(
-            "plugin_sync_delete",
-            {
-                user_id: ciyuanxiId,
-                plugin_ids: pluginIds,
-            },
-            {
-                fetchTimeoutMs: 55_000,
-                timeoutMs: 60_000,
-            },
-        );
-        logSync(`deleteCloudPlugins: 云端删除 ${pluginIds.length} 个插件成功`);
-        removeSyncedPluginIds(pluginIds);
-        removeDownloadSkipIds(pluginIds);
-        return true;
-    } catch (e) {
-        const msg = errorText(e);
-        logSyncError(`deleteCloudPlugins: 云端删除失败:`, msg);
-        return false;
-    }
-}
+export { deleteCloudPlugins };
 
-/** 云端订阅链接显式删除（url 维度）。云端订阅为各端并集，本地移除时须调用否则会被其他端重新合并回来。 */
 export async function deleteCloudSubscriptions(
     urls: string[],
 ): Promise<boolean> {

@@ -119,7 +119,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import type { Song } from '../types';
-import { useSettingsStore } from '../features/settings/store';
+import { useSettingsStore } from '../stores/settings/store';
 import { playbackApi } from '../services/tauri/playbackApi';
 import { createPlayerPlayback } from '../features/playback/playerPlayback';
 import { setMainWindowRenderingSnapshot } from './renderingPower';

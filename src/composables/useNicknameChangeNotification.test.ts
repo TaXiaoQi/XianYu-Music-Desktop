@@ -13,7 +13,7 @@ vi.mock('../services/auth/authService', () => ({
   saveAuth: saveAuthMock,
 }));
 
-vi.mock('../features/auth/store', () => ({
+vi.mock('../stores/auth', () => ({
   useAuthStore: () => ({ setUser: setUserMock }),
 }));
 

@@ -3,10 +3,10 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 
 import type { Song } from "../types";
-import { useLibraryStore } from "../features/library/store";
+import { useLibraryStore } from "../stores/library";
 import { usePlaybackStore } from "../features/playback";
-import { useSettingsStore } from "../features/settings/store";
-import { useUiStore } from "../shared/stores/ui";
+import { useSettingsStore } from "../stores/settings/store";
+import { useUiStore } from "../stores/ui";
 import { createPlayerLifecycle } from "../features/playback/playerLifecycle";
 import * as colorExtraction from "./colorExtraction";
 

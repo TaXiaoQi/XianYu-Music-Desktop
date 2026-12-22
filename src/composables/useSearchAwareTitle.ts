@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue';
 import { storeToRefs } from 'pinia';
 
-import { useNavigationStore } from '../shared/stores/navigation';
+import { useNavigationStore } from '../stores/navigation';
 
 export function useSearchAwareTitle(baseTitle: string): ComputedRef<string> {
   const navigationStore = useNavigationStore();

@@ -20,7 +20,7 @@ import {
     mergeAppSettings,
     mergeAudioSettings,
     useSettingsStore,
-} from "./store";
+} from "../../stores/settings/store";
 
 import playerStorageSource from "../../services/storage/playerStorage.ts?raw";
 

@@ -7,7 +7,7 @@ import type { PluginSource, PluginSearchResult, Song } from '../../types';
 import { asRawRecord } from '../../services/domain/pluginRawData';
 import { errorMessageText } from '../../utils/errorMessage';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
-import { useUiStore } from '../../shared/stores/ui';
+import { useUiStore } from '../../stores/ui';
 import { useThemeSettings } from '../../composables/useThemeSettings';
 
 const props = defineProps<{

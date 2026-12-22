@@ -10,7 +10,7 @@ import { useBilibiliVideoBackground } from '../../composables/useBilibiliVideoBa
 import { usePlaybackController as useStageControl } from '../../features/playback/usePlaybackController';
 import { useSettings } from '../../features/settings/useSettings';
 import { usePlayerDetailSkin } from '../../composables/usePlayerDetailSkin';
-import { useUiStore } from '../../shared/stores/ui';
+import { useUiStore } from '../../stores/ui';
 import { windowApi } from '../../services/tauri/windowApi';
 import { preloadAmlLyricPlayer } from './amlLyricPlayerLoader';
 import DetailBackdrop from './detail/DetailBackdrop.vue';

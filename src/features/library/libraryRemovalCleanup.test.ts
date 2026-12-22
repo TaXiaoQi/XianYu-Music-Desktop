@@ -10,9 +10,9 @@ vi.mock("@tauri-apps/api/core", async () => {
 });
 
 import type { Song } from "../../types";
-import { useCollectionsStore } from "../collections/store";
-import { useLibraryStore } from "./store";
-import { usePlaybackStore } from "../playback/store";
+import { useCollectionsStore } from "../../stores/collections";
+import { useLibraryStore } from "../../stores/library";
+import { usePlaybackStore } from "../../stores/playback";
 import {
     cleanupRemovedLibrarySongPaths,
     collectSongPathsInFolderScope,

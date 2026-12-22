@@ -1,12 +1,12 @@
 import { open } from '@tauri-apps/plugin-dialog';
-import { toEnglishWhenEnglish } from '../i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 import { storeToRefs } from 'pinia';
 
 import { fileApi } from '../../services/tauri/fileApi';
 import { libraryApi } from '../../services/tauri/libraryApi';
 import type { Song } from '../../types';
-import { useLibraryStore } from './store';
-import { libraryMinFileSizeBytes, useSettingsStore } from '../settings/store';
+import { useLibraryStore } from '../../stores/library';
+import { libraryMinFileSizeBytes, useSettingsStore } from '../../stores/settings/store';
 import { errorText } from '../../services/tauri/invoke';
 
 interface CreateLibraryFolderImportDeps {

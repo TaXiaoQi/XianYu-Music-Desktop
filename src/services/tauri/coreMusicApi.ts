@@ -6,6 +6,7 @@
 // 链接正则）保留为 fallback：宿主不可用或调用失败时回退，行为不变。
 import { tauriInvoke } from './invoke';
 import type { ParsedLink } from '../domain/playlistImportBase';
+import { registerCoreMediaHeadersFetcher } from '../../utils/mediaUrl';
 
 /** 音质键规范化（Core 别名表）。失败/未识别返回 null。 */
 export function normalizeQualityKeyViaCore(raw: string): Promise<string | null> {
@@ -505,3 +506,6 @@ export async function parseLinkViaCore(input: string): Promise<ParsedLink | null
   const { parseLink } = await import('../domain/playlistImportBase');
   return parseLink(input);
 }
+
+// 装配：向 utils/mediaUrl 注册 Core 平台头探测实现（打破 utils → services 反向依赖）
+registerCoreMediaHeadersFetcher(mediaPlatformHeadersViaCore);

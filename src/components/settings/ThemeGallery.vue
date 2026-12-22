@@ -10,7 +10,7 @@ import { useThemeSettings } from '../../composables/useThemeSettings';
 import { BUILTIN_DETAIL_SKINS } from '../../composables/usePlayerDetailSkin';
 import type { ThemeSettings } from '../../types';
 import { useSettings } from '../../features/settings/useSettings';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useToast } from '../../composables/toast';
 import { readFileBytes } from '../../services/tauri/pluginApi';
 import { getStoredAuth, signedRequest } from '../../services/auth/authService';

@@ -3,7 +3,7 @@ import { errorMessageText } from '../utils/errorMessage';
 import { storeToRefs } from "pinia";
 
 import { removalApi } from "../services/tauri/removalApi";
-import { usePlaybackStore } from "../features/playback/store";
+import { usePlaybackStore } from "../stores/playback";
 import type { Playlist, Song } from "../types";
 import { removeSongPathsFromPlaybackState } from "../features/playback/playbackCleanup";
 import { useSettings } from "../features/settings/useSettings";

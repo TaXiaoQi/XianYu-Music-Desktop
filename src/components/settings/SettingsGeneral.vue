@@ -13,11 +13,11 @@ import { remoteLibraryApi } from '../../services/tauri/remoteLibraryApi';
 import type { RemoteCacheUsage } from '../../types';
 import ConfirmModal from '../overlays/ConfirmModal.vue';
 import SettingHint from './SettingHint.vue';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { usePerformanceMode } from '../../composables/usePerformanceMode';
-import { AUDIO_FILE_ASSOCIATION_EXTENSIONS, audioFileAssociationLabel } from '../../features/settings/audioFileAssociations';
+import { AUDIO_FILE_ASSOCIATION_EXTENSIONS, audioFileAssociationLabel } from '../../stores/settings/audioFileAssociations';
 import type { AppLanguage, PerformanceMode } from '../../types';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 
 const { settings, patchSettings } = useSettings();
 const {

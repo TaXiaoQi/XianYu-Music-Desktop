@@ -4,7 +4,7 @@ import {
   materializeDesktopThemeWallpapers,
   parseDesktopThemeJson,
 } from './desktopThemePackage';
-import { mergeThemeSettings, createDefaultThemeSettings } from './store';
+import { mergeThemeSettings, createDefaultThemeSettings } from '../../stores/settings/store';
 
 vi.mock('../../services/tauri/toolboxApi', () => ({
   toolboxApi: {

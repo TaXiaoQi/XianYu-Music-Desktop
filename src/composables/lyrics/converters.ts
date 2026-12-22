@@ -17,7 +17,7 @@ import type {
   LyricWord,
   RenderLine,
   SemanticLine,
-} from './types';
+} from '../../types/lyrics';
 
 /** 秒 → 毫秒，负值归零，四舍五入到整数毫秒。 */
 function secondsToMs(seconds: number): number {

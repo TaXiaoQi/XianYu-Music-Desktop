@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
-import { useCollectionsStore } from '../collections/store';
-import { useLibraryStore } from './store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import { createLibrarySortingActions } from './librarySortingActions';
 
 describe('library sorting actions', () => {

@@ -6,7 +6,7 @@ import { storeToRefs } from 'pinia';
 import { useAppShell } from '../../composables/useAppShell';
 import { useWindowMaterial } from '../../composables/windowMaterial';
 import { useDesktopLyricsWindowBridge } from '../../composables/useDesktopLyricsWindowBridge';
-import { useUiStore } from '../../shared/stores/ui';
+import { useUiStore } from '../../stores/ui';
 import { useThemeSettings } from '../../composables/useThemeSettings';
 import { useAnnouncement } from '../../composables/useAnnouncement';
 import { useFeedbackNotification } from '../../composables/useFeedbackNotification';
@@ -15,11 +15,11 @@ import { useListenResetNotification } from '../../composables/useListenResetNoti
 import { useLxUpdateAlert } from '../../composables/useLxUpdateAlert';
 import { useUpdateCheck } from '../../composables/useUpdateCheck'; // 更新检查
 import { useOnboarding } from '../../composables/useOnboarding';
-import { useSettingsStore } from '../../features/settings/store';
+import { useSettingsStore } from '../../stores/settings/store';
 import { useSongInfoDialog } from '../../composables/useSongInfoDialog';
 import { useDownloadDialog } from '../../composables/useDownloadDialog';
 import { showBetaGateDialog, showBetaUnverifiedDialog } from '../../composables/useBanDialog';
-import { verifyBetaAccess } from '../../utils/update';
+import { verifyBetaAccess } from '../../services/domain/updateService';
 import { appApi } from '../../services/tauri/appApi';
 import { APP_VERSION } from '../../../version';
 

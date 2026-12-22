@@ -1,4 +1,4 @@
-import { useLibraryStore as useLibraryCatalogStore } from '../features/library/store';
+import { useLibraryStore as useLibraryCatalogStore } from '../stores/library';
 import { libraryApi } from '../services/tauri/libraryApi';
 import { createSongPathChannel, isStalePathRequest } from './libraryPathCacheKit';
 import type { AllViewPathDemand } from './libraryPathCacheKit';

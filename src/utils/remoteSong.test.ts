@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRemoteSong, parseIntervalToSeconds } from './remoteSong';
+import { isRemoteSong, parseIntervalToSeconds } from '../services/domain/remoteSong';
 
 describe('isRemoteSong', () => {
   it('returns true for songs marked as remote by source_type', () => {

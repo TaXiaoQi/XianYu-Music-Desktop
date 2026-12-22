@@ -1,7 +1,7 @@
 import type { Ref } from 'vue';
 import type { Song } from '../../types';
 import { playbackApi } from '../../services/tauri/playbackApi';
-import { getDisplayCoverUrl, resolveLocalCoverDataUrl } from '../../utils/coverProxy';
+import { getDisplayCoverUrl, resolveLocalCoverDataUrl } from '../../services/domain/coverProxy';
 import { getSmtcTitle } from './playbackPlaySongSupport';
 import { lookupCloudMeta } from './cloudHeadMeta';
 import type { useCoverCache } from '../../composables/useCoverCache';

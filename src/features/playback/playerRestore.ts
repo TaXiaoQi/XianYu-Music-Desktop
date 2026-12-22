@@ -1,10 +1,10 @@
 import type { Song } from '../../types';
 import { playerStorage } from '../../services/storage/playerStorage';
 import type { PlaybackSessionData } from '../../services/tauri/sessionApi';
-import { useLibraryStore } from '../library/store';
-import { usePlaybackStore } from './store';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
 import { useCoverCache } from '../../composables/useCoverCache';
-import { resolveLocalCoverDataUrl } from '../../utils/coverProxy';
+import { resolveLocalCoverDataUrl } from '../../services/domain/coverProxy';
 
 interface PlayerRestoreKeys {
   playerPlaylistPaths: string;

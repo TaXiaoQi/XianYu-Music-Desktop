@@ -2,7 +2,7 @@
 import { inject, type Ref } from 'vue';
 import TopBarControlIcon from './TopBarControlIcon.vue';
 import type { TopBarItemKey } from '../../types';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 
 defineProps<{
   itemKey: TopBarItemKey;

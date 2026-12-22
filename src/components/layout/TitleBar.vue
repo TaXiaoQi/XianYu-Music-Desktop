@@ -11,12 +11,12 @@ import { useDesktopTheme } from '../../composables/useDesktopTheme';
 import { useAnnouncement } from '../../composables/useAnnouncement';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { windowApi } from '../../services/tauri/windowApi';
-import { useAuthStore } from '../../features/auth/store';
-import { useNavigationStore } from '../../shared/stores/navigation';
+import { useAuthStore } from '../../stores/auth';
+import { useNavigationStore } from '../../stores/navigation';
 import { useSettings } from '../../features/settings/useSettings';
-import { useI18n } from '../../features/i18n';
-import { normalizeTopBarLayout } from '../../features/settings/topBarItems';
-import { useUiStore } from '../../shared/stores/ui';
+import { useI18n } from '../../i18n';
+import { normalizeTopBarLayout } from '../../stores/settings/topBarItems';
+import { useUiStore } from '../../stores/ui';
 import { skinModalOriginalTheme } from '../../composables/useCustomThemeModal';
 import { fetchHotSearch, type HotSearchItem } from '../../services/domain/usageStats';
 import SongRecognitionPanel from '../overlays/SongRecognitionPanel.vue'; // 识别面板

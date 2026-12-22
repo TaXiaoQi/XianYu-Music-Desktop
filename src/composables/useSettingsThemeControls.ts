@@ -2,7 +2,7 @@
 // 控件装配成统一的读写接口。字段绑定与数值收拢的实现见 ./themeControlBindings。
 import { ref, computed, onMounted } from 'vue';
 
-import { useUiStore } from '../shared/stores/ui';
+import { useUiStore } from '../stores/ui';
 import type { ThemeSettings, VinylPlatterStyle, VinylPlinthMaterial } from '../types';
 import { DEFAULT_THEME_COLOR, normalizeThemeColor } from '../utils/themeColor';
 import {

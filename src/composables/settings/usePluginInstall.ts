@@ -1,5 +1,5 @@
 import { ref, watch, onUnmounted } from 'vue';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 import type { ComputedRef, Ref } from 'vue';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -15,7 +15,7 @@ import {
 import { pluginApi } from '../../services/tauri/pluginApi';
 import { useToast } from '../toast';
 import { errorMessageText } from '../../utils/errorMessage';
-import { pluginColorClasses } from '../../components/settings/plugins/pluginStyles';
+import { pluginColorClasses } from '../../utils/pluginStyles';
 
 /** 用户取消在线导入（面板取消按钮/关闭面板）：在请求间隙抛出，静默终止安装流程；
  *  安装面板已随取消收起，调用方不再弹失败提示（对齐移动端 PluginInstallCancelled）。 */

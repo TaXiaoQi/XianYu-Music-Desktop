@@ -70,7 +70,7 @@ const buildAppLocation = (target: AppTarget): RouteLocationRaw => {
   return { path: SECTION_PATHS[target.section] ?? HOME_PATH };
 };
 
-export function useHomeNavigation(router: Router) {
+export function useHomeNavigation(router: Pick<Router, 'push' | 'replace'>) {
   const navigate = (location: RouteLocationRaw, options?: NavReplaceOptions) =>
     options?.replace ? router.replace(location) : router.push(location);
 

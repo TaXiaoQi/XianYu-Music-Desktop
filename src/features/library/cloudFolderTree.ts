@@ -14,7 +14,7 @@ import { CloudFolderSelectionStore } from '../../services/cloud/cloudFolderSelec
 import { cloudProviderById, cloudProviders } from '../../services/cloud/cloudRegistry';
 import { CloudListResult, type CloudFile } from '../../services/cloud/cloudTypes';
 import { parseCloudFileName } from '../../services/cloud/cloudFilename';
-import { CloudPlayContext, cloudSongFromContext } from '../playback/cloudPlaybackResolver';
+import { CloudPlayContext, cloudSongFromContext } from '../../services/cloud/cloudPlayContext';
 import type { FolderNode, Song } from '../../types';
 
 /** 目录树中网盘虚拟根节点的 path。 */

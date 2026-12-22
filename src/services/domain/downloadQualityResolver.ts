@@ -1,3 +1,4 @@
+import { qualityKeyToBakaLegacyQuality, qualityKeyToMfQuality } from './qualityLadder';
 import type {
   DownloadQuality,
   DownloadQualityFallbackBehavior,
@@ -7,12 +8,7 @@ import type {
   PluginSource,
   PluginSearchResult,
 } from '../../types';
-import {
-  qualityKeyToBakaPluginQuality,
-  qualityKeyToBakaLegacyQuality,
-  qualityKeyToMfQuality,
-  resolveOnlinePlayQuality,
-} from '../../types';
+import { qualityKeyToBakaPluginQuality, resolveOnlinePlayQuality } from '../../types';
 import { resolveOnlinePlayQualityViaCore } from '../tauri/coreMusicApi';
 import {
   isDegradedLossless,

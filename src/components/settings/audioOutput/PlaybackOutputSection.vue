@@ -5,7 +5,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useSettings } from '../../../features/settings/useSettings';
 import { useSoundEffectStore } from '../../../features/playback/soundEffectStore';
 import { usePluginHostStore } from '../../../features/pluginHost/store';
-import { useI18n } from '../../../features/i18n';
+import { useI18n } from '../../../i18n';
 import { useToast } from '../../../composables/toast';
 import { useSettingsInlineDropdown } from '../../../composables/settings/useSettingsInlineDropdown';
 import { playbackApi } from '../../../services/tauri/playbackApi';
@@ -22,7 +22,7 @@ import {
   LYRICS_SYNC_OFFSET_MIN_MS,
   LYRICS_SYNC_OFFSET_STEP_MS,
   normalizeLyricsSyncOffsetMs,
-} from '../../../features/settings/lyricsSyncOffset';
+} from '../../../stores/settings/lyricsSyncOffset';
 
 const { settings, patchSettings } = useSettings();
 const soundEffectStore = useSoundEffectStore();

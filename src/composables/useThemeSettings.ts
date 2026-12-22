@@ -4,7 +4,7 @@ import {
     type ThemeSettingsPatch,
     normalizeForegroundStyle,
     useSettingsStore,
-} from "../features/settings/store";
+} from "../stores/settings/store";
 import { ref, computed } from "vue";
 import { storeToRefs } from "pinia";
 

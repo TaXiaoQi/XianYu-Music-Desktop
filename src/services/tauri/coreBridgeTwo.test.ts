@@ -23,7 +23,7 @@ const coreMocks = vi.hoisted(() => ({
 
 vi.mock('./coreMusicApi', () => coreMocks);
 
-import { normalizeMediaRequestHeaders, resetCoreMediaHeadersForTests } from '../../utils/mediaUrl';
+import { normalizeMediaRequestHeaders, registerCoreMediaHeadersFetcher, resetCoreMediaHeadersForTests } from '../../utils/mediaUrl';
 import { isKugouLikeSource, isNeteaseLikeSource, isNeteaseOuterUrl } from '../domain/bakaPluginManagerBase';
 import { lxSearch } from '../domain/lxMusicSdkSearch';
 import { lxToplistFetchTopLists, lxToplistFetchTracks } from '../domain/lxToplist';
@@ -44,6 +44,7 @@ describe('mediaUrl normalizeMediaRequestHeaders Core 优先', () => {
   beforeEach(() => {
     resetCoreMediaHeadersForTests();
     vi.clearAllMocks();
+    registerCoreMediaHeadersFetcher(coreMocks.mediaPlatformHeadersViaCore as any);
   });
 
   it('Core 可用：缓存命中后用 Core 表（TS 表不再决定 Referer）', async () => {

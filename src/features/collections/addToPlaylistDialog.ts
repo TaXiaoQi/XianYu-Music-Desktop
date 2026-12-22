@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import type { Song } from "../../types";
 import { useToast } from "../../composables/toast";
 import { reportDailyLikeSignals } from "../../services/domain/dailyRecommendFeedback";
-import { useCollectionsStore } from "./store";
+import { useCollectionsStore } from "../../stores/collections";
 
 // 「添加到歌单」弹窗是应用级单例：状态放在模块层，多个调用方共享同一份。
 

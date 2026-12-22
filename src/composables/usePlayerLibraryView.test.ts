@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 import type { Song } from "../types";
-import { useCollectionsStore } from "../features/collections/store";
-import { useLibraryStore } from "../features/library/store";
-import { useNavigationStore } from "../shared/stores/navigation";
+import { useCollectionsStore } from "../stores/collections";
+import { useLibraryStore } from "../stores/library";
+import { useNavigationStore } from "../stores/navigation";
 import { usePlayerLibraryView } from "../features/library/usePlayerLibraryView";
 import { compareSongPathsByTrackNumber } from "../features/library/playerLibraryViewShared";
 import type { AlbumDetailSortMode, PlaylistSortMode } from "../services/storage/playerStorage";

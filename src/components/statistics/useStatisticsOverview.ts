@@ -2,7 +2,7 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import { normalizePath } from '../../utils/path';
 import { recentDayOfMonth } from './statsCharts';
 import type { Song } from '../../types';
-import type { I18nKey } from '../../features/i18n';
+import type { I18nKey } from '../../i18n';
 
 type LibraryStats = {
   total_songs: number;

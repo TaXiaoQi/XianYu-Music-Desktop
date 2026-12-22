@@ -1,3 +1,4 @@
+import { normalizeQualityKey } from './qualityLadder';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 vi.mock('../tauri/pluginApi', () => ({
@@ -7,7 +8,7 @@ vi.mock('../tauri/pluginApi', () => ({
 }));
 
 import { pluginApi } from '../tauri/pluginApi';
-import { normalizeQualityKey } from '../../types';
+
 import { searchQs } from './lxSearchQs';
 
 const mockedHttp = vi.mocked(pluginApi.pluginHttpRequest);

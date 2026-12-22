@@ -26,7 +26,7 @@ import {
 } from '../../../composables/lyrics';
 import { buildDesktopLyricsPreviewWidgetStyle, buildGradientWordStyle, buildSolidWordStyle } from '../desktopLyricsPreview';
 import { useSettings } from '../../../features/settings/useSettings';
-import { useLyricsSettingsStore } from '../../../features/lyricsSettings/store';
+import { useLyricsSettingsStore } from '../../../stores/lyricsSettings';
 
 /** 自定义配色作用的五个颜色槽位。 */
 export type DesktopCustomColorTarget =

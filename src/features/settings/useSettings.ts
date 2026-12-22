@@ -9,8 +9,8 @@ import {
     defaultAppSettings,
     mergeAppSettings,
     useSettingsStore,
-} from "./store";
-import type { DeprecatedAppSettingsPatch } from "./store";
+} from "../../stores/settings/store";
+import type { DeprecatedAppSettingsPatch } from "../../stores/settings/store";
 import { restorePersistedAppSettings } from "./restore";
 
 // 旧版把全部设置存在 app_settings 键下，本次启动做一次性迁移。

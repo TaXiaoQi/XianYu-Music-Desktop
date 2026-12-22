@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { compareVersions, extractVersion, fetchLatestRelease } from "./update";
+import { compareVersions, extractVersion, fetchLatestRelease } from "../services/domain/updateService";
 
 // —— 替身：拦截 @tauri-apps/api/core，观察 Rust 后端调用与 Tauri 环境判定 ——
 const backendInvoke = vi.hoisted(() => vi.fn());

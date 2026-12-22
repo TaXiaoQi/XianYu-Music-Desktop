@@ -1,7 +1,7 @@
 import type { HistoryItem } from '../../types';
 import { playerStorage } from '../../services/storage/playerStorage';
 import { historyApi } from '../../services/tauri/historyApi';
-import { useCollectionsStore } from '../collections/store';
+import { useCollectionsStore } from '../../stores/collections';
 
 const RECENT_HISTORY_LIMIT = 200;
 

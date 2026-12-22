@@ -1,8 +1,8 @@
 // 已登录状态的资料管理：头像/昵称/弦予号/绑定邮箱/退出登录与审核状态轮询（自 src/views/Auth.vue 拆出，逻辑保持原样）
 import { computed, nextTick, onUnmounted, ref, type Ref } from 'vue';
 
-import { useAuthStore } from '../../features/auth/store';
-import { useCollectionsStore } from '../../features/collections/store';
+import { useAuthStore } from '../../stores/auth';
+import { useCollectionsStore } from '../../stores/collections';
 import { useToast } from '../toast';
 import { showProfileLimitDialog, type ProfileLimitDialogTarget } from '../useProfileLimitDialog';
 import { downloadApi } from '../../services/tauri/downloadApi';

@@ -58,7 +58,7 @@ vi.mock('./lxUrlResolver', async (importOriginal) => {
   };
 });
 
-vi.mock('../../features/playback/store', () => ({
+vi.mock('../../stores/playback', () => ({
   usePlaybackStore: vi.fn().mockReturnValue({
     currentPlayingAudioUrl: null,
     currentPlayingQuality: null,

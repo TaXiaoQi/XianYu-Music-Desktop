@@ -1,6 +1,6 @@
 import type { Song } from '../../types';
-import { useLibraryStore } from '../library/store';
-import { usePlaybackStore } from './store';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
 
 export const createSongLookup = (fallbackSongs: Song[] = []) => {
   const libraryStore = useLibraryStore();

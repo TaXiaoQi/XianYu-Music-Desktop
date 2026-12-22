@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue';
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { computePeakIndex } from './statsCharts';
 import StatsTrendChart from './StatsTrendChart.vue';
 

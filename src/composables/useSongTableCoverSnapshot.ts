@@ -2,7 +2,7 @@ import { reactive, watch } from 'vue';
 
 const SNAPSHOT_MAX_PATHS = 72;     // 封面快照最多记录多少条路径
 import type { Song } from '../types';
-import { getDisplayCoverUrl, tryProxyImage } from '../utils/coverProxy';
+import { getDisplayCoverUrl, tryProxyImage } from '../services/domain/coverProxy';
 import { cloudMetaEntryFor } from '../features/playback/cloudHeadMeta';
 import { asRawRecord } from '../services/domain/pluginRawData';
 import { songTableViewportCoverSnapshotCache } from '../caches/imageCaches';

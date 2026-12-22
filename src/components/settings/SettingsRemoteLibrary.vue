@@ -16,7 +16,7 @@ import type {
     RemoteFileEntry,
 } from "../../types";
 import type { RemoteSource, RemoteSyncProgress } from "../../types";
-import { useLibraryRuntimeActions as useRuntimeLibraryActions } from "../../features/library/useLibraryRuntimeActions";
+import { useLibraryRuntimeActions as useRuntimeLibraryActions } from "../../composables/useLibraryRuntimeActions";
 import { default as RemovalDialog } from "../overlays/ConfirmModal.vue";
 import RemoteBrowserPanel from "./remoteLibrary/RemoteBrowserPanel.vue";
 import RemoteSectionHeader from "./remoteLibrary/RemoteSectionHeader.vue";

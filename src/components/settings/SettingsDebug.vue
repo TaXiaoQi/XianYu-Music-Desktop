@@ -16,10 +16,10 @@ import { useSongInfoDialog } from "../../composables/useSongInfoDialog";
 import { useDownloadDialog } from "../../composables/useDownloadDialog";
 import { useAddToPlaylistDialog } from "../../features/collections/addToPlaylistDialog";
 import { useToast } from "../../composables/toast";
-import { useCollectionsStore } from "../../features/collections/store";
-import { useAuthStore } from "../../features/auth/store";
-import { usePlaybackStore } from "../../features/playback/store";
-import { useSettingsStore } from "../../features/settings/store";
+import { useCollectionsStore } from "../../stores/collections";
+import { useAuthStore } from "../../stores/auth";
+import { usePlaybackStore } from "../../stores/playback";
+import { useSettingsStore } from "../../stores/settings/store";
 import {
     resolveOnlineQualityUrl,
     isDownloadableOnlineSong,

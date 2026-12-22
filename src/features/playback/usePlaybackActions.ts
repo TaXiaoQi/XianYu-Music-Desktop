@@ -2,7 +2,7 @@ import type { Ref } from "vue";
 import type { VolumeInputEvent } from "./playerUiShell";
 
 import type { Song } from "../../types";
-import { useLibraryStore } from "../library/store";
+import { useLibraryStore } from "../../stores/library";
 import { useToast } from "../../composables/toast";
 
 import {

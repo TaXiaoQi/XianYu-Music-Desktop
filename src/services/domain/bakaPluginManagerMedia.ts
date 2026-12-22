@@ -1,3 +1,4 @@
+import { normalizeQualityKey } from './qualityLadder';
 import type {
   PluginSource,
   PluginSearchResult,
@@ -5,12 +6,7 @@ import type {
   QualityKey,
   OnlineQualityFallbackBehavior,
 } from '../../types';
-import {
-  QUALITY_META,
-  ALL_QUALITY_KEYS,
-  normalizeQualityKey,
-  resolveOnlinePlayQuality,
-} from '../../types';
+import { QUALITY_META, ALL_QUALITY_KEYS, resolveOnlinePlayQuality } from '../../types';
 import { resolveOnlinePlayQualityViaCore } from '../tauri/coreMusicApi';
 import { asRawRecord, pluginErrorText, setLastPluginError, type PluginRawItem } from './pluginRawData';
 import { BakaPluginCore } from './bakaPluginManagerCore';

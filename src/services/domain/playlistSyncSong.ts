@@ -1,8 +1,7 @@
 
 import type { Song } from '../../types';
 import { getStoredAuth } from '../auth/authService';
-import { isPluginSong } from '../../utils/pluginSong';
-import { isRemoteSong } from '../../utils/remoteSong';
+import { isPluginSong, isRemoteSong } from '../../utils/pluginSong';
 import { tauriInvoke } from '../tauri/invoke';
 import type { SyncSongPayload, SyncSongType, PlaylistType } from './playlistSyncTypes';
 import { asRawRecord, toPluginRawItem } from './pluginRawData';

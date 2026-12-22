@@ -5,7 +5,7 @@ import { useSettingsThemeControls } from '../../composables/useSettingsThemeCont
 import { IS_MACOS_PLATFORM } from '../../composables/windowMaterial';
 import { skinModalOriginalTheme } from '../../composables/useCustomThemeModal';
 import { useInlineSelectDropdown } from '../../composables/useInlineSelectDropdown';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import ThemeGallery from './ThemeGallery.vue';
 import SettingHint from './SettingHint.vue';
 import RangeSlider from '../common/RangeSlider.vue';

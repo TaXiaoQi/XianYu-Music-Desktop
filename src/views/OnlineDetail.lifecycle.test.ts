@@ -4,7 +4,7 @@ import onlineDetailSource from './OnlineDetailView.vue?raw';
 import topListsSource from './TopLists.vue?raw';
 import searchSource from './Search.vue?raw';
 import searchNavigationSource from '../composables/search/useSearchNavigation.ts?raw';
-import storeSource from '../features/onlineDetail/store.ts?raw';
+import storeSource from '../stores/onlineDetail.ts?raw';
 import { condense, expectSourceContains, expectSourceNotContains } from '../testing/sourceText';
 
 describe('在线详情层级缓存生命周期', () => {
@@ -12,7 +12,7 @@ describe('在线详情层级缓存生命周期', () => {
     expectSourceContains(storeSource, 'const openDetail = (context: OnlineDetailContext, state?: OnlineDetailStateCache): number => {');
     expectSourceContains(storeSource, 'const popDetail = (): OnlineDetailFrame | null => {');
     expectSourceContains(storeSource, 'const clearDetailFlow = () => {');
-    expectSourceContains(storeSource, "if (currentDetail.value && router.currentRoute.value.path === '/online-detail') {");
+    expectSourceContains(storeSource, "if (currentDetail.value && currentRoutePath() === '/online-detail') {");
     expectSourceContains(storeSource, 'state ? { ...currentDetail.value, state } : currentDetail.value,');
     expectSourceContains(storeSource, 'const setTopFrameState = (state: OnlineDetailStateCache) => {');
     expectSourceContains(storeSource, 'export function openOnlineDetail(');

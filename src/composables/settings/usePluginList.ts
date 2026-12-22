@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 import type { PluginSource } from '../../types';
 import { getStoredPlugins, togglePlugin } from '../../services/domain/pluginEngine';
 import { useToast } from '../toast';
-import { getPluginSubTag } from '../../utils/remoteSong';
+import { getPluginSubTag } from '../../services/domain/remoteSong';
 
 /**
  * 已安装插件列表状态：排序/搜索过滤/刷新、全量启停、统计文案与付费订阅品牌标签。

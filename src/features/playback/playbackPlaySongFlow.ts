@@ -16,8 +16,8 @@ import { prepareAudioTransfer } from './audioTransferPreparation';
 import { looksWordLevel } from './onlineLyricsLoader';
 import { consumeFlyCoverPromise } from '../../composables/useFlyingCover';
 import type { useToast } from '../../composables/toast';
-import type { usePlaybackStore } from './store';
-import type { useSettingsStore } from '../settings/store';
+import type { usePlaybackStore } from '../../stores/playback';
+import type { useSettingsStore } from '../../stores/settings/store';
 import type { useDlnaCastStore } from './castStore';
 import type { PlaySongOptions } from './playerPlaybackTypes';
 import {

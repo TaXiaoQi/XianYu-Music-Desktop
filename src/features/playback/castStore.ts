@@ -10,8 +10,8 @@ import {
 } from '../../services/tauri/dlnaApi';
 import { airplayApi } from '../../services/tauri/airplayApi';
 import type { AirPlayDevicePayload } from '../../services/tauri/contracts';
-import { usePlaybackStore } from './store';
-import { useSettingsStore } from '../settings/store';
+import { usePlaybackStore } from '../../stores/playback';
+import { useSettingsStore } from '../../stores/settings/store';
 import { useCoverCache } from '../../composables/useCoverCache';
 import { useToast } from '../../composables/toast';
 

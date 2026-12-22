@@ -1,10 +1,8 @@
+import { normalizeQualityKey } from './qualityLadder';
 
 import type { QualityKey, Song } from '../../types';
 import { toLxSearchResultItem, toLxSourceId } from './lxResultGuards';
-import {
-  normalizeQualityKey,
-  qualityKeyToLxQuality,
-} from '../../types';
+import { qualityKeyToLxQuality } from '../../types';
 import type { PluginSource } from '../../types';
 import { getCachedLxSong, type CachedLxSong } from './lxSongCache';
 import type { LxSearchResultItem } from './lxMusicSdk';

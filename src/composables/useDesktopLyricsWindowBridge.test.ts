@@ -138,7 +138,7 @@ vi.mock("@tauri-apps/api/window", () => ({
     })),
 }));
 
-vi.mock("../features/playback/store", () => ({
+vi.mock("../stores/playback", () => ({
     usePlaybackStore: vi.fn(() => ({
         currentSong: mocks.activeSong,
         currentTime: mocks.playbackClock,
@@ -146,7 +146,7 @@ vi.mock("../features/playback/store", () => ({
     })),
 }));
 
-vi.mock("../features/settings/store", () => ({
+vi.mock("../stores/settings/store", () => ({
     useSettingsStore: vi.fn(() => ({
         settings: mocks.settingsState,
         audioDelay: mocks.playbackClock,
@@ -154,7 +154,7 @@ vi.mock("../features/settings/store", () => ({
     })),
 }));
 
-vi.mock("../shared/stores/ui", () => ({
+vi.mock("../stores/ui", () => ({
     useUiStore: vi.fn(() => ({
         dominantColors: mocks.accentColors,
     })),

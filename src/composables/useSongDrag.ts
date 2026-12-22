@@ -5,7 +5,7 @@ import { dragSession } from "./dragState";
 import { usePlayer } from "../features/playback";
 import type { Song } from "../types";
 import { useToast } from "./toast";
-import { useCollectionsStore } from "../features/collections/store";
+import { useCollectionsStore } from "../stores/collections";
 
 // 行高与拖拽相关的固定参数
 export interface SongTableHandle {

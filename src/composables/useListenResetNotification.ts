@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { Announcement } from '../utils/announcement';
+import type { Announcement } from '../services/domain/announcementService';
 
 const listenResetVisible = ref(false);
 const currentListenResetNotification = ref<Announcement | null>(null);

@@ -8,14 +8,14 @@
 
 import { computed, ref, watch } from 'vue'; // 响应式基础
 
-import { usePlaybackStore } from '../../features/playback/store';
-import { useLibraryStore } from '../../features/library/store';
+import { usePlaybackStore } from '../../stores/playback';
+import { useLibraryStore } from '../../stores/library';
 import type { Song } from '../../types';
 import { fetchOnlineLyricsRaw } from '../../features/playback/onlineLyrics';
-import { useSettingsStore } from '../../features/settings/store';
-import { useLyricsSettingsStore } from '../../features/lyricsSettings/store';
-import { toTraditional } from '../../features/i18n/traditional';
-import { useI18n } from '../../features/i18n';
+import { useSettingsStore } from '../../stores/settings/store';
+import { useLyricsSettingsStore } from '../../stores/lyricsSettings';
+import { toTraditional } from '../../i18n/traditional';
+import { useI18n } from '../../i18n';
 import { lyricsApi } from '../../services/tauri/lyricsApi';
 import { getCurrentLyricDisplayLines } from './converters'; // 歌词行计算
 import type {
@@ -27,7 +27,7 @@ import type {
   LyricsSettings,
   LyricsStatus,
   SemanticLine,
-} from './types';
+} from '../../types/lyrics';
 
 /* ==================== 基础状态 ==================== */
 

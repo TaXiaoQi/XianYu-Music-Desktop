@@ -1,3 +1,4 @@
+import { BAKA_TO_LEGACY_QUALITY_MAP, normalizeQualityKey } from './qualityLadder';
 import type {
   PluginSource,
   PluginSearchResult,
@@ -5,13 +6,7 @@ import type {
   OnlineQualityFallbackBehavior,
   QualityKey,
 } from '../../types';
-import {
-  QUALITY_META,
-  ALL_QUALITY_KEYS,
-  ALL_QUALITY_KEYS_DESC,
-  BAKA_TO_LEGACY_QUALITY_MAP,
-  normalizeQualityKey,
-} from '../../types';
+import { QUALITY_META, ALL_QUALITY_KEYS, ALL_QUALITY_KEYS_DESC } from '../../types';
 import {
   extractResultList,
 } from './pluginResultMappers';

@@ -1,5 +1,4 @@
 import type { AppSettings } from '../../../types';
-import { mergeAppSettings, createDefaultAppSettings } from '../../../features/settings/store';
 import { playerStorage } from '../../storage/playerStorage';
 import {
   areSettingsEqual,
@@ -40,6 +39,8 @@ export interface SettingsSyncPorts {
   isPluginUploadEnabled(): boolean;
   getSettings(): AppSettings;
   replaceSettings(settings: AppSettings): void;
+  /** 将云端设置合并进默认值基线（默认值模型归上层 settings feature 所有） */
+  mergeWithDefaults(cloudSettings: AppSettings): AppSettings;
   /** 同步后按映射写回分节时间戳账本（覆盖语义，供 LWW 对齐） */
   applySectionTimestamps(timestamps: Record<string, number>): void;
   onProgress(msg: string): void;
@@ -64,7 +65,7 @@ function applyCloudSettingsLocally(
   cloudSettings: AppSettings,
 ): AppSettings {
   const currentSettings = ports.getSettings();
-  const merged = mergeAppSettings(createDefaultAppSettings(), cloudSettings);
+  const merged = ports.mergeWithDefaults(cloudSettings);
   merged.download.downloadPath = currentSettings.download.downloadPath;
   merged.upload = currentSettings.upload;
   merged.organizeRoot = currentSettings.organizeRoot;

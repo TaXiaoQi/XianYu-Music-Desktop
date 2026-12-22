@@ -1,6 +1,6 @@
-import { useCollectionsStore } from "../collections/store";
-import { useLibraryStore } from "./store";
-import { usePlaybackStore } from "../playback/store";
+import { useCollectionsStore } from "../../stores/collections";
+import { useLibraryStore } from "../../stores/library";
+import { usePlaybackStore } from "../../stores/playback";
 import type { Song } from "../../types";
 import { tauriInvoke } from "../../services/tauri/invoke";
 import { normalizePath } from "../../utils/path";

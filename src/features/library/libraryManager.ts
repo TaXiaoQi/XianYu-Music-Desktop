@@ -3,9 +3,9 @@ import type { ScanLibraryOptions } from './libraryScan';
 import type { Song } from '../../types';
 import { fileApi } from '../../services/tauri/fileApi';
 import { libraryApi } from '../../services/tauri/libraryApi';
-import { useLibraryStore } from './store';
-import { usePlaybackStore } from '../playback/store';
-import { libraryMinFileSizeBytes, useSettingsStore } from '../settings/store';
+import { useLibraryStore } from '../../stores/library';
+import { usePlaybackStore } from '../../stores/playback';
+import { libraryMinFileSizeBytes, useSettingsStore } from '../../stores/settings/store';
 import { normalizePath } from '../../utils/path';
 
 interface ProcessExternalPathsOptions {

@@ -1,10 +1,14 @@
 
-import { useCollectionsStore } from '../features/collections/store';
-import { useLibraryStore } from '../features/library/store';
-import { useAuthStore } from '../features/auth/store';
-import { useSettingsStore } from '../features/settings/store';
-import { writeSectionTimestamps } from '../features/settings/sectionChangeTracker';
-import { useStatisticsStore } from '../features/statistics/store';
+import { useCollectionsStore } from '../stores/collections';
+import { useLibraryStore } from '../stores/library';
+import { useAuthStore } from '../stores/auth';
+import {
+  createDefaultAppSettings,
+  mergeAppSettings,
+  useSettingsStore,
+} from '../stores/settings/store';
+import { writeSectionTimestamps } from '../services/domain/settingsSectionTracker';
+import { useStatisticsStore } from '../stores/statistics';
 import { useToast } from './toast';
 import { showSettingsConflict } from './useSettingsConflict';
 import { getAutoSyncScheduler } from '../services/domain/autoSync';
@@ -192,6 +196,8 @@ export function usePlaylistSync() {
     isPluginUploadEnabled,
     getSettings: () => settingsStore.settings,
     replaceSettings: next => settingsStore.replaceSettings(next),
+    mergeWithDefaults: cloudSettings =>
+      mergeAppSettings(createDefaultAppSettings(), cloudSettings),
     applySectionTimestamps: timestamps => writeSectionTimestamps(timestamps),
     onProgress: msg => { settingsSyncProgress.value = msg; emitSyncProgress(msg); },
     notify: showToast,

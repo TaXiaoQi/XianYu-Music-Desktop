@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 
 import { useSettingsThemeControls } from '../../composables/useSettingsThemeControls';
 import { useOnboardingState } from '../../composables/onboarding/useOnboardingState';
-import { useAuthStore } from '../../features/auth/store';
+import { useAuthStore } from '../../stores/auth';
 import OnboardingAccountStep from './steps/OnboardingAccountStep.vue';
 import OnboardingMaterialStep from './steps/OnboardingMaterialStep.vue';
 import OnboardingPluginsStep from './steps/OnboardingPluginsStep.vue';

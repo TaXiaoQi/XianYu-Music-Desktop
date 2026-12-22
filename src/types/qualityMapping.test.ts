@@ -1,16 +1,7 @@
+import { BAKA_TO_LEGACY_QUALITY_MAP, normalizeQualityKey, qualityKeyToBakaLegacyQuality, qualityKeyToMfQuality } from '../services/domain/qualityLadder';
 
 import { describe, expect, it } from 'vitest';
-import {
-  ALL_QUALITY_KEYS,
-  BAKA_PLUGIN_QUALITY_KEYS,
-  BAKA_TO_LEGACY_QUALITY_MAP,
-  QUALITY_META,
-  normalizeQualityKey,
-  qualityKeyToBakaLegacyQuality,
-  qualityKeyToBakaPluginQuality,
-  qualityKeyToLxQuality,
-  qualityKeyToMfQuality,
-} from './index';
+import { ALL_QUALITY_KEYS, BAKA_PLUGIN_QUALITY_KEYS, QUALITY_META, qualityKeyToBakaPluginQuality, qualityKeyToLxQuality } from './index';
 
 describe('QUALITY_META / ALL_QUALITY_KEYS', () => {
   it('覆盖全部 15 档且 rank 递增（spatial 与 atmos 同级）', () => {

@@ -1,8 +1,8 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { useCoverCache } from './useCoverCache';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
-import { usePlaybackStore } from '../features/playback/store';
-import { resolveLocalCoverDataUrl } from '../utils/coverProxy';
+import { usePlaybackStore } from '../stores/playback';
+import { resolveLocalCoverDataUrl } from '../services/domain/coverProxy';
 import { storeToRefs } from 'pinia';
 
 /**

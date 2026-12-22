@@ -1,6 +1,7 @@
+import { normalizeQualityKey } from './qualityLadder';
 import type { PluginSource, QualityKey, PluginMusicInfo } from '../../types';
 import { asRawRecord } from './pluginRawData';
-import { normalizeQualityKey } from '../../types';
+
 import {
   callSandboxMethod,
   isSandboxReady,

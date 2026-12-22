@@ -2,7 +2,7 @@
 import type { Song, AppSettings, LibrarySong } from '../../types';
 import { getStoredPlugins, addPluginSource, loadPluginFromScript, persistPluginScriptToDataDir, pluginsVersion, setPluginUserVariableValues } from './pluginEngine';
 import { playerStorage } from '../storage/playerStorage';
-import { markSectionsChanged } from '../../features/settings/sectionChangeTracker';
+import { markSectionsChanged } from './settingsSectionTracker';
 import { classifySong, classifyPlaylist } from './appBackupTypes';
 import { historyApi } from '../tauri/historyApi';
 import type { AppBackup, AppBackupImportResult, AppBackupSummary, BackupPlaylistEntry } from './appBackupTypes';

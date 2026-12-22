@@ -91,11 +91,18 @@ const setHeaderIfMissing = (
 //
 // 编排规则（setHeaderIfMissing / Accept 注入 / 已有 header 不覆盖）留桌面。
 
-import { mediaPlatformHeadersViaCore } from '../services/tauri/coreMusicApi';
-
-interface CoreMediaHeaders {
+// 平台请求头探测端口（依赖倒置）：utils 层不直接依赖 services/tauri；
+// 由 services/tauri/coreMusicApi 在模块加载时注册真实 Core 实现，缺失时走 TS fallback。
+export interface CoreMediaHeaders {
     referer: string;
     origin: string;
+}
+
+type CoreMediaHeadersFetcher = (url: string) => Promise<CoreMediaHeaders | null>;
+let coreMediaHeadersFetcher: CoreMediaHeadersFetcher | null = null;
+
+export function registerCoreMediaHeadersFetcher(fetcher: CoreMediaHeadersFetcher): void {
+    coreMediaHeadersFetcher = fetcher;
 }
 
 const coreHeadersCache = new Map<string, CoreMediaHeaders | null>();
@@ -110,11 +117,11 @@ export function resetCoreMediaHeadersForTests(): void {
 }
 
 function primeCoreMediaHeaders(cleanedUrl: string): void {
-    if (coreHeadersUnavailable) return;
+    if (coreHeadersUnavailable || !coreMediaHeadersFetcher) return;
     if (coreHeadersCache.has(cleanedUrl) || coreHeadersInFlight.has(cleanedUrl)) return;
     coreHeadersInFlight.add(cleanedUrl);
     Promise.resolve()
-        .then(() => mediaPlatformHeadersViaCore(cleanedUrl))
+        .then(() => coreMediaHeadersFetcher!(cleanedUrl))
         .then((r) => {
             // r = null 表示 Core 判无平台（该 URL 保持 TS 表，不算降级）
             coreHeadersCache.set(cleanedUrl, r ? { referer: r.referer, origin: r.origin } : null);

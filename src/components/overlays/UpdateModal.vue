@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from "vue";
-import type { ServerUpdateInfo } from "../../utils/update";
+import type { ServerUpdateInfo } from "../../services/domain/updateService";
 import type { DownloadProgressData } from "../../composables/useUpdateCheck";
 import { APP_VERSION } from "../../../version";
 defineProps<{

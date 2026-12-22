@@ -2,8 +2,8 @@
 import { Check, ChevronDown, Minus, Plus } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useSettings } from '../../../features/settings/useSettings';
-import { usePlaybackStore } from '../../../features/playback/store';
-import { useI18n } from '../../../features/i18n';
+import { usePlaybackStore } from '../../../stores/playback';
+import { useI18n } from '../../../i18n';
 import { useToast } from '../../../composables/toast';
 import { useSettingsInlineDropdown } from '../../../composables/settings/useSettingsInlineDropdown';
 import { ALL_QUALITY_KEYS, MV_QUALITY_KEYS, MV_QUALITY_META, QUALITY_META } from '../../../types';

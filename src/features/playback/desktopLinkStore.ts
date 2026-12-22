@@ -4,7 +4,7 @@ import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import { desktopLinkApi } from '../../services/tauri/desktopLinkApi';
 import { playbackApi } from '../../services/tauri/playbackApi';
-import { usePlaybackStore } from './store';
+import { usePlaybackStore } from '../../stores/playback';
 
 export interface DesktopControlCmdPayload {
   id: number;

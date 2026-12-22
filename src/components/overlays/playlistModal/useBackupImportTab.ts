@@ -8,7 +8,7 @@ import {
   type PreparedPluginBackupImport,
 } from '../../../services/domain/pluginBackupImport';
 import { getStoredPlugins } from '../../../services/domain/pluginEngine';
-import { toEnglishWhenEnglish } from '../../../features/i18n';
+import { toEnglishWhenEnglish } from '../../../i18n';
 import { errorMessageText } from '../../../utils/errorMessage';
 import { useToast } from '../../../composables/toast';
 

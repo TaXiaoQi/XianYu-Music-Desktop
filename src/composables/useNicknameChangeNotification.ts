@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { signedRequest, getStoredAuth, saveAuth } from '../services/auth/authService';
-import { useAuthStore } from '../features/auth/store';
-import type { Announcement } from '../utils/announcement';
+import { useAuthStore } from '../stores/auth';
+import type { Announcement } from '../services/domain/announcementService';
 
 const nicknameVisible = ref(false);
 const currentNicknameNotification = ref<Announcement | null>(null);

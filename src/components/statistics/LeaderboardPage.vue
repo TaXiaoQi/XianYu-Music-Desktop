@@ -2,11 +2,11 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
-import { useStatisticsStore } from '../../features/statistics/store';
-import { useAuthStore } from '../../features/auth/store';
+import { useStatisticsStore } from '../../stores/statistics';
+import { useAuthStore } from '../../stores/auth';
 import { useSettings } from '../../features/settings/useSettings';
-import { useI18n } from '../../features/i18n';
-import { openOnlineDetail } from '../../features/onlineDetail/store';
+import { useI18n } from '../../i18n';
+import { openOnlineDetail } from '../../stores/onlineDetail';
 import { fetchAllLeaderboards } from '../../services/domain/leaderboardService';
 import { errorText } from '../../services/tauri/invoke';
 import { formatLeaderboardDuration, type LeaderboardData, type LeaderboardEntry, type LeaderboardPeriod } from '../../services/domain/leaderboardFormat';

@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 
 import {
   normalizeLyricsSyncOffsetMs,
-} from '../../../features/settings/lyricsSyncOffset';
+} from '../../../stores/settings/lyricsSyncOffset';
 import { useSettings } from '../../../features/settings/useSettings';
 
 /**

@@ -1,8 +1,8 @@
 import { computed, onBeforeUnmount, watch, type Ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { useNavigationStore } from '../../shared/stores/navigation';
+import { useNavigationStore } from '../../stores/navigation';
 import { useLibraryBrowse } from '../../features/library/useLibraryBrowse';
-import { useCollectionsStore } from '../../features/collections/store';
+import { useCollectionsStore } from '../../stores/collections';
 import { libraryApi } from '../../services/tauri/libraryApi';
 import {
   lxSearch,

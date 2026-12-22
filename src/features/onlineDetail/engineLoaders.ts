@@ -1,6 +1,6 @@
 import type { Ref } from 'vue';
 import type { PluginSource, PluginSearchResult } from '../../types';
-import { useLibraryStore } from '../../features/library/store';
+import { useLibraryStore } from '../../stores/library';
 import { syncPayloadToSong } from '../../services/domain/playlistSync';
 import {
   pluginGetArtistWorks,
@@ -23,8 +23,8 @@ import { lxToplistFetchTracks } from '../../services/domain/lxToplist';
 import { errorText } from '../../services/tauri/invoke';
 import type { ArtistTabId } from '../../utils/artistTabsOrder';
 import { deriveAlbumsFromMfSongs } from './songMappers';
-import type { OnlineDetailAlbumRow, OnlineDetailSongRow } from './onlineDetailRows';
-import type { OnlineDetailRawData } from './store';
+import type { OnlineDetailAlbumRow, OnlineDetailSongRow } from '../../stores/onlineDetailRows';
+import type { OnlineDetailRawData } from '../../stores/onlineDetail';
 import type { SyncSongPayload } from '../../services/domain/playlistSyncTypes';
 
 interface OnlineDetailContextLike {

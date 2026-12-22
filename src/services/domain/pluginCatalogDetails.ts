@@ -1,10 +1,11 @@
+import { normalizeQualityKey } from './qualityLadder';
 import type {
   PluginSource,
   PluginSearchResult,
   PluginPlaylistSearchResult,
   QualityKey,
 } from '../../types';
-import { normalizeQualityKey } from '../../types';
+
 import {
   extractAlbum,
   extractArtist,

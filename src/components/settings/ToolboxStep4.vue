@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useToast as makeToast } from '../../composables/toast';
-import { libraryMinFileSizeBytes, useSettingsStore as usePrefsStore } from '../../features/settings/store';
+import { libraryMinFileSizeBytes, useSettingsStore as usePrefsStore } from '../../stores/settings/store';
 import { libraryApi as libraryBridge } from '../../services/tauri/libraryApi';
 import WizardAction from './toolbox/WizardAction.vue';
 import WizardFooter from './toolbox/WizardFooter.vue';

@@ -10,19 +10,19 @@ import { INDEX_KEYS } from '../../utils/alphabetIndex';
 import { useCoverCache } from '../../composables/useCoverCache';
 import { launchFlyingCover } from '../../composables/useFlyingCover';
 import { useHomeNavigation } from '../../composables/useHomeNavigation';
-import { useLibraryRuntimeActions } from '../../features/library/useLibraryRuntimeActions';
+import { useLibraryRuntimeActions } from '../../composables/useLibraryRuntimeActions';
 import { usePlaybackController } from '../../features/playback/usePlaybackController';
 import { usePlayerLibraryView } from '../../features/library/usePlayerLibraryView';
 import { usePlayerViewState } from '../../composables/usePlayerViewState';
 import { subscribeWindowResizeSettled } from '../../composables/windowResizeCoordinator';
 import { useSongTableAlphabetIndex } from '../../composables/useSongTableAlphabetIndex';
 import { useSongTableLibraryState } from '../../features/library/useSongTableLibraryState';
-import { useLibraryStore } from '../../features/library/store';
+import { useLibraryStore } from '../../stores/library';
 import { useSongDetailCache } from '../../composables/useSongDetailCache';
 import { CircleCheck, Download } from 'lucide-vue-next';
 import { useDownloadStore } from '../../features/download/store';
 import { dragSession } from '../../composables/dragState';
-import { getSongSourceTag } from '../../utils/remoteSong';
+import { getSongSourceTag } from '../../services/domain/remoteSong';
 import {
   rowDuration,
   artistChips,

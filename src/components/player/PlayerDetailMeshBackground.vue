@@ -14,7 +14,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { usePlaybackStore } from '../../features/playback/store';
+import { usePlaybackStore } from '../../stores/playback';
 import { useThemeSettings } from '../../composables/useThemeSettings';
 import { isWindowResizing } from '../../composables/windowResizeCoordinator';
 import {

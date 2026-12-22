@@ -2,7 +2,7 @@ import type { Song } from "../../types";
 import { LX_SOURCE_NAMES, type LxSourceId } from "./lxMusicSdk";
 import { cacheLxSong } from "./lxSongCache";
 import { cacheLxSongInfo } from "./lxLyricFetcher";
-import { parseIntervalToSeconds } from "../../utils/remoteSong";
+import { parseIntervalToSeconds } from "./remoteSong";
 import { pluginApi } from "../tauri/pluginApi";
 import type { AlternativeSourceResultContract } from "../tauri/contracts";
 import { errorMessageText } from "../../utils/errorMessage";

@@ -6,7 +6,7 @@ import { cloudProviderById, cloudProviders } from '../../../services/cloud/cloud
 import { CloudCredentialsStore } from '../../../services/cloud/cloudCredentialsStore';
 import { listAllCloudAudio } from '../../../services/cloud/cloudScopedQuery';
 import { cloudFileToSong } from '../../../features/library/cloudFolderTree';
-import { toEnglishWhenEnglish } from '../../../features/i18n';
+import { toEnglishWhenEnglish } from '../../../i18n';
 import { errorMessageText } from '../../../utils/errorMessage';
 import { useToast } from '../../../composables/toast';
 

@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 
 import { downloadToLocal } from '../../composables/useDownloadToLocal';
 import { useSettings } from '../../features/settings/useSettings';
-import { usePlaybackStore } from '../../features/playback/store';
+import { usePlaybackStore } from '../../stores/playback';
 import { getOnlineAvailableQualities } from '../../features/playback/onlinePlaybackResolver';
 import {
   ensureSharedQualityProbe,
@@ -16,7 +16,7 @@ import { probeSizesForKeys } from '../../services/domain/qualitySizeMeta';
 import { formatFileSize } from '../../utils/format';
 import { ALL_QUALITY_KEYS, QUALITY_META } from '../../types';
 import type { Song, DownloadFileNameStyle, DownloadQuality, QualityKey } from '../../types';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 
 const props = defineProps<{
   visible: boolean;

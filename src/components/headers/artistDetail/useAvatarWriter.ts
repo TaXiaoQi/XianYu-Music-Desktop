@@ -1,9 +1,9 @@
 import { onMounted, onUnmounted, ref } from 'vue';
-import { toEnglishWhenEnglish } from '../../../features/i18n';
+import { toEnglishWhenEnglish } from '../../../i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { libraryApi } from '../../../services/tauri/libraryApi';
-import { useLibraryStore } from '../../../features/library/store';
+import { useLibraryStore } from '../../../stores/library';
 import { useSettings } from '../../../features/settings/useSettings';
 import { useToast } from '../../../composables/toast';
 import type { ArtistCatalogItem } from '../../../types';

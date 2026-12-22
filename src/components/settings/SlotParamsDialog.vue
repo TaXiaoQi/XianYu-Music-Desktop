@@ -2,7 +2,7 @@
 import { nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { ExternalLink, X } from 'lucide-vue-next';
 import { usePluginHostStore } from '../../features/pluginHost/store';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import {
   getParameterValues,
   getPluginParameters,

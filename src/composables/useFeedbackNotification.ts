@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { signedRequest, getStoredAuth } from '../services/auth/authService';
 import { getDeviceId } from '../services/domain/usageStats';
-import type { Announcement } from '../utils/announcement';
+import type { Announcement } from '../services/domain/announcementService';
 
 const feedbackVisible = ref(false);
 const currentFeedbackNotification = ref<Announcement | null>(null);

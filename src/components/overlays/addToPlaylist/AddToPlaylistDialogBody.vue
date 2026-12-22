@@ -4,7 +4,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import ModernInputModal from '../../common/ModernInputModal.vue';
 import { useCoverCache } from '../../../composables/useCoverCache';
 import { useLibraryCollections } from '../../../features/collections/useLibraryCollections';
-import { useLibraryStore } from '../../../features/library/store';
+import { useLibraryStore } from '../../../stores/library';
 import type { Playlist } from '../../../types';
 
 const props = defineProps<{

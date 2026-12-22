@@ -1,5 +1,5 @@
 import { beforeEach, it, describe, expect, vi } from "vitest";
-import type { ImportedLyricsFont } from "./types";
+import type { ImportedLyricsFont } from "../../types/lyrics";
 
 const invokeStub = vi.fn();
 

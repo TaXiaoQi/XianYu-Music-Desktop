@@ -8,7 +8,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { useToast } from '../../composables/toast';
 import { audioConvertApi, type FfmpegDetection } from '../../services/tauri/audioConvertApi';
 import { audioTrimApi, type TrimAudioResult } from '../../services/tauri/audioTrimApi';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 
 const toast = useToast();
 

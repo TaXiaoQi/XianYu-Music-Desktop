@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronDown } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { useI18n } from '../../../features/i18n';
+import { useI18n } from '../../../i18n';
 import { useSettingsThemeControls } from '../../../composables/useSettingsThemeControls';
 
 const { isEnglish } = useI18n();

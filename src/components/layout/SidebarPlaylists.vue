@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { Download } from 'lucide-vue-next';
 
 import type { Playlist } from '../../types';
-import type { FavoriteCollectionEntry } from '../../features/collections/store';
+import type { FavoriteCollectionEntry } from '../../stores/collections';
 import type { DragSessionData } from '../../composables/dragState';
 import FavoriteCollectionPanel from './sidebar/FavoriteCollectionPanel.vue';
 

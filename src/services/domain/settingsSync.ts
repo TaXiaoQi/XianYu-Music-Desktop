@@ -6,7 +6,7 @@ import { errorText } from '../tauri/invoke';
 import {
   isSyncableSettingSection,
   readSectionTimestamps,
-} from "../../features/settings/sectionChangeTracker";
+} from "./settingsSectionTracker";
 // ==================== 设置比较 ====================
 
 function stableStringify(obj: unknown): string {

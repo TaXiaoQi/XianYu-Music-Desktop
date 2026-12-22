@@ -109,9 +109,9 @@ import { useLibraryCollections } from "../features/collections/useLibraryCollect
 import {
     useCollectionsStore,
     type FavoriteCollectionEntry,
-} from "../features/collections/store";
-import { openOnlineDetail } from "../features/onlineDetail/store";
-import { useNavigationStore } from "../shared/stores/navigation";
+} from "../stores/collections";
+import { openOnlineDetail } from "../stores/onlineDetail";
+import { useNavigationStore } from "../stores/navigation";
 import { useHomeNavigation } from "../composables/useHomeNavigation";
 import { usePlaybackController } from "../features/playback/usePlaybackController";
 import { usePlayerLibraryView } from "../features/library/usePlayerLibraryView";
@@ -130,7 +130,7 @@ import {
     addCloudKeepPaths,
     addLocalOnlyPaths,
 } from "../services/domain/favoritesSyncState";
-import type { SyncDeleteScope } from "../components/overlays/SyncDeleteScopeModal.vue";
+import type { SyncDeleteScope } from '../types/sync';
 
 const FavoritesHeader = defineAsyncComponent(
     () => import("../components/headers/FavoritesHeader.vue"),

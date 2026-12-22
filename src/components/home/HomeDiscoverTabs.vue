@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useSettings } from '../../features/settings/useSettings';
 
 export type HomeDiscoverTab = 'statistics' | 'leaderboard' | 'dailyRecommend' | 'recommendedSheets' | 'topLists';

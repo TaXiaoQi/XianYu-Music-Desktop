@@ -12,7 +12,7 @@ import {
     pluginArtistSearch,
     pluginAlbumSearch,
 } from "../services/domain/pluginEngine";
-import { openOnlineDetail } from "../features/onlineDetail/store";
+import { openOnlineDetail } from "../stores/onlineDetail";
 
 const isOnlineSong = (song: Song | null | undefined): boolean => {
     if (!song) return false;

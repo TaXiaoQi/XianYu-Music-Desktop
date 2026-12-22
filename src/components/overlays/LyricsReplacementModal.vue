@@ -8,7 +8,6 @@ import { useToast } from "../../composables/toast";
 import { lyricsApi } from "../../services/tauri/lyricsApi";
 import { errorText } from "../../services/tauri/invoke";
 import {
-    applyLyricsReplacement,
     createDefaultLyricsSearchQuery,
     getLyricsForCandidate,
     searchLyricsFromAllPlugins,
@@ -16,6 +15,7 @@ import {
     type LyricsPluginGroup,
     type LyricsSearchSourceStatus,
 } from "../../services/domain/lyricsReplacement";
+import { applyLyricsReplacement } from "../../features/lyricsSettings/applyLyricsReplacement";
 
 const props = defineProps<{
     visible: boolean;

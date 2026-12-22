@@ -6,7 +6,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
 
 import { useToast } from '../../../composables/toast';
-import { useAuthStore } from '../../../features/auth/store';
+import { useAuthStore } from '../../../stores/auth';
 import { useAuthAgreement } from '../../../composables/auth/useAuthAgreement';
 import { useAuthCaptcha } from '../../../composables/auth/useAuthCaptcha';
 import { useAuthQrLogin, type LoginMethod } from '../../../composables/auth/useAuthQrLogin';

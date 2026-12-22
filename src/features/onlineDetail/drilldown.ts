@@ -10,11 +10,11 @@ import {
   type LxAlbumSearchResult,
   type LxArtistSearchResult,
 } from '../../services/domain/lxMusicSdk';
-import { getSongAlbumKey } from '../library/playerLibraryViewShared';
+import { getSongAlbumKey } from '../../utils/songKeys';
 import { firstRemoteSongCover } from '../../services/domain/playlistSync';
 import { errorText } from '../../services/tauri/invoke';
-import type { OnlineDetailContext, OnlineDetailRawData } from './store';
-import type { OnlineDetailAlbumRow, OnlineDetailGridItem, UserPlaylistSnapshot } from './onlineDetailRows';
+import type { OnlineDetailContext, OnlineDetailRawData } from '../../stores/onlineDetail';
+import type { OnlineDetailAlbumRow, OnlineDetailGridItem, UserPlaylistSnapshot } from '../../stores/onlineDetailRows';
 
 interface UseOnlineDetailDrilldownOptions {
   getCtx: () => OnlineDetailContext | null;

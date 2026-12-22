@@ -17,7 +17,7 @@ import {
     mergeAppSettings,
     mergeAudioSettings,
     useSettingsStore,
-} from "./store";
+} from "../../stores/settings/store";
 import { playerStorageKeys } from "../../services/storage/playerStorage";
 
 // ## scaffolding ##############################################################

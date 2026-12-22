@@ -33,7 +33,7 @@ import {
     type MiniPlayerStatePayload,
     type MiniPlayerWindowBounds,
 } from "../features/miniPlayer/shared";
-import { useUiStore } from "../shared/stores/ui";
+import { useUiStore } from "../stores/ui";
 
 export { restoreMainWindowFromMiniMode };
 

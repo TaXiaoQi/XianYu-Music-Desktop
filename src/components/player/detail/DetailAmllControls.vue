@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 
 import { usePlaybackController } from '../../../features/playback/usePlaybackController';
-import { usePlaybackStore } from '../../../features/playback/store';
+import { usePlaybackStore } from '../../../stores/playback';
 import { useLibraryCollections } from '../../../features/collections/useLibraryCollections';
 import { useSettings } from '../../../features/settings/useSettings';
 import { qualityAbbr } from '../../layout/footer/footerQuality';

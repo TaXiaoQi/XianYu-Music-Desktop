@@ -2,7 +2,7 @@
 import { onUnmounted, reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
 import { useDeleteAccountDialog } from '../../composables/useDeleteAccountDialog';
-import { useAuthStore } from '../../features/auth/store';
+import { useAuthStore } from '../../stores/auth';
 import {
   deleteAccount,
   preVerifyDeleteAccount,

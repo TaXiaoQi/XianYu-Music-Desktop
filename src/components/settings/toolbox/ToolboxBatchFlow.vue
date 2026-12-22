@@ -14,7 +14,7 @@ import ToolboxSetupStage from './ToolboxSetupStage.vue';
 import ToolboxPreprocessPreview from './ToolboxPreprocessPreview.vue';
 import ToolboxRenamePreview from './ToolboxRenamePreview.vue';
 import ToolboxRefreshPreview from './ToolboxRefreshPreview.vue';
-import { toEnglishWhenEnglish } from '../../../features/i18n';
+import { toEnglishWhenEnglish } from '../../../i18n';
 
 type FlowStage = 'setup' | 'preprocess' | 'tagging' | 'rename' | 'refresh';
 

@@ -1,8 +1,8 @@
 import { ref, watch, type Ref } from 'vue';
 import { errorMessageText } from '../../../utils/errorMessage';
 
-import { usePlaybackStore } from '../../../features/playback/store';
-import { useSettingsStore } from '../../../features/settings/store';
+import { usePlaybackStore } from '../../../stores/playback';
+import { useSettingsStore } from '../../../stores/settings/store';
 import {
   createShareUrl,
   getCachedShareUrl,

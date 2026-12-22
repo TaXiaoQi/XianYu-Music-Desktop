@@ -1,7 +1,7 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { sidebarPlaylistCoverCache } from '../caches/imageCaches';
-import { getDisplayCoverUrl } from '../utils/coverProxy';
+import { getDisplayCoverUrl } from '../services/domain/coverProxy';
 
 import type { Playlist } from '../types';
 

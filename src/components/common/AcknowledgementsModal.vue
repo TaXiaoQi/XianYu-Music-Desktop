@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { AcknowledgementsItem } from '../../utils/aboutConfig';
+import type { AcknowledgementsItem } from '../../services/domain/aboutConfig';
 
 const props = withDefaults(
   defineProps<{

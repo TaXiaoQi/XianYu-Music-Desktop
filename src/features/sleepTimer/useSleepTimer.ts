@@ -2,8 +2,8 @@ import { onBeforeUnmount, onMounted } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import { useToast } from '../../composables/toast';
-import { useI18n } from '../i18n';
-import { usePlaybackStore } from '../playback/store';
+import { useI18n } from '../../i18n';
+import { usePlaybackStore } from '../../stores/playback';
 import { SLEEP_TIMER_FIRED_EVENT, type SleepTimerFiredPayload } from './events';
 import { useSleepTimerStore } from './store';
 

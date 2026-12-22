@@ -104,8 +104,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { PluginPlaylistSearchResult, PluginSource } from '../types';
 import { getStoredPlugins, pluginGetRecommendSheets, pluginSupportsRecommendSheets, pluginsVersion, lxToplistSourcesOf } from '../services/domain/pluginEngine';
 import { LX_SOURCE_NAMES, type LxSourceId } from '../services/domain/lxMusicSdk';
-import { getDisplayCoverUrl, tryProxyImage } from '../utils/coverProxy';
-import { openOnlineDetail } from '../features/onlineDetail/store';
+import { getDisplayCoverUrl, tryProxyImage } from '../services/domain/coverProxy';
+import { openOnlineDetail } from '../stores/onlineDetail';
 import { useDragScrollX } from '../composables/useDragScrollX';
 import { subscribeWindowResizeSettled } from '../composables/windowResizeCoordinator';
 // ==================== 来源列表 ====================

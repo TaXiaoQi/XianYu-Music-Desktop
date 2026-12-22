@@ -5,7 +5,7 @@ import {
     createDefaultThemeSettings,
     normalizeForegroundStyle,
     type ThemeSettingsPatch,
-} from "../features/settings/store";
+} from "../stores/settings/store";
 import { tauriInvoke } from "../services/tauri/invoke";
 import type { ThemeSettings } from "../types";
 import { useThemeSettings } from "./useThemeSettings";

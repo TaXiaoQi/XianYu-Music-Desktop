@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { storeToRefs } from "pinia";
 
-import { useUiStore } from "../shared/stores/ui";
+import { useUiStore } from "../stores/ui";
 import {
     notifyWindowResize,
     subscribeWindowResizeSettled,

@@ -14,7 +14,7 @@ defineOptions({ name: 'Home' });
 import { computed, defineAsyncComponent } from 'vue';
 import type { Song } from '../types';
 import { useHomePageModel } from '../composables/useHomePageModel';
-import { useI18n } from '../features/i18n';
+import { useI18n } from '../i18n';
 import { default as HomeViewPane } from '../components/home/HomeViewPane.vue';
 import HomeDialogStack from '../components/home/dialogs/HomeDialogStack.vue';
 

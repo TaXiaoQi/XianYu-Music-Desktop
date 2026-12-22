@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 import type { Song } from "../types";
-import { useLibraryStore } from "../features/library/store";
-import { usePlaybackStore } from "../features/playback/store";
+import { useLibraryStore } from "../stores/library";
+import { usePlaybackStore } from "../stores/playback";
 import { createLibraryBatch } from "../features/library/libraryBatch";
 
 function makeSong(overrides: Partial<Song> = {}): Song {

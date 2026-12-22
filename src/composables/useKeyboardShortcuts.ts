@@ -13,10 +13,10 @@ import {
     matchesShortcutEvent,
     shortcutActionOrder,
     toGlobalShortcutAccelerator,
-} from "../features/settings/shortcuts";
+} from "../stores/settings/shortcuts";
 import type { ShortcutActionId, ShortcutSettings } from "../types";
 import { useLyrics } from "./lyrics";
-import { useUiStore } from "../shared/stores/ui";
+import { useUiStore } from "../stores/ui";
 import { useToast } from "./toast";
 import { errorText } from '../services/tauri/invoke';
 

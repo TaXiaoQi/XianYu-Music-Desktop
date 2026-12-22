@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Eye, EyeOff } from 'lucide-vue-next';
 
-import { useAuthStore } from '../features/auth/store';
+import { useAuthStore } from '../stores/auth';
 import HumanCaptchaModal from '../components/common/HumanCaptchaModal.vue';
 import AuthShell from '../components/auth/AuthShell.vue';
 import LoginForm from '../components/auth/LoginForm.vue';
@@ -16,7 +16,7 @@ import { useAuthCaptcha } from '../composables/auth/useAuthCaptcha';
 import { useAuthAgreement } from '../composables/auth/useAuthAgreement';
 import { useAuthFlow } from '../composables/auth/useAuthFlow';
 import { useAuthProfile } from '../composables/auth/useAuthProfile';
-import { useUiStore } from '../shared/stores/ui';
+import { useUiStore } from '../stores/ui';
 import type { AuthMode, ProfileStats } from '../services/auth/authService';
 
 // 账号页骨架：负责模式切换、区块编排与弹窗层；表单/流程/资料逻辑已拆分至 composables/auth 与 components/auth

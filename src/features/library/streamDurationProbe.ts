@@ -1,5 +1,5 @@
 import type { Playlist, Song } from '../../types';
-import { parseIntervalToSeconds } from '../../utils/remoteSong';
+import { parseIntervalToSeconds } from '../../services/domain/remoteSong';
 import { cacheLxSong, getCachedLxSong } from '../../services/domain/lxSongCache';
 import { lxSearch, txBatchTrackInterval } from '../../services/domain/lxMusicSdk';
 import { toLxSourceId } from '../../services/domain/lxResultGuards';

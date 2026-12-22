@@ -7,8 +7,8 @@ import { usePlayerViewState } from './usePlayerViewState';
 import { useToast } from './toast';
 import { useAddToPlaylistDialog } from '../features/collections/addToPlaylistDialog';
 import { useLibraryCollections } from '../features/collections/useLibraryCollections';
-import { useLibraryStore } from '../features/library/store';
-import { useLibraryRuntimeActions } from '../features/library/useLibraryRuntimeActions';
+import { useLibraryStore } from '../stores/library';
+import { useLibraryRuntimeActions } from './useLibraryRuntimeActions';
 import { usePlayerLibraryView } from '../features/library/usePlayerLibraryView';
 import { usePlaybackController } from '../features/playback/usePlaybackController';
 

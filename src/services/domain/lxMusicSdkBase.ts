@@ -1,7 +1,5 @@
-import {
-  normalizeQualityKey,
-  qualityKeyToLxQuality,
-} from '../../types';
+import { normalizeQualityKey } from './qualityLadder';
+import { qualityKeyToLxQuality } from '../../types';
 import { pluginApi } from '../tauri/pluginApi';
 import { hostZzcSign } from '../tauri/hostCryptoApi';
 import type { LxUrlSongInfoContract } from '../tauri/contracts';

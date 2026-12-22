@@ -2,10 +2,10 @@
 import { computed, defineAsyncComponent, ref } from 'vue';
 
 import type { FolderNode, Song } from '../../types';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { usePlayerViewState } from '../../composables/usePlayerViewState';
 import { useLibraryCollections } from '../../features/collections/useLibraryCollections';
-import { useLibraryStore } from '../../features/library/store';
+import { useLibraryStore } from '../../stores/library';
 import { useToast } from '../../composables/toast';
 import { errorText } from '../../services/tauri/invoke';
 import { cacheLxSong } from '../../services/domain/lxSongCache';
@@ -18,7 +18,7 @@ import {
 import {
   buildLocalPlaylistCollectionKey,
   type FavoriteCollectionEntry,
-} from '../../features/collections/store';
+} from '../../stores/collections';
 
 const { isEnglish } = useI18n();
 const { filterCondition } = usePlayerViewState();

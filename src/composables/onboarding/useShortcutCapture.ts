@@ -11,7 +11,7 @@ import {
   isSystemReservedShortcutEvent,
   shortcutActionLabels,
   shortcutActionOrder,
-} from '../../features/settings/shortcuts';
+} from '../../stores/settings/shortcuts';
 import type { ShortcutActionId } from '../../types';
 import { useSettings } from '../../features/settings/useSettings';
 

@@ -4,7 +4,7 @@ import RangeSlider from '../../common/RangeSlider.vue';
 import { fileApi } from '../../../services/tauri/fileApi';
 import { useToast } from '../../../composables/toast';
 import { errorText } from '../../../services/tauri/invoke';
-import { toEnglishWhenEnglish } from '../../../features/i18n';
+import { toEnglishWhenEnglish } from '../../../i18n';
 import {
   MIN_BACKGROUND_BLUR, MAX_BACKGROUND_BLUR,
   DEFAULT_BACKGROUND_BLUR, DEFAULT_CUSTOM_BACKGROUND_IMAGE,

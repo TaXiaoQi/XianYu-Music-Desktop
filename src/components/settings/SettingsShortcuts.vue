@@ -9,7 +9,7 @@ import ShortcutCaptureButton from './shortcutsPanel/ShortcutCaptureButton.vue';
 import {
   areShortcutBindingsEqual, createDefaultShortcutSettings, formatShortcutBinding, getShortcutBindingFromEvent,
   isSystemReservedShortcutEvent, shortcutActionLabels, shortcutActionOrder,
-} from '../../features/settings/shortcuts';
+} from '../../stores/settings/shortcuts';
 import type { ShortcutActionId } from '../../types';
 
 const settingsStore = useSettings();

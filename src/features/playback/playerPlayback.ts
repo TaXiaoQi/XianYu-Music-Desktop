@@ -4,10 +4,10 @@ import type {Song} from '../../types';
 import {playbackApi} from '../../services/tauri/playbackApi';
 import {useDlnaCastStore} from './castStore';
 import {useAbLoopStore} from './abLoopStore';
-import {usePlaybackStore} from './store';
-import {useSettingsStore} from '../settings/store';
-import {useLibraryStore} from '../library/store';
-import {useUiStore} from '../../shared/stores/ui';
+import {usePlaybackStore} from '../../stores/playback';
+import {useSettingsStore} from '../../stores/settings/store';
+import {useLibraryStore} from '../../stores/library';
+import {useUiStore} from '../../stores/ui';
 import {useCoverCache} from '../../composables/useCoverCache';
 import {useRenderingPower} from '../../composables/renderingPower';
 import {useToast} from '../../composables/toast';
@@ -17,10 +17,10 @@ import {
   trackDailyRecommendPlaybackFinish,
   trackDailyRecommendPlaybackPlay,
 } from '../../services/domain/dailyRecommendEvents';
-import {useAuthStore} from '../auth/store';
-import {preloadAmlLyricPlayer} from '../../components/player/amlLyricPlayerLoader';
+import {useAuthStore} from '../../stores/auth';
+import { preloadLyricsPlayer } from '../../services/domain/lyricsPlayerPreloader';
 import {sanitizeMediaUrl} from '../../utils/mediaUrl';
-import {getDisplayCoverUrl, resolveLocalCoverDataUrl} from '../../utils/coverProxy';
+import {getDisplayCoverUrl, resolveLocalCoverDataUrl} from '../../services/domain/coverProxy';
 import {createPlaybackRuntime} from './playbackRuntime';
 import {createPlaybackVolumeController} from './playbackVolume';
 import {createPlaybackStatistics} from './playbackStatistics';
@@ -130,7 +130,7 @@ export const createPlayerPlayback = ({
 
   const { scheduleLyricsPlayerPreload, scheduleAddToHistory } = createPreloadScheduling({
     isMainWindowLowPower: () => isMainWindowLowPower.value,
-    preloadLyricPlayer: preloadAmlLyricPlayer,
+    preloadLyricPlayer: preloadLyricsPlayer,
     setManagedTimeout,
     addToHistory,
   });

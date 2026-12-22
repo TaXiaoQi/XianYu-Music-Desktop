@@ -10,8 +10,8 @@ vi.mock("../services/tauri/playbackApi", () => ({
 }));
 
 import type { Song } from "../types";
-import { useLibraryStore } from "../features/library/store";
-import { usePlaybackStore } from "../features/playback/store";
+import { useLibraryStore } from "../stores/library";
+import { usePlaybackStore } from "../stores/playback";
 import { createPlayerQueue } from "../features/playback/playerQueue";
 
 function makeSong(overrides: Partial<Song> = {}): Song {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
-import { useSettingsStore } from "../features/settings/store";
+import { useSettingsStore } from "../stores/settings/store";
 import { useThemeSettings } from "./useThemeSettings";
 
 const bootThemeBed = () => setActivePinia(createPinia());

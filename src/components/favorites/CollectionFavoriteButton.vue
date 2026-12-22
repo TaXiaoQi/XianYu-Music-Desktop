@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import type { FavoriteCollectionEntry } from '../../features/collections/store';
-import { useCollectionsStore } from '../../features/collections/store';
+import type { FavoriteCollectionEntry } from '../../stores/collections';
+import { useCollectionsStore } from '../../stores/collections';
 import { useToast } from '../../composables/toast';
 
 const props = defineProps<{

@@ -1,5 +1,5 @@
 import md5 from 'blueimp-md5';
-import { asRawRecord } from '../services/domain/pluginRawData';
+import { asRawRecord } from './rawData';
 
 export function encryptNeteasePicId(picId: string | number): string {
   const id = String(picId);

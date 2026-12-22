@@ -1,3 +1,4 @@
+import { BAKA_TO_LEGACY_QUALITY_MAP, normalizeQualityKey, qualityKeyToBakaLegacyQuality } from '../domain/qualityLadder';
 // 音质判定「Rust 优先、TS 表降级 fallback」两路径行为等价性测试。
 // mock @tauri-apps/api/core 的 invoke，分别模拟：
 // - Core 可用（返回与 Core music/quality.rs 一致的判定结果）
@@ -16,15 +17,7 @@ import {
   resolveOnlinePlayQualityViaCore,
   warmCoreQualityCaches,
 } from './coreMusicApi';
-import {
-  ALL_QUALITY_KEYS,
-  BAKA_PLUGIN_QUALITY_KEYS,
-  BAKA_TO_LEGACY_QUALITY_MAP,
-  normalizeQualityKey,
-  qualityKeyToBakaLegacyQuality,
-  resolveOnlinePlayQuality,
-  type QualityKey,
-} from '../../types';
+import { ALL_QUALITY_KEYS, BAKA_PLUGIN_QUALITY_KEYS, resolveOnlinePlayQuality, type QualityKey } from '../../types';
 
 // ===== Core music/quality.rs 行为镜像（spatial 不在 Core 梯子）=====
 const CORE_LADDER = [

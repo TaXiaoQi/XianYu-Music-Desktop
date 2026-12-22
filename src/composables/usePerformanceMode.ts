@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue';
-import { useSettingsStore } from '../features/settings/store';
+import { useSettingsStore } from '../stores/settings/store';
 import type { PerformanceMode } from '../types';
 interface HardwareCapability {
   cores: number;

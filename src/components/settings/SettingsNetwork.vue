@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import { useNetworkProxy } from '../../composables/useNetworkProxy';
 import { useToast } from '../../composables/toast';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { errorText } from '../../services/tauri/invoke';
 
 const { state, refresh, save, test, restart } = useNetworkProxy();

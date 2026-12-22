@@ -1,6 +1,6 @@
-import { FOOTER_ITEMS } from './footerItems';
-import { shortcutActionLabels } from './shortcuts';
-import { SIDEBAR_ITEMS } from './sidebarItems';
+import { FOOTER_ITEMS } from '../../stores/settings/footerItems';
+import { shortcutActionLabels } from '../../stores/settings/shortcuts';
+import { SIDEBAR_ITEMS } from '../../stores/settings/sidebarItems';
 
 export type SettingsTabId =
   | 'general'

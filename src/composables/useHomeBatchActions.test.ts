@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Playlist } from "../types";
 import type { Song } from "../types";
-import { usePlaybackStore } from "../features/playback/store";
+import { usePlaybackStore } from "../stores/playback";
 import { useHomeBatchActions } from "./useHomeBatchActions";
 
 const moveToTrashMock = vi.fn();

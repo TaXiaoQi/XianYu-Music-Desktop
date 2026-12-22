@@ -50,19 +50,19 @@ vi.mock("../tauri/invoke", () => ({
     tauriInvoke: mocks.tauriInvoke,
 }));
 
-vi.mock("../../features/library/store", () => ({
+vi.mock("../../stores/library", () => ({
     useLibraryStore: () => ({ patchSongMeta: mocks.patchSongMeta }),
 }));
 
-vi.mock("../../features/playback/store", () => ({
+vi.mock("../../stores/playback", () => ({
     usePlaybackStore: () => mocks.playbackStore,
 }));
 
 import {
-    applyLyricsReplacement,
     createDefaultLyricsSearchQuery,
     searchLyricsFromAllPlugins,
 } from "./lyricsReplacement";
+import { applyLyricsReplacement } from "../../features/lyricsSettings/applyLyricsReplacement";
 
 const createSong = (path = "plugin://source/song"): Song => ({
     name: "测试歌曲",

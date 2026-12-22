@@ -20,7 +20,7 @@ import {
   moveFooterItemToPreviewSlot,
   normalizeFooterLayout,
   type FooterPreviewSlot,
-} from '../../features/settings/footerItems';
+} from '../../stores/settings/footerItems';
 import type { DownloadQuality, FooterItemKey, FooterLayoutSettings, QualityKey, Song } from '../../types';
 import FooterControlIcon from '../layout/FooterControlIcon.vue';
 import FooterControlItem from '../layout/FooterControlItem.vue';

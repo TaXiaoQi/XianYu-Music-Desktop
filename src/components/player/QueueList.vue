@@ -5,8 +5,8 @@ import { storeToRefs as toRefsOf } from 'pinia';
 import {
   usePlaybackController,
 } from '../../features/playback/usePlaybackController';
-import { usePlaybackStore as useQueueStore } from '../../features/playback/store';
-import { useLibraryStore as useLibraryVault } from '../../features/library/store';
+import { usePlaybackStore as useQueueStore } from '../../stores/playback';
+import { useLibraryStore as useLibraryVault } from '../../stores/library';
 import { useSettings as useAppSettings } from '../../features/settings/useSettings';
 import type { Song } from '../../types';
 

@@ -1,16 +1,12 @@
 import type { PluginSearchResult } from '../../types';
 import type { PluginRawItem } from '../../types/pluginRawData';
 import { warnBoundaryIssue } from '../../utils/boundaryDiagnostics';
+import { asRawRecord } from '../../utils/rawData';
 
 // 原始条目/沙箱元数据类型已下沉到 types 层，此处保留原导出路径兼容旧引用。
 export type { PluginRawItem, PluginSandboxMetadata } from '../../types/pluginRawData';
-
-/** 将未知值收窄为普通键值对象（数组/null/原始值返回 null） */
-export function asRawRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
+// 纯工具已下沉 utils/rawData，此处 re-export 保持既有引用兼容。
+export { asRawRecord };
 
 /** 插件调用失败日志：优先取 error.message，退化到字符串化（区别于对用户展示的 errorText） */
 export function pluginErrorText(error: unknown): string {

@@ -4,8 +4,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 
 import type { Song } from "../../types";
-import { useCollectionsStore } from "../../features/collections/store";
-import { useLibraryStore } from "../../features/library/store";
+import { useCollectionsStore } from "../../stores/collections";
+import { useLibraryStore } from "../../stores/library";
 import { useCoverCache } from "../../composables/useCoverCache";
 
 const props = defineProps<{

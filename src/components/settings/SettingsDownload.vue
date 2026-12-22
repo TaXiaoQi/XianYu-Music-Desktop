@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, ChevronDown, FolderOpen, Minus, Plus } from 'lucide-vue-next';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { useToast } from '../../composables/toast';
 import { useSettings } from '../../features/settings/useSettings';
 import { downloadApi } from '../../services/tauri/downloadApi';

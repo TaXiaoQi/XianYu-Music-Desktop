@@ -23,15 +23,15 @@ import { sessionApi } from "../../services/tauri/sessionApi";
 import { tauriInvoke } from "../../services/tauri/invoke";
 import { notificationApi } from "../../services/tauri/notificationApi";
 import { remoteLibraryApi } from "../../services/tauri/remoteLibraryApi";
-import { useCollectionsStore } from "../collections/store";
-import { useLibraryStore } from "../library/store";
+import { useCollectionsStore } from "../../stores/collections";
+import { useLibraryStore } from "../../stores/library";
 import { useToast } from "../../composables/toast";
-import { usePlaybackStore } from "./store";
+import { usePlaybackStore } from "../../stores/playback";
 import { usePlaybackSessionSync } from "./usePlaybackSessionSync";
 import { useSoundEffectStore } from "./soundEffectStore";
-import { useSettingsStore } from "../settings/store";
-import { defaultDominantColors, useUiStore } from "../../shared/stores/ui";
-import { isRemoteSong } from "../../utils/remoteSong";
+import { useSettingsStore } from "../../stores/settings/store";
+import { defaultDominantColors, useUiStore } from "../../stores/ui";
+import { isRemoteSong } from "../../services/domain/remoteSong";
 
 interface SeekCompletedPayload {
     request_id: number;

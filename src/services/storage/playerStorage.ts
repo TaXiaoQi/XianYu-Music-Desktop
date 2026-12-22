@@ -1,5 +1,5 @@
 import type { AppSettings, HistoryItem, Playlist, Song, EqualizerPreset } from '../../types';
-import type { FavoriteCollectionEntry } from '../../features/collections/store';
+import type { FavoriteCollectionEntry } from '../../types/collections';
 import { localStore } from './localStore';
 import { fileStore } from './fileStore'; // 文件存储
 import { tauriInvoke } from '../tauri/invoke';

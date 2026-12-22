@@ -1,3 +1,4 @@
+import { startCoreQualityWarm } from './services/domain/qualityLadder';
 import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { installCriticalFirstPaintSync } from './composables/criticalFirstPaint'
@@ -13,7 +14,13 @@ import { initFallbackModuleSync } from './services/fallbackModules/sync'
 import { reportError } from './services/domain/usageStats'
 import { installScrollbarController } from './utils/scrollbarController'
 import { setLoggerCallback } from './services/domain/pluginEngineBase'
-import { startCoreQualityWarm } from './types'
+import { notificationApi } from './services/tauri/notificationApi'
+import { registerAuthPromptPort } from './services/domain/authPromptPort'
+import { registerLyricsPlayerPreloader } from './services/domain/lyricsPlayerPreloader'
+import { preloadAmlLyricPlayer } from './components/player/amlLyricPlayerLoader'
+import { showBanDialog, showSessionExpiredDialog } from './composables/useBanDialog'
+import { toEnglishWhenEnglish } from './i18n'
+
 
 const currentWindowLabel = (() => {
   try {
@@ -130,6 +137,13 @@ const showFatalError = (title: string, error: unknown) => {
 const app = createApp(App)
 const pinia = createPinia()
 setActivePinia(pinia)
+
+// 应用装配层：把 i18n 文案本地化注入到 tauri 通知服务
+notificationApi.setNotificationTextTransform(toEnglishWhenEnglish)
+// 应用装配层：鉴权弹窗端口注入（状态层不依赖 composables 层对话框）
+registerAuthPromptPort({ showBanDialog, showSessionExpiredDialog })
+// 应用装配层：歌词播放器预加载端口注入（feature 层不直接 import 组件层）
+registerLyricsPlayerPreloader(preloadAmlLyricPlayer)
 
 installCriticalFirstPaintSync(router)
 

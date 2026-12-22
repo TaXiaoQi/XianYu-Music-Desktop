@@ -1,7 +1,7 @@
 import { computed } from 'vue';
 import { usePlaylistSync } from '../../composables/usePlaylistSync';
 import { useToast } from '../../composables/toast';
-import { useSettingsStore } from '../../features/settings/store';
+import { useSettingsStore } from '../../stores/settings/store';
 
 type PlaylistSync = ReturnType<typeof usePlaylistSync>;
 

@@ -1,6 +1,6 @@
 import { storeToRefs } from 'pinia';
 import type { Router } from 'vue-router';
-import { useUiStore } from '../shared/stores/ui';
+import { useUiStore } from '../stores/ui';
 
 let installed = false;
 export function installCriticalFirstPaintSync(router: Router): void {

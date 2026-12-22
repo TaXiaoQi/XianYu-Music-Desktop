@@ -12,7 +12,7 @@ import type {
     UpdatePlaybackMetadataOptions,
     LoudnessRecord,
 } from "./contracts";
-import { useConcurrentScheduler } from "../../composables/useConcurrentScheduler";
+import { useConcurrentScheduler } from "../../utils/concurrentScheduler";
 
 /** 把「开关 + 前置增益 + 十段增益」序列化成可比较的签名字符串。 */
 export function createEqualizerSignature(

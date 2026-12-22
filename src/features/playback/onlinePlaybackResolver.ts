@@ -1,5 +1,6 @@
+import { normalizeQualityKey } from '../../services/domain/qualityLadder';
 import type { QualityKey, Song, PluginSource } from '../../types';
-import { QUALITY_META, normalizeQualityKey } from '../../types';
+import { QUALITY_META } from '../../types';
 import {
   getStoredPlugins,
   pluginGetSupportedQualities,

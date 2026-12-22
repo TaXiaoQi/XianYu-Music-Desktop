@@ -12,10 +12,10 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { storeToRefs } from "pinia";
 
 import { usePlayer } from "../../features/playback";
-import { usePlaybackStore } from "../../features/playback/store";
+import { usePlaybackStore } from "../../stores/playback";
 import { useThemeSettings } from "../../composables/useThemeSettings";
 import { useCoverCache } from "../../composables/useCoverCache";
-import { resolveLocalCoverDataUrl } from "../../utils/coverProxy";
+import { resolveLocalCoverDataUrl } from "../../services/domain/coverProxy";
 import { useWindowMaterial } from "../../composables/windowMaterial";
 import { getPreblurredBackgroundUrl } from "../../composables/preblurredBackgroundCache";
 import { useRenderingPower } from "../../composables/renderingPower";

@@ -3,7 +3,7 @@ import { storeToRefs } from "pinia";
 
 import type { ScanLibraryOptions } from "./libraryScan";
 import type { Song } from "../../types";
-import { useLibraryStore } from "./store";
+import { useLibraryStore } from "../../stores/library";
 
 // Hero 扫描卡片：最短展示时长与扫描成功后的额外停留时长（毫秒）。
 const HERO_CARD_MIN_VISIBLE_MS = 700;

@@ -10,7 +10,7 @@ import { usePluginHostStore } from '../../features/pluginHost/store';
 import { useRenderingPower } from '../../composables/renderingPower';
 import { subscribeWindowResize } from '../../composables/windowResizeCoordinator';
 import { useToast } from '../../composables/toast';
-import { usePlaybackStore } from '../../features/playback/store';
+import { usePlaybackStore } from '../../stores/playback';
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, nextTick, provide } from 'vue';
 import FooterControlItem from './FooterControlItem.vue';
 import { useDesktopTheme } from '../../composables/useDesktopTheme';
@@ -64,7 +64,7 @@ const { isMainWindowLowPower } = useRenderingPower();
 import {
   computeCollapsedItems,
   normalizeFooterLayout,
-} from '../../features/settings/footerItems';
+} from '../../stores/settings/footerItems';
 import type { FooterItemKey } from '../../types';
 
 const normalizedLayout = computed(() => normalizeFooterLayout(footerLayout.value));

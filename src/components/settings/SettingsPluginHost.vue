@@ -12,7 +12,7 @@ import {
 } from 'lucide-vue-next';
 import { open } from '@tauri-apps/plugin-dialog';
 import { usePluginHostStore } from '../../features/pluginHost/store';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 import { findVerticalScrollContainer, getEdgeAutoScrollSpeed, resolveDragTargetIndex } from '../../utils/dragSort';
 import type { PluginHostRackSlotConfig } from '../../services/tauri/contracts';
 import SlotParamsDialog from './SlotParamsDialog.vue';

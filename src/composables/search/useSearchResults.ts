@@ -6,7 +6,7 @@ import type {
   LxSearchResultItem,
 } from '../../services/domain/lxMusicSdk';
 import { lxGetPic } from '../../services/domain/lxMusicSdk';
-import { parseIntervalToSeconds } from '../../utils/remoteSong';
+import { parseIntervalToSeconds } from '../../services/domain/remoteSong';
 import { extractDurationMs } from '../../services/domain/pluginResultMappers';
 import { pluginGetCover } from '../../services/domain/pluginEngine';
 import { ensureLxPluginInstance, lxPluginGetPic } from '../../services/domain/lxPluginEngine';

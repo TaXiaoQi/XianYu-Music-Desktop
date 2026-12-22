@@ -3,7 +3,7 @@ import { emitTo } from "@tauri-apps/api/event";
 import { computed, ref, type CSSProperties, type Ref } from "vue";
 
 import type { ImportedLyricsFont } from "../types";
-import { useI18n } from "../features/i18n";
+import { useI18n } from "../i18n";
 import {
     DESKTOP_LYRICS_ACTION_EVENT,
     type DesktopLyricsAction,

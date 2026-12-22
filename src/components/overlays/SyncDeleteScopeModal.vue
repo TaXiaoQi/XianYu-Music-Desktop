@@ -1,9 +1,9 @@
 <script lang="ts">
-// 类型导出必须放在普通 <script> 块：<script setup> 的导出不会成为模块命名导出
-export type SyncDeleteScope = 'local' | 'all' | 'cloud';
+// 纯类型导出已下沉 src/types/sync.ts，供 composables 与组件共享
 </script>
 
 <script setup lang="ts">
+import type { SyncDeleteScope } from '../../types/sync';
 defineProps<{
   visible: boolean;
   title: string;

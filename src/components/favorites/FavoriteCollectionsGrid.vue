@@ -2,9 +2,9 @@
 import { ref } from 'vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 
-import type { FavoriteCollectionEntry } from '../../features/collections/store';
-import { useCollectionsStore } from '../../features/collections/store';
-import { getDisplayCoverUrl } from '../../utils/coverProxy';
+import type { FavoriteCollectionEntry } from '../../stores/collections';
+import { useCollectionsStore } from '../../stores/collections';
+import { getDisplayCoverUrl } from '../../services/domain/coverProxy';
 
 defineProps<{
   items: FavoriteCollectionEntry[];

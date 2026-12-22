@@ -9,7 +9,7 @@ import {
   type HumanCaptchaConfig,
   type HumanCaptchaPayload,
 } from '../../services/auth/authService';
-import { useI18n } from '../../features/i18n';
+import { useI18n } from '../../i18n';
 
 const props = defineProps<{
   open: boolean;

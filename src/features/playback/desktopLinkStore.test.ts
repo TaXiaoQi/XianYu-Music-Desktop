@@ -3,7 +3,7 @@ import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 
 import { useDesktopLinkStore } from './desktopLinkStore';
-import { usePlaybackStore } from './store';
+import { usePlaybackStore } from '../../stores/playback';
 
 // ---------------- tauri 事件桩 ----------------
 

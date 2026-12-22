@@ -20,7 +20,7 @@ import {
     hasSongAlbumMetadata,
     resolvePrimaryArtistName,
 } from "../../features/library/playerLibraryViewShared";
-import { openOnlineDetail } from "../../features/onlineDetail/store";
+import { openOnlineDetail } from "../../stores/onlineDetail";
 import { usePlaybackController } from "../../features/playback/usePlaybackController";
 import {
     getStoredPlugins,

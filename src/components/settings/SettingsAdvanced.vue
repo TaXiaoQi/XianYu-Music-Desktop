@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue';
-import { toEnglishWhenEnglish } from '../../features/i18n';
+import { toEnglishWhenEnglish } from '../../i18n';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { FileDown, FileUp, Loader2, Trash2, UploadCloud, X } from 'lucide-vue-next';
 
 import { useToast } from '../../composables/toast';
 import { errorMessageText } from '../../utils/errorMessage';
-import { useCollectionsStore } from '../../features/collections/store';
-import { useLibraryStore } from '../../features/library/store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import { useSettings } from '../../features/settings/useSettings';
 import { useApplicationLogs } from '../../services/applicationLogger';
 import { getStoredPlugins } from '../../services/domain/pluginEngine';

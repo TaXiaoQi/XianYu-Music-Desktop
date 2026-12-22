@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { createGlobalShortcutSyncKey } from "./useKeyboardShortcuts";
-import { createDefaultShortcutSettings } from "../features/settings/shortcuts";
+import { createDefaultShortcutSettings } from "../stores/settings/shortcuts";
 
 vi.mock("@tauri-apps/plugin-global-shortcut", () => ({
     register: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("./lyrics", () => ({
     useLyrics: vi.fn(),
 }));
 
-vi.mock("../shared/stores/ui", () => ({ useUiStore: vi.fn() }));
+vi.mock("../stores/ui", () => ({ useUiStore: vi.fn() }));
 
 vi.mock("./toast", () => ({ useToast: vi.fn() }));
 

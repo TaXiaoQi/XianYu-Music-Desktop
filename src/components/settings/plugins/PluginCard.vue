@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Check, GripVertical, Info, KeyRound, Puzzle, RefreshCw, Trash2 } from 'lucide-vue-next';
 import type { PluginSource } from '../../../types';
 import type { PluginUpdateCheckResult } from '../../../services/domain/pluginEngine';
-import { pluginColorClasses } from './pluginStyles';
+import { pluginColorClasses } from '../../../utils/pluginStyles';
 
 const props = defineProps<{
   plugin: PluginSource;

@@ -21,7 +21,7 @@ vi.mock('../../services/storage/playerStorage', () => ({
   playerStorage,
 }));
 
-import { useCollectionsStore } from '../collections/store';
+import { useCollectionsStore } from '../../stores/collections';
 import { createHistoryRestore } from './historyRestore';
 
 describe('history restore', () => {

@@ -13,7 +13,7 @@ import {
     shortcutActionLabels,
     shortcutActionOrder,
     toGlobalShortcutAccelerator,
-} from "./shortcuts";
+} from "../../stores/settings/shortcuts";
 
 describe("keyboard shortcut configuration utilities", () => {
     it("ships with OS-level global hotkeys disabled", () => {

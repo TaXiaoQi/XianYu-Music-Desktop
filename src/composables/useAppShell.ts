@@ -10,7 +10,7 @@ import {
     type MiniOpenPathSource,
 } from "../features/miniPlayer/openLocalAudioInMini";
 import { useSettings } from "../features/settings/useSettings";
-import { useUiStore } from "../shared/stores/ui";
+import { useUiStore } from "../stores/ui";
 
 import { shouldShowPlayerFooter } from "./appShellFooterState";
 import { createLibraryScanStatus } from "./appShellScanStatus";

@@ -3,7 +3,7 @@ import { open as pickLocalFile } from "@tauri-apps/plugin-dialog";
 import { appApi } from "../../../services/tauri/appApi";
 import { lyricsApi } from "../../../services/tauri/lyricsApi";
 import { errorText } from "../../../services/tauri/invoke";
-import { useLibraryStore } from "../../../features/library/store";
+import { useLibraryStore } from "../../../stores/library";
 import type { SongInfoEditorState } from "./useSongInfoEditorState";
 
 interface UseSongInfoMetaEditorOptions {

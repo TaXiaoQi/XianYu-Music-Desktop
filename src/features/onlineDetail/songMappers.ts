@@ -2,7 +2,7 @@ import type { Song, PluginSearchResult } from '../../types';
 import { asRawRecord } from '../../services/domain/pluginRawData';
 import type { PluginAlbumResult } from '../../services/domain/pluginEngine';
 import type { LxSearchResultItem } from '../../services/domain/lxMusicSdk';
-import { parseIntervalToSeconds } from '../../utils/remoteSong';
+import { parseIntervalToSeconds } from '../../services/domain/remoteSong';
 import { extractDurationMs } from '../../services/domain/pluginResultMappers';
 
 /** LX 结果映射出的扩展 Song（携带 LX 专属字段供播放链路使用） */

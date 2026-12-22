@@ -11,7 +11,7 @@ import {
     Loader2,
 } from "lucide-vue-next";
 import { usePlaybackController } from "../../features/playback/usePlaybackController";
-import { useCollectionsStore } from "../../features/collections/store";
+import { useCollectionsStore } from "../../stores/collections";
 import { useAddToPlaylistDialog } from "../../features/collections/addToPlaylistDialog";
 import { cacheLxSong } from "../../services/domain/lxSongCache";
 import {

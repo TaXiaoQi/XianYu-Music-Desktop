@@ -8,7 +8,7 @@ import {
     LYRICS_SYNC_OFFSET_MIN_MS,
     LYRICS_SYNC_OFFSET_STEP_MS,
     normalizeLyricsSyncOffsetMs,
-} from "./lyricsSyncOffset";
+} from "../../stores/settings/lyricsSyncOffset";
 
 describe("lyrics sync offset settings", () => {
     it("uses a -100ms to 100ms range with 5ms increments", () => {

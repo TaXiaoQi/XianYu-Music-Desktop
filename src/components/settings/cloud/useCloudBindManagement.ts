@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { useI18n } from '../../../features/i18n';
+import { useI18n } from '../../../i18n';
 import { useToast } from '../../../composables/toast';
 import { cloudProviders, cloudProviderById } from '../../../services/cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../../../services/cloud/cloudCredentialsStore';

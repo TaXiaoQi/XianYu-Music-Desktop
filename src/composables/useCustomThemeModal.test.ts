@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { effectScope, nextTick, type EffectScope } from "vue";
 
-import { useSettingsStore } from "../features/settings/store";
+import { useSettingsStore } from "../stores/settings/store";
 import {
     skinModalOriginalTheme,
     useCustomThemeModal,

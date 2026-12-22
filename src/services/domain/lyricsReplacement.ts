@@ -1,8 +1,4 @@
 import type { Song, PluginSearchResult, PluginSource } from "../../types";
-import { useLibraryStore } from "../../features/library/store";
-import { usePlaybackStore } from "../../features/playback/store";
-import { loadLyrics } from "../../composables/lyrics";
-import { lyricsApi } from "../tauri/lyricsApi";
 import { errorText } from "../tauri/invoke";
 import {
     getStoredPlugins,
@@ -30,8 +26,6 @@ const VALID_LX_SOURCES: ReadonlySet<string> = new Set([
     "mg",
     "qs",
 ]);
-const ONLINE_PATH_RE = /^[a-z][a-z\d+.-]*:\/\//i; 
-
 export type LyricsSearchCandidate =
     | {
           id: string;
@@ -369,45 +363,4 @@ export async function getLyricsForCandidate(
     const lyrics = result ? await buildLxLyricsRawCoreFirst(result) : "";
     if (!lyrics.trim()) throw new Error("该搜索结果没有返回歌词");
     return lyrics;
-}
-
-const isRuntimeOnlyLyricsSong = (song: Song) =>
-    song.source_type === "remote" || ONLINE_PATH_RE.test(song.path);
-
-export async function applyLyricsReplacement(
-    song: Song,
-    lyricsRaw: string,
-): Promise<"saved" | "runtime"> {
-    const normalizedLyrics = lyricsRaw.replace(/^\uFEFF/, "").trim();
-    if (!normalizedLyrics) throw new Error("歌词内容为空");
-
-    const playbackStore = usePlaybackStore();
-    if (playbackStore.currentSong?.path !== song.path) {
-        throw new Error("当前播放歌曲已经切换，请重新选择歌词");
-    }
-
-    if (!isRuntimeOnlyLyricsSong(song)) {
-        const currentStorage = await lyricsApi.getSongLyricsForEdit(song.path);
-        await lyricsApi.saveSongLyrics(
-            song.path,
-            normalizedLyrics,
-            currentStorage.source,
-            currentStorage.sourcePath,
-        );
-        await loadLyrics(normalizedLyrics);
-        return "saved";
-    }
-
-    const libraryStore = useLibraryStore();
-    song.lyrics_raw = normalizedLyrics;
-    libraryStore.patchSongMeta(song.path, { lyrics_raw: normalizedLyrics });
-    playbackStore.patchQueueSongMeta(song.path, {
-        lyrics_raw: normalizedLyrics,
-    });
-    playbackStore.currentSong = {
-        ...playbackStore.currentSong,
-        lyrics_raw: normalizedLyrics,
-    };
-    await loadLyrics(normalizedLyrics);
-    return "runtime";
 }

@@ -6,11 +6,11 @@ import {
     fetchServerUpdate,
     compareVersions,
     type ServerUpdateInfo,
-} from "../utils/update";
+} from "../services/domain/updateService";
 import { useToast } from "./toast";
 import { updateApi } from "../services/tauri/updateApi";
 import { appApi } from "../services/tauri/appApi";
-import { aboutConfig } from "../utils/aboutConfig";
+import { aboutConfig } from "../services/domain/aboutConfig";
 import { errorText } from '../services/tauri/invoke';
 const updateVisible = ref(false);
 const latestUpdate = ref<ServerUpdateInfo | null>(null);

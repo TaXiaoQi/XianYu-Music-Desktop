@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 
 import type { Song } from '../../../types';
-import { getSongSourceTag } from '../../../utils/remoteSong';
+import { getSongSourceTag } from '../../../services/domain/remoteSong';
 
 const props = defineProps<{
   /** 本行对应的曲目 */

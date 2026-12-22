@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import type { usePlaylistSync } from '../../composables/usePlaylistSync';
-import { useCollectionsStore } from '../../features/collections/store';
-import { useLibraryStore } from '../../features/library/store';
+import { useCollectionsStore } from '../../stores/collections';
+import { useLibraryStore } from '../../stores/library';
 import { signedRequest } from '../../services/auth/authService';
 import { fileSyncDownload } from '../../services/domain/playlistSync';
 import { getCiyuanxiId } from '../../services/domain/playlistSyncSong';

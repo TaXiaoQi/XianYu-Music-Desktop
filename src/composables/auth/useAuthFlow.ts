@@ -1,7 +1,7 @@
 // 登录/注册/找回密码/发送验证码/扫码登录流程编排（自 src/views/Auth.vue 拆出，逻辑保持原样）
 import { ref, type Ref } from 'vue';
 
-import { useAuthStore } from '../../features/auth/store';
+import { useAuthStore } from '../../stores/auth';
 import { useToast } from '../toast';
 import {
   getProfile,

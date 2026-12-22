@@ -13,7 +13,7 @@ import {
   isPluginSynced,
 } from '../../services/domain/pluginSyncState';
 import { useToast } from '../toast';
-import type { SyncDeleteScope } from '../../components/overlays/SyncDeleteScopeModal.vue';
+import type { SyncDeleteScope } from '../../types/sync';
 
 interface UsePluginRemovalOptions {
   plugins: Ref<PluginSource[]>;

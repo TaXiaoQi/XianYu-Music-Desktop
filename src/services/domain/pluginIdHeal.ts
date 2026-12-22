@@ -1,7 +1,18 @@
 import type { PluginSource, Song } from '../../types';
 import { getStoredPlugins, readPluginIdAliases } from './pluginEngine';
 import { describePlatform, findMatchingPlugin } from './pluginBackupSong';
-import { useCollectionsStore } from '../../features/collections/store';
+
+/// 插件绑定修复通知：domain 层不直接改 collections 状态，
+/// 由 collections feature 注册监听同步歌单/收藏/最近播放里的旧 pluginId。
+export type PluginBindingHealedListener = (path: string, pluginId: string) => void;
+const healedListeners = new Set<PluginBindingHealedListener>();
+
+export function onPluginBindingHealed(listener: PluginBindingHealedListener): () => void {
+  healedListeners.add(listener);
+  return () => {
+    healedListeners.delete(listener);
+  };
+}
 
 
 const platformLabelFromPath = (path: string): string => {
@@ -67,17 +78,14 @@ export const healDanglingPluginId = (
 
   applyPluginBinding(song, healed.id);
 
-  const collectionsStore = useCollectionsStore();
   const path = song.cue_source_path || song.path;
-  for (const playlist of collectionsStore.playlists) {
-    playlist.songs?.forEach((record) => {
-      if (record.path === path) applyPluginBinding(record, healed.id);
-    });
+  for (const listener of healedListeners) {
+    try {
+      listener(path, healed.id);
+    } catch {
+      // 监听方同步失败不影响修复结果
+    }
   }
-  const favoriteMeta = collectionsStore.favoriteSongMeta[path];
-  if (favoriteMeta) applyPluginBinding(favoriteMeta, healed.id);
-  const recentMeta = collectionsStore.recentSongMeta[path];
-  if (recentMeta) applyPluginBinding(recentMeta, healed.id);
 
   return healed;
 };

@@ -2,7 +2,7 @@
 import { onUnmounted, reactive, ref, watch } from 'vue';
 import { Eye, EyeOff } from 'lucide-vue-next';
 import { useChangePasswordDialog } from '../../composables/useChangePasswordDialog';
-import { useAuthStore } from '../../features/auth/store';
+import { useAuthStore } from '../../stores/auth';
 import {
   changePassword,
   logout,

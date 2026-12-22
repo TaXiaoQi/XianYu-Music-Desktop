@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
-import type { OnlineDetailContext, OnlineDetailStateCache } from './store';
+import type { OnlineDetailContext, OnlineDetailStateCache } from '../../stores/onlineDetail';
 
 const { routeState, pushMock, replaceMock } = vi.hoisted(() => {
   const routeState = { path: '/' };
@@ -14,15 +14,16 @@ const { routeState, pushMock, replaceMock } = vi.hoisted(() => {
   return { routeState, pushMock, replaceMock };
 });
 
-vi.mock('../../router', () => ({
-  default: {
-    currentRoute: { get value() { return routeState; } },
-    push: pushMock,
-    replace: replaceMock,
-  },
-}));
+import { registerNavigationBridge } from '../../services/domain/navigationBridge';
 
-import { useOnlineDetailStore, openOnlineDetail } from './store';
+registerNavigationBridge({
+  push: (to: any) => pushMock(to),
+  replace: (to: any) => replaceMock(to),
+  currentPath: () => routeState.path,
+  currentQuery: () => ({}),
+});
+
+import { useOnlineDetailStore, openOnlineDetail } from '../../stores/onlineDetail';
 
 const makeArtistContext = (overrides: Partial<OnlineDetailContext> = {}): OnlineDetailContext => ({
   type: 'artist',

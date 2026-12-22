@@ -1,8 +1,8 @@
 import { storeToRefs } from "pinia";
 
-import { usePlayerCore } from "./playerCore";
-import { usePlaybackStore } from "./store";
-import { useUiStore } from "../../shared/stores/ui";
+import { usePlayerCore } from "../../composables/playerCore";
+import { usePlaybackStore } from "../../stores/playback";
+import { useUiStore } from "../../stores/ui";
 
 export const usePlaybackController = () => {
     const coreBridges = usePlayerCore();

@@ -328,12 +328,12 @@ import ConfirmModal from "../overlays/ConfirmModal.vue";
 import ModernInputModal from "../common/ModernInputModal.vue";
 import SettingsRemoteLibrary from "./SettingsRemoteLibrary.vue";
 import CloudFolderBrowser from "./CloudFolderBrowser.vue";
-import { useLibraryStore } from "../../features/library/store";
+import { useLibraryStore } from "../../stores/library";
 import {
     normalizeLibraryMinDurationSeconds,
     normalizeLibraryMinFileSizeMb,
     useSettingsStore,
-} from "../../features/settings/store";
+} from "../../stores/settings/store";
 import { usePlayer } from "../../features/playback";
 import { useToast } from "../../composables/toast";
 import { removalApi, type TrashEntry } from "../../services/tauri/removalApi";

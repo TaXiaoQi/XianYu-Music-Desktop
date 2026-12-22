@@ -3,7 +3,7 @@ import {
   DEFAULT_TOPBAR_LAYOUT,
   normalizeTopBarLayout,
   setTopBarItemVisibility,
-} from './topBarItems';
+} from '../../stores/settings/topBarItems';
 
 describe('topBarItems layout normalization and visibility', () => {
   it('correctly removes hidden items from left and right control lists', () => {
