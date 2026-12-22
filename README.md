@@ -146,14 +146,52 @@ tauri msix arm64         # Windows 微软商店版（MSIX 仅 ARM64）
 弦予音乐采用 Tauri 2.x 驱动的前后端分离架构，前端 Vue 3 负责 UI 渲染与状态管理，Rust 后端负责音频引擎、数据库、文件扫描等高性能计算，两者通过 Tauri IPC（命令式 `invoke` + 事件式 `emit/listen`）进行跨进程通信。
 
 ```mermaid
-graph TD
-    A[前端 · Vue 3 + TypeScript<br/>features 模块 + Pinia + 组件层] <-->|Tauri IPC<br/>invoke 命令 · emit/listen 事件| B[Rust 后端 · Tauri 2.x<br/>player / music / database<br/>remote / toolbox / plugin_host]
-    A -. 6 窗口 .-> C[主窗口 / 桌面歌词 / 迷你播放器<br/>任务栏 / 托盘菜单 / 音量浮窗]
+flowchart TB
+    subgraph FRONT[前端 · Vue 3 + TypeScript]
+        main["src/main.ts<br/>创建 Vue 应用 · 安装 Pinia/Router<br/>按 getCurrentWindow().label 分发窗口"]
+        router["src/router/ + views/<br/>11 条懒加载路由 · onboarding 守卫"]
+        features["src/features/<br/>playback · library · settings · collections<br/>auth · pluginHost · download · onlineDetail<br/>desktopLyrics · miniPlayer · taskbarPlayer · tray · statistics · i18n · lyricsSettings · sleepTimer"]
+        components["src/components/ · composables/<br/>layout / player / settings / overlays<br/>共享组件 · 组合式交互逻辑"]
+        services["src/shared/stores/ + src/services/<br/>ui · navigation · audioExport<br/>pluginEngine / lxPluginEngine / tauri API / downloadService"]
+    end
 
-    style A fill:#f5faff,stroke:#3178C6;
-    style B fill:#f6ffed,stroke:#52c41a;
-    style C fill:#fff0f6,stroke:#eb2f96;
+    subgraph IPC[Tauri 2.x IPC 边界]
+        invoke["invoke() 命令式调用<br/>emit / listen 事件式同步"]
+        windows["6 个独立窗口<br/>main · desktop-lyrics · mini-player<br/>taskbar-player · tray-menu · volume-popover"]
+    end
+
+    subgraph RUST[Rust 后端 · src-tauri/src]
+        lib["lib.rs<br/>集中注册 #[tauri::command] · 状态与窗口管理"]
+        player["player/ · player/sound_effect/ · player/plugin_host/<br/>8 层 Source 链 · WASAPI 独占/cpal 共享 · 30+ DSP<br/>VST3/CLAP 机架"]
+        domain["music/ · database/ · remote/ · cloud/ · dlna/<br/>statistics/ · toolbox/ · security/ · control_channel/ · airplay/"]
+        shared["xianyu_core（git submodule · core）<br/>共享纯逻辑：cloud parser · 规则/版本/推荐等"]
+        guard["xy-net-guard / xy-plugin-host<br/>出站 SSRF 防护 · QuickJS 运行时（共享边界）"]
+    end
+
+    subgraph PLATFORM[平台层]
+        win["Windows<br/>WASAPI 独占 · 系统媒体控制 SMTC · NSIS / MSIX"]
+        mac["macOS / Linux<br/>coreaudio / ALSA-Pulse · 各平台打包"]
+    end
+
+    main --> router --> features --> components --> services
+    services --> invoke --> lib
+    services -.-> windows
+    lib --> player
+    lib --> domain
+    domain --> shared --> guard
+    player --> win
+    player --> mac
+    windows -.->|多窗口状态协议<br/>Ready/State/Action| invoke
 ```
+
+**分层依赖约束：**
+
+- **入口 `main.ts` / `router/` / `views/`** 只负责窗口分发、路由与组合页面；页面通过 `features/` 或共享 `services/` 获取能力，不直接拼装 Rust 模块逻辑。
+- **`features/`** 按业务域自包含（Store + Composable + 辅助逻辑）；`playback`、`library` 是权威实现，`composables/player*.ts` 仅保留兼容再导出。跨功能状态放 `src/shared/stores/`，不要跨 feature 直接改对方内部状态。
+- **`components/`** 只负责渲染与交互，数据与副作用经 props / composable / feature Store 注入。
+- **`services/tauri/`** 是前端访问 Rust 的唯一 Tauri API 封装层；新增命令优先在此收口，不在组件里散落 `invoke`。
+- **Rust 后端**：`src-tauri/src/lib.rs` 是命令注册与窗口/状态编排的唯一入口；`player/`、`music/`、`database/`、`remote/` 等域模块之间通过明确的状态/命令边界协作；共享纯逻辑应优先下沉 `xianyu_core` / `xy-plugin-host`，避免在 `plugin_host` 与 TS 引擎复制规则（后续收敛方向见 `XianYu-Music-Core/ARCHITECTURE.md`）。
+- **平台层**只承载操作系统的音频输出、窗口/托盘与打包差异（WASAPI / coreaudio / ALSA-Pulse），不承载业务规则。
 
 ### 前端架构
 
