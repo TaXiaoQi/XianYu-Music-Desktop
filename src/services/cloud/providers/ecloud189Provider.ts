@@ -215,7 +215,7 @@ export class Ecloud189Provider extends CloudProvider {
     const pubKey = asString(ecd?.['pubKey'] ?? '');
     if (pubKey === '') throw new CloudException('登录服务不可用');
     this._mergeSetCookies(jar, ecResp);
-    const [modHex, expHex] = parseSpki(pubKey);
+    const [modHex, expHex] = await parseSpki(pubKey);
     // 4. loginSubmit（现役字段：密码字段名 epd，RSA hex，returnUrl 编码）。
     const resp = await cloudPostForm(
       'https://open.e.189.cn/api/logbox/oauth2/loginSubmit.do',
@@ -225,8 +225,8 @@ export class Ecloud189Provider extends CloudProvider {
         'appKey': conf.appKey !== '' ? conf.appKey : entry.appId,
         'pageKey': conf.pageKey,
         'accountType': conf.accountType,
-        'userName': pre + rsaPkcs1Hex(username, modHex, expHex),
-        'epd': pre + rsaPkcs1Hex(password, modHex, expHex),
+        'userName': pre + await rsaPkcs1Hex(username, modHex, expHex),
+        'epd': pre + await rsaPkcs1Hex(password, modHex, expHex),
         'captchaType': '',
         'validateCode': '',
         'smsValidateCode': '',
@@ -346,8 +346,8 @@ export class Ecloud189Provider extends CloudProvider {
       {
         'mobile': s.mobileEnc,
         'appKey': s.conf.appKey,
-        'userName': s.pre + rsaPkcs1Hex(s.username, s.modHex, s.expHex),
-        'epd': s.pre + rsaPkcs1Hex(smsCode, s.modHex, s.expHex),
+        'userName': s.pre + await rsaPkcs1Hex(s.username, s.modHex, s.expHex),
+        'epd': s.pre + await rsaPkcs1Hex(smsCode, s.modHex, s.expHex),
         'accountType': s.conf.accountType,
         'returnUrl': encodeURIComponent(s.conf.returnUrl),
         'isOauth2': s.conf.isOauth2,

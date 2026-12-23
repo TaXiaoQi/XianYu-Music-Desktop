@@ -312,6 +312,22 @@ export interface TauriCommandMap {
     response: number;
   };
   // ============ Core 插件规则 / 失败策略 / 设置分节合并 ============
+  rsa_pkcs1_encrypt_hex_core: {
+    payload: { plain: string; modulusHex: string; exponentHex: string };
+    response: string;
+  };
+  rsa_pkcs1_encrypt_b64_core: {
+    payload: { plain: string; modulusHex: string; exponentHex: string };
+    response: string;
+  };
+  aes_ecb_pkcs7_encrypt_b64_core: {
+    payload: { plain: string; key: string };
+    response: string;
+  };
+  parse_spki_public_key_core: {
+    payload: { b64Key: string };
+    response: { modulusHex: string; exponentHex: string } | null;
+  };
   plugin_detect_format_core: { payload: { script: string }; response: string };
   plugin_is_lx_script_core: {
     payload: { script: string; rulesJson?: string | null };

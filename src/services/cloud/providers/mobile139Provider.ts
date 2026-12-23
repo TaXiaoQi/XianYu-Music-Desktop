@@ -284,9 +284,9 @@ export class Mobile139Provider extends CloudProvider {
     if (typeof pub !== 'string' || pub === '') {
       throw new CloudException('登录服务不可用');
     }
-    const [mod, exp] = parseSpki(pub);
+    const [mod, exp] = await parseSpki(pub);
     const aesKey = randAlnum(16);
-    return { aesKey, skey: rsaPkcs1B64(aesKey, mod, exp), random: null, phone: null };
+    return { aesKey, skey: await rsaPkcs1B64(aesKey, mod, exp), random: null, phone: null };
   }
 
   /** auth-rebuild 统一请求：encryptMsg 包 payload + 全量公共 headers。

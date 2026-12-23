@@ -7,6 +7,12 @@
 
 import { CloudException } from '../cloudTypes';
 import { rsaEncryptB64, rsaEncryptHex } from '../rsa';
+import {
+  aesEcbPkcs7EncryptB64ViaCore,
+  parseSpkiPublicKeyViaCore,
+  rsaPkcs1EncryptB64ViaCore,
+  rsaPkcs1EncryptHexViaCore,
+} from '../../tauri/coreCryptoApi';
 
 type CryptoJsModule = typeof import('crypto-js');
 
@@ -92,6 +98,9 @@ export async function sha1Hex(input: string): Promise<string> {
 /** AES-128-ECB PKCS#7 加密（base64 输出。139 encryptMsg 用，对齐移动端
  * aesEcbPkcs7B64）。密钥按 UTF-8 字节取用（16 位字母数字 = 128 位）。 */
 export async function aesEcbPkcs7B64(plain: string, key: string): Promise<string> {
+  try {
+    return await aesEcbPkcs7EncryptB64ViaCore(plain, key);
+  } catch { /* Core 不可用（测试/旧版本）→ CryptoJS fallback */ }
   const CryptoJS = await loadCryptoJs();
   return CryptoJS.AES.encrypt(
     CryptoJS.enc.Utf8.parse(plain),
@@ -117,18 +126,30 @@ export function uuidV4(): string {
 }
 
 /** 天翼 logbox RSA 公钥加密（PKCS#1 v1.5，hex 输出）。 */
-export function rsaPkcs1Hex(plain: string, modulusHex: string, exponentHex: string): string {
+export async function rsaPkcs1Hex(plain: string, modulusHex: string, exponentHex: string): Promise<string> {
+  try {
+    return await rsaPkcs1EncryptHexViaCore(plain, modulusHex, exponentHex);
+  } catch { /* Core 不可用 → 本地 BigInt fallback */ }
   return rsaEncryptHex(modulusHex, exponentHex, plain);
 }
 
 /** RSA 公钥加密（PKCS#1 v1.5，base64 输出。139 mcloud-skey 用）。 */
-export function rsaPkcs1B64(plain: string, modulusHex: string, exponentHex: string): string {
+export async function rsaPkcs1B64(plain: string, modulusHex: string, exponentHex: string): Promise<string> {
+  try {
+    return await rsaPkcs1EncryptB64ViaCore(plain, modulusHex, exponentHex);
+  } catch { /* Core 不可用 → 本地 BigInt fallback */ }
   return rsaEncryptB64(modulusHex, exponentHex, plain);
 }
 
-/** 解析天翼 encryptConf 返回的 pubKey（base64 编码的 X.509
- *  SubjectPublicKeyInfo），提取 [modulusHex, exponentHex]。 */
-export function parseSpki(b64Key: string): [string, string] {
+export async function parseSpki(b64Key: string): Promise<[string, string]> {
+  try {
+    const key = await parseSpkiPublicKeyViaCore(b64Key);
+    if (key) return [key.modulusHex, key.exponentHex];
+  } catch { /* Core 不可用 → 本地 ASN.1 fallback */ }
+  return parseSpkiLocal(b64Key);
+}
+
+function parseSpkiLocal(b64Key: string): [string, string] {
   const d = Uint8Array.from(atob(b64Key), (c) => c.charCodeAt(0));
   let pos = 0;
   const item = (): [number, number, number] => {
