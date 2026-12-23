@@ -1,7 +1,7 @@
 import type { PluginSource } from '../../types';
 import {
   log,
-  normalizePluginUserVariables,
+  normalizePluginUserVariablesCoreFirst,
   pluginInstances,
   userVarDefsCache,
   _sandboxedPlugins,
@@ -568,7 +568,7 @@ export async function loadAnimePluginFromScript(
   });
   _sandboxedPlugins.add(hash);
 
-  const userVariables = normalizePluginUserVariables(metadata.userVariables);
+  const userVariables = await normalizePluginUserVariablesCoreFirst(metadata.userVariables);
   if (userVariables.length > 0) {
     userVarDefsCache.set(hash, userVariables);
   }

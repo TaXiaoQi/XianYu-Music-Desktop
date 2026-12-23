@@ -280,6 +280,16 @@ export function isFatalMediaSourceError(errMsg: string): boolean {
 // 差异：Core 以空白分词判独立词 kg/wy（TS 为 \b 词边界），Core 为准。
 
 import { bakaSourceTextFlagsViaCore, isNeteaseOuterUrlViaCore } from '../tauri/coreMusicApi';
+import {
+  adaptBakaMediaItemViaCore,
+  cleanKugouPluginUrlViaCore,
+  detectLyricFormatViaCore,
+  extractOnlySupportedQualityViaCore,
+  inferActualQualityViaCore,
+  isFatalMediaSourceErrorViaCore,
+  isLikelyKugouProxyUrlViaCore,
+  normalizeSupportedQualitiesViaCore,
+} from '../tauri/corePluginApi';
 
 const bakaTextFlagsCache = new Map<string, { kugou: boolean; netease: boolean } | null>();
 let bakaTextFlagsUnavailable = false;
@@ -668,6 +678,95 @@ export function adaptMediaItemForPluginQuality(
   }
 
   return mediaItem;
+}
+
+// ==================== 纯规则 Core 优先层（本地实现保留为 fallback） ====================
+
+export async function normalizeSupportedQualitiesCoreFirst(raw: unknown): Promise<QualityKey[] | null> {
+  try {
+    let rawJson = 'null';
+    try {
+      rawJson = JSON.stringify(raw ?? null) ?? 'null';
+    } catch { /* 无法序列化走本地 */ }
+    const core = await normalizeSupportedQualitiesViaCore(rawJson);
+    if (!core) return null;
+    const allowedKeys = ALL_QUALITY_KEYS as readonly string[];
+    const normalized = core.filter((q): q is QualityKey => allowedKeys.includes(q));
+    return normalized.length > 0 ? normalized : null;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return normalizeSupportedQualities(raw);
+}
+
+export async function extractOnlySupportedQualityCoreFirst(errMsg: string): Promise<QualityKey | undefined> {
+  try {
+    const core = await extractOnlySupportedQualityViaCore(errMsg);
+    return core ? (core as QualityKey) : undefined;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return extractOnlySupportedQuality(errMsg);
+}
+
+export async function cleanKugouPluginUrlCoreFirst(raw: unknown): Promise<string> {
+  if (typeof raw !== 'string' || !raw) return '';
+  try {
+    return await cleanKugouPluginUrlViaCore(raw);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return cleanKugouPluginUrl(raw);
+}
+
+export async function isLikelyKugouProxyApiUrlCoreFirst(urlLike: string): Promise<boolean> {
+  try {
+    return await isLikelyKugouProxyUrlViaCore(urlLike);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return isLikelyKugouProxyApiUrl(urlLike);
+}
+
+export async function inferActualQualityFromMediaUrlCoreFirst(
+  urlLike: string,
+  fallback?: QualityKey,
+): Promise<QualityKey | undefined> {
+  try {
+    const core = await inferActualQualityViaCore(null, urlLike, fallback);
+    return core ? (core as QualityKey) : undefined;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return inferActualQualityFromMediaUrl(urlLike, fallback);
+}
+
+export async function detectLyricFormatCoreFirst(content: string): Promise<BakaLyricFormat> {
+  const allowed: readonly BakaLyricFormat[] = [
+    'ttml', 'lrc', 'lrc-a2', 'yrc', 'qrc', 'eslrc', 'lyl', 'lys', 'lqe', 'krc', 'plain',
+  ];
+  try {
+    const core = await detectLyricFormatViaCore(content);
+    if ((allowed as readonly string[]).includes(core)) return core as BakaLyricFormat;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return detectLyricFormat(content);
+}
+
+export async function isFatalMediaSourceErrorCoreFirst(errMsg: string): Promise<boolean> {
+  try {
+    return await isFatalMediaSourceErrorViaCore(errMsg);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return isFatalMediaSourceError(errMsg);
+}
+
+export async function adaptMediaItemForPluginQualityCoreFirst(
+  source: PluginSource,
+  mediaItem: PluginRawItem,
+  qualityKey: QualityKey,
+): Promise<PluginRawItem> {
+  try {
+    const sourceText = bakaSourceText(source, mediaItem);
+    const json = await adaptBakaMediaItemViaCore(
+      sourceText,
+      JSON.stringify(mediaItem ?? {}),
+      qualityKey,
+    );
+    const parsed: unknown = JSON.parse(json);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as PluginRawItem;
+    }
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return adaptMediaItemForPluginQuality(source, mediaItem, qualityKey);
 }
 
 // ==================== Baka 识别锚点 ====================

@@ -1,14 +1,23 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use tauri::Manager;
 use xianyu_core::error::CommandError;
 use xianyu_core::plugin_host::{
     CookieEntry, EngineCallResult, EngineLoadResult, HttpClientFactory, PluginEngine,
 };
+use xianyu_core::plugins::runtime_rules::{AuthFailureOutcome, RuntimePolicyState};
 
 pub struct PluginEngineState {
     pub engine: PluginEngine,
+    pub policy: StdMutex<RuntimePolicyState>,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn emit_lx_update_alerts(app: &tauri::AppHandle, alerts: &Option<Vec<serde_json::Value>>) {
@@ -52,6 +61,7 @@ pub fn init_engine_state(app: &tauri::AppHandle) -> PluginEngineState {
     });
     PluginEngineState {
         engine: PluginEngine::with_http_factory(store_path, Some(factory)),
+        policy: StdMutex::new(RuntimePolicyState::new()),
     }
 }
 
@@ -190,6 +200,89 @@ pub fn plugin_parse_supported_qualities(
 ) -> Result<String, String> {
     xianyu_core::plugins::resolve_plan::parse_supported_qualities(&message, &ladder_json)
         .map_err(String::from)
+}
+
+// =========================================================================
+// 插件运行时策略状态机（Core plugins::runtime_rules::{RuntimePolicyState}）：
+// 鉴权熔断 + LX 失败负缓存。状态由宿主托管，前端经命令读写（now 用本机时间）。
+// =========================================================================
+
+#[tauri::command]
+pub fn plugin_runtime_auth_banned_until_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+) -> Option<u64> {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.auth_banned_until(&plugin_id, now_ms())
+}
+
+#[tauri::command]
+pub fn plugin_runtime_auth_record_failure_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+    message: String,
+) -> Option<AuthFailureOutcome> {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.auth_record_failure(&plugin_id, &message, now_ms())
+}
+
+#[tauri::command]
+pub fn plugin_runtime_auth_record_success_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+) {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.auth_record_success(&plugin_id);
+}
+
+#[tauri::command]
+pub fn plugin_runtime_lx_negative_skip_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+    source: String,
+    quality: String,
+) -> bool {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.lx_negative_should_skip(&plugin_id, &source, &quality, now_ms())
+}
+
+#[tauri::command]
+pub fn plugin_runtime_lx_negative_record_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+    source: String,
+    quality: String,
+    message: String,
+) -> bool {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.lx_negative_record_failure(&plugin_id, &source, &quality, &message, now_ms())
+}
+
+#[tauri::command]
+pub fn plugin_runtime_lx_negative_clear_core(
+    state: tauri::State<'_, PluginEngineState>,
+    plugin_id: String,
+) {
+    let mut policy = state
+        .policy
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    policy.lx_negative_clear(&plugin_id);
 }
 
 /// 按用户偏好从可用档位里挑一个（空串 = 无可挑）。

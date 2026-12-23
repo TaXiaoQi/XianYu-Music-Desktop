@@ -11,7 +11,7 @@ import {
   _sandboxedPlugins,
   log,
   lxPlugins,
-  parseLxScriptInfo,
+  parseLxScriptInfoCoreFirst,
   type LxPluginState,
 } from './lxPluginEngineBase';
 import { errorText } from '../tauri/invoke';
@@ -91,7 +91,7 @@ export async function loadLxPluginFromScript(
     return null;
   }
 
-  const scriptInfo = parseLxScriptInfo(script);
+  const scriptInfo = await parseLxScriptInfoCoreFirst(script);
   log(`=== 开始加载落雪插件: ${scriptInfo.name || uri} ===`);
 
   const hash = await hostSha256Hex(script);

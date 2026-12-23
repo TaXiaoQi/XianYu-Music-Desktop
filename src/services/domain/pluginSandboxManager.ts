@@ -1,6 +1,11 @@
 
 import { tauriInvoke } from '../tauri/invoke';
 import {
+  runtimeAuthBannedUntilViaCore,
+  runtimeAuthRecordFailureViaCore,
+  runtimeAuthRecordSuccessViaCore,
+} from '../tauri/corePluginApi';
+import {
   failureBanTtl,
   matchesFailurePatterns,
   pluginFailurePolicy,
@@ -244,7 +249,7 @@ function isCapabilityError(msg: string): boolean {
   return matchesFailurePatterns(msg, 'capability');
 }
 
-function markAuthFailure(pluginId: string, msg: string): void {
+function markAuthFailureLocal(pluginId: string, msg: string): void {
   if (isCapabilityError(msg)) return;
   // 熔断期间被挡住的重试会再次走到这里（错误同样含鉴权关键词），
   // 不刷新熔断截止时间，否则「一直点播放就永远熔断」。
@@ -256,6 +261,39 @@ function markAuthFailure(pluginId: string, msg: string): void {
     _authBannedUntil.set(pluginId, until);
     console.warn(`[plugin] ${pluginId} 鉴权连续失败 ${streak} 次，熔断 ${authBanWaitLabel(until)}: ${msg}`);
   }
+}
+
+// ==================== Core 优先鉴权熔断（本地 Map 仅 fallback） ====================
+
+async function pluginAuthBannedUntilCoreFirst(pluginId: string): Promise<number | null> {
+  try {
+    return await runtimeAuthBannedUntilViaCore(pluginId);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  if (isPluginAuthBanned(pluginId)) return _authBannedUntil.get(pluginId) ?? null;
+  return null;
+}
+
+async function markAuthFailure(pluginId: string, msg: string): Promise<void> {
+  if (isCapabilityError(msg)) return;
+  if ((await pluginAuthBannedUntilCoreFirst(pluginId)) !== null) return;
+  try {
+    const outcome = await runtimeAuthRecordFailureViaCore(pluginId, msg);
+    if (outcome?.bannedUntilMs != null) {
+      console.warn(
+        `[plugin] ${pluginId} 鉴权连续失败 ${outcome.streak} 次，熔断 ${authBanWaitLabel(outcome.bannedUntilMs)}: ${msg}`,
+      );
+    }
+    return;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  markAuthFailureLocal(pluginId, msg);
+}
+
+async function recordAuthSuccessCoreFirst(pluginId: string): Promise<void> {
+  try {
+    await runtimeAuthRecordSuccessViaCore(pluginId);
+    return;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  _authFailStreak.set(pluginId, 0);
 }
 
 export async function callSandboxMethod(
@@ -272,9 +310,11 @@ export async function callSandboxMethod(
   if (!entry.ready) {
     throw new Error(`沙箱未就绪: ${pluginId}`);
   }
-  if (method === 'request' && isPluginAuthBanned(sandboxId)) {
-    const until = _authBannedUntil.get(sandboxId);
-    throw new Error(`音源鉴权失效已临时熔断（${until ? authBanWaitLabel(until) : '稍后'}后自动重试）: ${sandboxId}`);
+  if (method === 'request') {
+    const bannedUntil = await pluginAuthBannedUntilCoreFirst(sandboxId);
+    if (bannedUntil !== null) {
+      throw new Error(`音源鉴权失效已临时熔断（${authBanWaitLabel(bannedUntil)}后自动重试）: ${sandboxId}`);
+    }
   }
 
   const freshUserVars = _userVarsProvider?.(pluginId) || {};
@@ -290,11 +330,11 @@ export async function callSandboxMethod(
   if (!result.ok) {
     const err = result.error || '方法调用失败';
     if (method === 'request' && isAuthError(err)) {
-      markAuthFailure(sandboxId, err);
+      await markAuthFailure(sandboxId, err);
     }
     throw new Error(err);
   }
-  if (method === 'request') _authFailStreak.set(sandboxId, 0);
+  if (method === 'request') await recordAuthSuccessCoreFirst(sandboxId);
   return result.data;
 }
 

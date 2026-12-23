@@ -8,7 +8,7 @@ import {
   createSandboxProxy,
   getPluginUserVariableValues,
   log,
-  normalizePluginUserVariables,
+  normalizePluginUserVariablesCoreFirst,
   pluginInstanceErrors,
   pluginInstances,
   userVarDefsCache,
@@ -84,14 +84,14 @@ export async function loadPluginFromScript(
           throw new Error('沙箱: 插件缺少 platform 字段');
         }
 
-        const declaredVars = normalizePluginUserVariables(metadata.userVariables);
+        const declaredVars = await normalizePluginUserVariablesCoreFirst(metadata.userVariables);
         if (declaredVars.length > 0) {
           log(`[loadPluginFromScript] 插件 "${metadata.platform}" 声明 userVariables: ${declaredVars.map(v => `name=${v.name} type=${v.type || 'text'}`).join(', ')}`);
         } else {
           log(`[loadPluginFromScript] 插件 "${metadata.platform}" 未声明 userVariables`);
         }
 
-        const proxyInstance = createSandboxProxy(hash, metadata);
+        const proxyInstance = createSandboxProxy(hash, metadata, declaredVars);
 
         const source: import('../../types').PluginSource = {
           id: hash,
@@ -113,9 +113,8 @@ export async function loadPluginFromScript(
         pluginInstances.set(hash, { source, instance: proxyInstance, script });
         _sandboxedPlugins.add(hash);
 
-        const userVariables = normalizePluginUserVariables(metadata.userVariables);
-        if (userVariables.length > 0) {
-          userVarDefsCache.set(hash, userVariables);
+        if (declaredVars.length > 0) {
+          userVarDefsCache.set(hash, declaredVars);
         }
 
         log(`=== 插件沙箱加载成功: "${metadata.platform}" ===`);

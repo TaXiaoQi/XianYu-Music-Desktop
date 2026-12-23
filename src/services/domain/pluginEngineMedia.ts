@@ -9,8 +9,8 @@ import type {
 import { QUALITY_META } from '../../types';
 import {
   buildNativePluginQualityPairs,
-  inferActualQualityFromPluginResult,
-  isUnsupportedQualityError,
+  inferActualQualityFromPluginResultCoreFirst,
+  isUnsupportedQualityErrorCoreFirst,
   log,
 } from './pluginEngineBase';
 import { ensurePluginInstance } from './pluginEngineInstance';
@@ -195,7 +195,7 @@ async function runPluginGetMusicInfo(
   }
 
   const lastErrorMsg = pluginErrorText(lastError ?? '');
-  if (!result?.url && !songLevelErrorDetected && lastErrorMsg && isUnsupportedQualityError(lastErrorMsg)) {
+  if (!result?.url && !songLevelErrorDetected && lastErrorMsg && await isUnsupportedQualityErrorCoreFirst(lastErrorMsg)) {
     const triedQualities = new Set(tryQualities);
     const nativePairs = buildNativePluginQualityPairs(quality, fallbackBehavior, availableQualities)
       .filter(pair => !triedQualities.has(pair.pluginQ));
@@ -303,17 +303,22 @@ async function runPluginGetMusicInfo(
   }
 
   const requestedSuccessQuality = successQualityKey ?? (successPairIdx >= 0 ? tryPairs[successPairIdx].qualityKey : undefined);
-  const actualQuality = inferActualQualityFromPluginResult(result, url, requestedSuccessQuality);
+  const actualQuality = await inferActualQualityFromPluginResultCoreFirst(result, url, requestedSuccessQuality);
 
   const lyricsRaw = (ttml || lyric || tlyric || lxlyric || yrc || qrc || eslrc)
     ? await buildPluginLyricsRawCoreFirst({ ttml, lyric, tlyric, lxlyric, yrc, qrc, eslrc })
     : '';
 
   const headerKeys = Object.keys(headers);
-  log(`[getMediaSource] 成功: url=${url.substring(0, 100)}, headers=[${headerKeys.join(',')}], lyricLen=${lyric.length}, ttmlLen=${ttml.length}, lxlyricLen=${lxlyric.length}, yrcLen=${yrc.length}, qrcLen=${qrc.length}, eslrcLen=${eslrc.length}, actualQuality=${actualQuality}`);
+  const resultWithCamelKey = result as PluginRawItem & { eKey?: unknown };
+  const ekey = typeof result.ekey === 'string' ? result.ekey : (typeof resultWithCamelKey.eKey === 'string' ? resultWithCamelKey.eKey : '');
+  const cek = typeof result.cek === 'string' ? result.cek : '';
+  log(`[getMediaSource] 成功: url=${url.substring(0, 100)}, headers=[${headerKeys.join(',')}], ekey=${ekey ? '有' : '无'}, cek=${cek ? '有' : '无'}, lyricLen=${lyric.length}, ttmlLen=${ttml.length}, lxlyricLen=${lxlyric.length}, yrcLen=${yrc.length}, qrcLen=${qrc.length}, eslrcLen=${eslrc.length}, actualQuality=${actualQuality}`);
   return {
     url,
     headers: headers as Record<string, string>,
+    ekey: ekey || undefined,
+    cek: cek || undefined,
     lyric,
     ttml: ttml || undefined,
     tlyric,

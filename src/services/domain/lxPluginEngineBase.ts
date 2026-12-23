@@ -6,7 +6,14 @@ import {
   getRemoteLxPatterns,
   getRemoteSongLevelErrorPatterns,
 } from './pluginFormatRules';
-import { isLxScriptViaCore, isSongLevelErrorViaCore } from '../tauri/corePluginApi';
+import {
+  isLxScriptViaCore,
+  isSongLevelErrorViaCore,
+  normalizeLxLyricResponseViaCore,
+  normalizeLxMusicUrlViaCore,
+  parseLxScriptInfoViaCore,
+  isActionNotSupportedViaCore,
+} from '../tauri/corePluginApi';
 
 // ==================== 常量 ====================
 
@@ -89,6 +96,13 @@ function pickString(...values: unknown[]): string {
   return '';
 }
 
+export async function normalizeLxMusicUrlCoreFirst(response: unknown): Promise<string | null> {
+  try {
+    return await normalizeLxMusicUrlViaCore(response);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return normalizeLxMusicUrl(response);
+}
+
 export function normalizeLxMusicUrl(response: unknown): string | null {
   let musicUrl: unknown = response;
   if (typeof response === 'object' && response !== null) {
@@ -110,6 +124,15 @@ export function normalizeLxMusicUrl(response: unknown): string | null {
     return null;
   }
   return cleaned;
+}
+
+export async function normalizeLxLyricResponseCoreFirst(
+  response: unknown,
+): Promise<ReturnType<typeof normalizeLxLyricResponse>> {
+  try {
+    return await normalizeLxLyricResponseViaCore(response);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return normalizeLxLyricResponse(response);
 }
 
 export function normalizeLxLyricResponse(response: unknown): {
@@ -235,6 +258,22 @@ export async function isLxPluginScript(script: string): Promise<boolean> {
   if (/SCRIPT_MD5|MUSIC_QUALITY\s*=/.test(trimmed)) return true;
 
   return false;
+}
+
+export async function parseLxScriptInfoCoreFirst(
+  script: string,
+): Promise<ReturnType<typeof parseLxScriptInfo>> {
+  try {
+    return await parseLxScriptInfoViaCore(script);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return parseLxScriptInfo(script);
+}
+
+export async function isActionNotSupportedCoreFirst(message: string): Promise<boolean> {
+  try {
+    return await isActionNotSupportedViaCore(message);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return /action\s+not\s+support|not\s+support/i.test(message);
 }
 
 export function parseLxScriptInfo(script: string): {

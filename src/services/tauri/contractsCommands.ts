@@ -908,6 +908,91 @@ export interface TauriCommandMap {
     payload: { domain: string };
     response: string;
   };
+  // ===== Core 插件运行时规则 / 状态机（plugins::runtime_rules）=====
+  plugin_normalize_user_variables_core: {
+    payload: { rawJson: string };
+    response: string;
+  };
+  plugin_extract_user_variables_core: {
+    payload: { script: string };
+    response: string;
+  };
+  plugin_parse_lx_script_info_core: {
+    payload: { script: string };
+    response: string;
+  };
+  plugin_normalize_lx_music_url_core: {
+    payload: { responseJson: string };
+    response: string | null;
+  };
+  plugin_normalize_lx_lyric_response_core: {
+    payload: { responseJson: string };
+    response: string;
+  };
+  plugin_infer_actual_quality_core: {
+    payload: { resultJson?: string | null; url: string; fallback?: string | null };
+    response: string;
+  };
+  plugin_is_action_not_supported_core: {
+    payload: { message: string };
+    response: boolean;
+  };
+  plugin_is_unsupported_quality_core: {
+    payload: { message: string };
+    response: boolean;
+  };
+  plugin_is_fatal_media_source_error_core: {
+    payload: { message: string };
+    response: boolean;
+  };
+  plugin_extract_supported_quality_core: {
+    payload: { message: string };
+    response: string;
+  };
+  plugin_detect_lyric_format_core: {
+    payload: { content: string };
+    response: string;
+  };
+  plugin_clean_kugou_url_core: {
+    payload: { raw: string };
+    response: string;
+  };
+  plugin_normalize_supported_qualities_core: {
+    payload: { rawJson: string };
+    response: string;
+  };
+  plugin_adapt_baka_media_item_core: {
+    payload: { sourceText: string; mediaItemJson: string; qualityKey: string };
+    response: string;
+  };
+  plugin_is_likely_kugou_proxy_url_core: {
+    payload: { url: string };
+    response: boolean;
+  };
+  plugin_runtime_auth_banned_until_core: {
+    payload: { pluginId: string };
+    response: number | null;
+  };
+  plugin_runtime_auth_record_failure_core: {
+    payload: { pluginId: string; message: string };
+    response: { streak: number; bannedUntilMs: number | null } | null;
+  };
+  plugin_runtime_auth_record_success_core: {
+    payload: { pluginId: string };
+    response: void;
+  };
+  plugin_runtime_lx_negative_clear_core: {
+    payload: { pluginId: string };
+    response: void;
+  };
+  plugin_runtime_lx_negative_record_core: {
+    payload: { pluginId: string; source: string; quality: string; message: string };
+    response: boolean;
+  };
+  plugin_runtime_lx_negative_skip_core: {
+    payload: { pluginId: string; source: string; quality: string };
+    response: boolean;
+  };
   // ===== LX 推荐歌单（Rust lx_recommend_sheets builtin 后端）=====
   lx_recommend_sheet_tags: {
     payload: { sources: string[] };

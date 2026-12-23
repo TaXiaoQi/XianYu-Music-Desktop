@@ -1,11 +1,12 @@
 import type { PluginSource } from '../../types';
 import {
   BUILTIN_PLUGINS,
-  extractPluginUserVariablesFromScript,
+  extractPluginUserVariablesFromScriptCoreFirst,
   getNormalizedCachedUserVariables,
   getStoredPlugins,
   log,
   normalizePluginUserVariables,
+  normalizePluginUserVariablesCoreFirst,
   pluginInstances,
   userVarDefsCache,
   userVarKey,
@@ -143,7 +144,7 @@ export async function ensurePluginUserVariables(source: PluginSource): Promise<P
 
   const inst = pluginInstances.get(source.id);
   const instVars = inst?.instance?.userVariables
-    ? normalizePluginUserVariables(inst.instance.userVariables)
+    ? await normalizePluginUserVariablesCoreFirst(inst.instance.userVariables)
     : [];
   if (instVars.length > 0) {
     userVarDefsCache.set(source.id, instVars);
@@ -152,7 +153,7 @@ export async function ensurePluginUserVariables(source: PluginSource): Promise<P
 
   const loaded = await ensurePluginInstance(source);
   const loadedVars = loaded?.instance?.userVariables
-    ? normalizePluginUserVariables(loaded.instance.userVariables)
+    ? await normalizePluginUserVariablesCoreFirst(loaded.instance.userVariables)
     : [];
   if (loadedVars.length > 0) {
     userVarDefsCache.set(source.id, loadedVars);
@@ -161,7 +162,7 @@ export async function ensurePluginUserVariables(source: PluginSource): Promise<P
 
   const script = await readPluginScriptForUserVariables(source);
   if (script) {
-    const normalized = extractPluginUserVariablesFromScript(script);
+    const normalized = await extractPluginUserVariablesFromScriptCoreFirst(script);
     if (normalized.length > 0) {
       userVarDefsCache.set(source.id, normalized);
       return normalized;
@@ -186,7 +187,7 @@ export async function refreshUserVariableBadges(): Promise<Set<string>> {
 
     const inst = pluginInstances.get(source.id);
     const instVars = inst?.instance?.userVariables
-      ? normalizePluginUserVariables(inst.instance.userVariables)
+      ? await normalizePluginUserVariablesCoreFirst(inst.instance.userVariables)
       : [];
     if (instVars.length > 0) {
       userVarDefsCache.set(source.id, instVars);

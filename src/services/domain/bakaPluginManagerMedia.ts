@@ -12,24 +12,24 @@ import { asRawRecord, pluginErrorText, setLastPluginError, type PluginRawItem } 
 import { BakaPluginCore } from './bakaPluginManagerCore';
 import {
   log,
-  detectLyricFormat,
-  MEDIA_SOURCE_CACHE_TTL_MS,
-  adaptMediaItemForPluginQuality,
+  adaptMediaItemForPluginQualityCoreFirst,
   buildMediaSourceCacheKey,
-  cleanKugouPluginUrl,
+  cleanKugouPluginUrlCoreFirst,
+  detectLyricFormatCoreFirst,
+  extractOnlySupportedQualityCoreFirst,
+  MEDIA_SOURCE_CACHE_TTL_MS,
   clonePluginMusicInfo,
-  extractOnlySupportedQuality,
   firstHeaderMap,
   firstStringField,
   getMediaItemStableId,
-  inferActualQualityFromMediaUrl,
-  isFatalMediaSourceError,
+  inferActualQualityFromMediaUrlCoreFirst,
+  isFatalMediaSourceErrorCoreFirst,
   isKugouLikeSource,
-  isLikelyKugouProxyApiUrl,
+  isLikelyKugouProxyApiUrlCoreFirst,
   isNeteaseLikeSource,
   isNeteaseOuterUrl,
   newToLegacyQualityMap,
-  normalizeSupportedQualities,
+  normalizeSupportedQualitiesCoreFirst,
   probeKugouProxyCandidate,
   probeNeteaseOuterUrl,
   type BakaComment,
@@ -70,7 +70,7 @@ export class BakaPluginMedia extends BakaPluginCore {
     const cached = this._mediaSourceCache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
       const cachedValue = clonePluginMusicInfo(cached.value);
-      if (isKugou && cachedValue.url && isLikelyKugouProxyApiUrl(cachedValue.url)) {
+      if (isKugou && cachedValue.url && await isLikelyKugouProxyApiUrlCoreFirst(cachedValue.url)) {
         const probe = await probeKugouProxyCandidate(cachedValue.url, cachedValue.headers || {});
         if (probe.playable) {
           log(`[getMediaSource] 命中短时缓存: ${source.name}, id=${getMediaItemStableId(item, musicItem)}, quality=${quality}`);
@@ -142,7 +142,7 @@ export class BakaPluginMedia extends BakaPluginCore {
     const isQualityKey = (q: string): q is QualityKey => q in QUALITY_META;
 
     const tryPairs: Array<{ pluginQ: string; qualityKey: QualityKey }> = [];
-    const declaredAvailableQualities = normalizeSupportedQualities(inst.supportedQualities);
+    const declaredAvailableQualities = await normalizeSupportedQualitiesCoreFirst(inst.supportedQualities);
     const effectiveAvailableQualities = availableQualities?.length ? availableQualities : declaredAvailableQualities;
 
     if (isQualityKey(quality) && effectiveAvailableQualities && effectiveAvailableQualities.length > 0) {
@@ -186,7 +186,7 @@ export class BakaPluginMedia extends BakaPluginCore {
       const candidateRawUrl = typeof candidate.url === 'string' ? candidate.url : '';
       if (!candidateRawUrl) return false;
 
-      const candidateUrl = isKugou ? cleanKugouPluginUrl(candidateRawUrl) : sanitizeMediaUrl(candidateRawUrl);
+      const candidateUrl = isKugou ? await cleanKugouPluginUrlCoreFirst(candidateRawUrl) : sanitizeMediaUrl(candidateRawUrl);
       if (!isKugou && await isQqTrialMediaUrl(candidateUrl)) {
         lastError = new Error('该音源仅能获取 60 秒试听');
         log(`[getMediaSource] quality=${qualityLabel} 返回 QQ 试听链(RS02)，拒绝并继续: ${candidateUrl.substring(0, 80)}`);
@@ -204,7 +204,7 @@ export class BakaPluginMedia extends BakaPluginCore {
           return false;
         }
       }
-      if (isKugou && candidateUrl && isLikelyKugouProxyApiUrl(candidateUrl)) {
+      if (isKugou && candidateUrl && await isLikelyKugouProxyApiUrlCoreFirst(candidateUrl)) {
         const candidateHeaders = normalizeMediaRequestHeaders(
           candidateUrl,
           firstHeaderMap(candidate.headers, candidate.header, candidate.requestHeaders),
@@ -223,7 +223,7 @@ export class BakaPluginMedia extends BakaPluginCore {
 
     for (let pairIdx = 0; pairIdx < tryPairs.length; pairIdx++) {
       const q = tryPairs[pairIdx].pluginQ;
-      const attemptMusicItem = adaptMediaItemForPluginQuality(source, musicItem, tryPairs[pairIdx].qualityKey);
+      const attemptMusicItem = await adaptMediaItemForPluginQualityCoreFirst(source, musicItem, tryPairs[pairIdx].qualityKey);
       if (attemptedPluginQualities.has(q)) {
         log(`[getMediaSource] quality=${q} 已尝试过，跳过重复调用`);
         result = null;
@@ -242,7 +242,7 @@ export class BakaPluginMedia extends BakaPluginCore {
         }
 
         const sandboxErr = getLastSandboxError();
-        if (!result?.url && sandboxErr && isFatalMediaSourceError(sandboxErr)) {
+        if (!result?.url && sandboxErr && await isFatalMediaSourceErrorCoreFirst(sandboxErr)) {
           log(`[getMediaSource] 沙箱日志检测到致命错误，跳过剩余音质: ${sandboxErr}`);
           songLevelErrorDetected = true;
           break;
@@ -264,7 +264,7 @@ export class BakaPluginMedia extends BakaPluginCore {
               result = null;
             }
             const legacySandboxErr = getLastSandboxError();
-            if (!result?.url && legacySandboxErr && isFatalMediaSourceError(legacySandboxErr)) {
+            if (!result?.url && legacySandboxErr && await isFatalMediaSourceErrorCoreFirst(legacySandboxErr)) {
               log(`[getMediaSource] 沙箱日志检测到致命错误(legacy)，跳过剩余音质: ${legacySandboxErr}`);
               songLevelErrorDetected = true;
               break;
@@ -275,12 +275,12 @@ export class BakaPluginMedia extends BakaPluginCore {
         lastError = e;
         const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] quality=${q} 异常: ${errMsg}`);
-        if (await isSongLevelError(errMsg) || isFatalMediaSourceError(errMsg)) {
+        if (await isSongLevelError(errMsg) || await isFatalMediaSourceErrorCoreFirst(errMsg)) {
           log(`[getMediaSource] 歌曲级/致命错误，跳过剩余音质: ${errMsg}`);
           songLevelErrorDetected = true;
           break;
         }
-        const onlySupportedQuality = fallbackBehavior === 'pause' ? undefined : extractOnlySupportedQuality(errMsg);
+        const onlySupportedQuality = fallbackBehavior === 'pause' ? undefined : await extractOnlySupportedQualityCoreFirst(errMsg);
         if (onlySupportedQuality) {
           let targetIdx = tryPairs.findIndex(pair => pair.qualityKey === onlySupportedQuality);
           if (targetIdx < 0) {
@@ -339,7 +339,7 @@ export class BakaPluginMedia extends BakaPluginCore {
 
     let url: string;
     if (isKugou) {
-      url = cleanKugouPluginUrl(rawUrl);
+      url = await cleanKugouPluginUrlCoreFirst(rawUrl);
       if (!url || !/^https?:\/\//.test(url)) {
         console.warn('[BakaPluginManager] 酷狗专用清洗失败，回退到通用 sanitizeMediaUrl');
         url = sanitizeMediaUrl(rawUrl);
@@ -413,7 +413,7 @@ export class BakaPluginMedia extends BakaPluginCore {
 
     const requestedSuccessQuality = successPairIdx >= 0 ? tryPairs[successPairIdx].qualityKey : undefined;
     const resultQuality = normalizeQualityKey(result.quality);
-    const actualQuality = resultQuality ?? inferActualQualityFromMediaUrl(url, requestedSuccessQuality);
+    const actualQuality = resultQuality ?? await inferActualQualityFromMediaUrlCoreFirst(url, requestedSuccessQuality);
     const lyricsRaw = (ttml || lyric || tlyric || lxlyric || yrc || qrc || eslrc)
       ? await buildPluginLyricsRawCoreFirst({ ttml, lyric, tlyric, lxlyric, yrc, qrc, eslrc })
       : '';
@@ -521,7 +521,7 @@ export class BakaPluginMedia extends BakaPluginCore {
       } else if (lxlyric) {
         format = 'lrc-a2';
       } else if (rawLrc) {
-        format = detectLyricFormat(rawLrc);
+        format = await detectLyricFormatCoreFirst(rawLrc);
       }
 
       if (!rawLrc && !ttml && !lxlyric && !yrc && !qrc && !eslrc) {

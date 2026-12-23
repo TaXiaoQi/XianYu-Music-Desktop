@@ -18,6 +18,12 @@ import { callSandboxMethod } from './pluginSandboxManager';
 import { qualityKeyToPluginString } from './pluginResultMappers';
 import { pluginApi } from '../tauri/pluginApi';
 import { errorText } from '../tauri/invoke';
+import {
+  extractPluginUserVariablesViaCore,
+  inferActualQualityViaCore,
+  isUnsupportedQualityViaCore,
+  normalizePluginUserVariablesViaCore,
+} from '../tauri/corePluginApi';
 
 // ==================== 常量 ====================
 
@@ -256,8 +262,31 @@ export function inferActualQualityFromPluginResult(
   return fallback;
 }
 
+export async function inferActualQualityFromPluginResultCoreFirst(
+  result: unknown,
+  urlLike: string,
+  fallback?: QualityKey,
+): Promise<QualityKey | undefined> {
+  try {
+    let resultJson = 'null';
+    try {
+      resultJson = JSON.stringify(result ?? null) ?? 'null';
+    } catch { /* 无法序列化走 URL 推断 */ }
+    const core = await inferActualQualityViaCore(resultJson, urlLike, fallback);
+    if (core) return core as QualityKey;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return inferActualQualityFromPluginResult(result, urlLike, fallback);
+}
+
 export function isUnsupportedQualityError(message: string): boolean {
   return /不支持.*音质|音质.*不支持|quality.*not\s+support|not\s+support.*quality/i.test(message);
+}
+
+export async function isUnsupportedQualityErrorCoreFirst(message: string): Promise<boolean> {
+  try {
+    return await isUnsupportedQualityViaCore(message);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return isUnsupportedQualityError(message);
 }
 
 export function buildNativePluginQualityPairs(
@@ -326,6 +355,17 @@ export interface PluginUserVariable {
   description?: string;
   placeholder?: string;
   required?: boolean;
+}
+
+export async function normalizePluginUserVariablesCoreFirst(raw: unknown): Promise<PluginUserVariable[]> {
+  try {
+    let rawJson = 'null';
+    try {
+      rawJson = JSON.stringify(raw ?? null) ?? 'null';
+    } catch { /* 无法序列化走本地 */ }
+    return await normalizePluginUserVariablesViaCore(rawJson);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return normalizePluginUserVariables(raw);
 }
 
 export function normalizePluginUserVariables(raw: unknown): PluginUserVariable[] {
@@ -447,6 +487,15 @@ function extractBalancedArray(script: string, key: string): string | null {
   return null;
 }
 
+export async function extractPluginUserVariablesFromScriptCoreFirst(
+  script: string,
+): Promise<PluginUserVariable[]> {
+  try {
+    return await extractPluginUserVariablesViaCore(script);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return extractPluginUserVariablesFromScript(script);
+}
+
 export function extractPluginUserVariablesFromScript(script: string): PluginUserVariable[] {
   const arraySource = extractBalancedArray(script, 'userVariables');
   if (!arraySource) return [];
@@ -564,7 +613,11 @@ export function getNormalizedCachedUserVariables(pluginId: string): PluginUserVa
 
 // ==================== 沙箱代理实例 ====================
 
-export function createSandboxProxy(pluginId: string, metadata: PluginSandboxMetadata): IPluginInstance {
+export function createSandboxProxy(
+  pluginId: string,
+  metadata: PluginSandboxMetadata,
+  normalizedUserVariables?: PluginUserVariable[],
+): IPluginInstance {
   const allMethodNames = [
     'search', 'getMediaSource', 'getMvSource', 'getMusicInfo', 'getLyric',
     'getAlbumInfo', 'getArtistWorks', 'getTopLists', 'getTopListDetail',
@@ -588,7 +641,7 @@ export function createSandboxProxy(pluginId: string, metadata: PluginSandboxMeta
     cacheControl: metadata.cacheControl || undefined,
     supportedSearchType: metadata.supportedSearchType ?? undefined,
     defaultSearchType: metadata.defaultSearchType || undefined,
-    userVariables: normalizePluginUserVariables(metadata.userVariables),
+    userVariables: normalizedUserVariables ?? normalizePluginUserVariables(metadata.userVariables),
     hints: metadata.hints ?? undefined,
     supportedQualities: Array.isArray(metadata.supportedQualities)
       ? metadata.supportedQualities.filter((q): q is string => typeof q === 'string')

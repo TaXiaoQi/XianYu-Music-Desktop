@@ -9,6 +9,7 @@ import {
 } from './pluginUpdateVersion';
 import type { PluginUpdateCheckResult, PluginUpdateServiceDeps } from './pluginUpdateTypes';
 import { asRawRecord } from './pluginRawData';
+import { parseLxScriptInfoViaCore } from '../tauri/corePluginApi';
 import { errorMessageText } from '../../utils/errorMessage';
 
 export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
@@ -21,6 +22,15 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
     updatePluginSource,
     log,
   } = deps;
+
+  const parseLxScriptInfoCoreFirst = async (
+    script: string,
+  ): Promise<ReturnType<PluginUpdateServiceDeps['parseLxScriptInfo']>> => {
+    try {
+      return await parseLxScriptInfoViaCore(script);
+    } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+    return parseLxScriptInfo(script);
+  };
 
   const fetchPluginScript = async (url: string): Promise<string | null> => {
     try {
@@ -206,7 +216,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
           if (source.filePath) script = await pluginApi.readPluginFile(source.filePath);
         } catch { /* ignore */ }
         if (script) {
-          const info = parseLxScriptInfo(script);
+          const info = await parseLxScriptInfoCoreFirst(script);
           if (info.homepage) updateUrl = info.homepage;
         }
       }
@@ -245,7 +255,7 @@ export function createPluginUpdateChecker(deps: PluginUpdateServiceDeps) {
       // anime 的 meta.version 同样命中 `version: "x.y.z"` 提取规则
       newVersion = await extractMusicFreeVersionCoreFirst(newScript) || '';
     } else if (source.format === 'lx') {
-      const info = parseLxScriptInfo(newScript);
+      const info = await parseLxScriptInfoCoreFirst(newScript);
       newVersion = info.version;
     }
 

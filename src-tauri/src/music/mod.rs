@@ -46,9 +46,17 @@ pub use cloud_auth_bridge::{
 };
 pub use cloud_bridge::{compare_versions_core, parse_share_link};
 pub use plugin_bridge::{
-  merge_settings_by_section_core, plugin_classify_failure_core, plugin_detect_format_core,
-  plugin_failure_ban_ttl_core, plugin_failure_policy_core, plugin_is_baka_v2_script_core,
-  plugin_is_lx_script_core, plugin_is_song_level_error_core,
+  merge_settings_by_section_core, plugin_adapt_baka_media_item_core,
+  plugin_clean_kugou_url_core, plugin_classify_failure_core, plugin_detect_format_core,
+  plugin_detect_lyric_format_core, plugin_extract_supported_quality_core,
+  plugin_extract_user_variables_core, plugin_failure_ban_ttl_core, plugin_failure_policy_core,
+  plugin_infer_actual_quality_core, plugin_is_action_not_supported_core,
+  plugin_is_baka_v2_script_core, plugin_is_fatal_media_source_error_core,
+  plugin_is_likely_kugou_proxy_url_core, plugin_is_lx_script_core,
+  plugin_is_song_level_error_core, plugin_is_unsupported_quality_core,
+  plugin_normalize_lx_lyric_response_core, plugin_normalize_lx_music_url_core,
+  plugin_normalize_supported_qualities_core, plugin_normalize_user_variables_core,
+  plugin_parse_lx_script_info_core,
 };
 pub use sync_bridge::apply_sync_ops;
 pub use lyric_fetcher::{decrypt_plugin_lyric, fetch_lyric_from_source};

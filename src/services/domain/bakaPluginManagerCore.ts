@@ -1,4 +1,3 @@
-import { normalizeQualityKey } from './qualityLadder';
 import type { PluginSource, QualityKey, PluginMusicInfo } from '../../types';
 import { asRawRecord } from './pluginRawData';
 
@@ -12,6 +11,7 @@ import {
   BAKA_PLUGIN_METHODS,
   isBakaSupportedQualities,
   hasCommentApi,
+  normalizeSupportedQualitiesCoreFirst,
   type IBakaPluginInstance,
   type MediaSourceCacheEntry,
 } from './bakaPluginManagerBase';
@@ -110,9 +110,7 @@ export class BakaPluginCore {
 
     const raw = inst.supportedQualities;
     if (Array.isArray(raw)) {
-      const supported = raw
-        .map(q => normalizeQualityKey(q))
-        .filter((q): q is QualityKey => !!q);
+      const supported = (await normalizeSupportedQualitiesCoreFirst(raw)) ?? [];
       if (supported.length > 0) {
         return supported;
       }

@@ -7,14 +7,20 @@ import {
   _sandboxedPlugins,
   LxSongLevelError,
   isSongLevelError,
+  isActionNotSupportedCoreFirst,
   log,
   lxPlugins,
-  normalizeLxLyricResponse,
-  normalizeLxMusicUrl,
+  normalizeLxLyricResponseCoreFirst,
+  normalizeLxMusicUrlCoreFirst,
   REQUEST_TIMEOUT,
 } from './lxPluginEngineBase';
 import { isUnsupportedQualityError } from './pluginEngineBase';
 import { asRawRecord, pluginErrorText } from './pluginRawData';
+import {
+  runtimeLxNegativeClearViaCore,
+  runtimeLxNegativeRecordViaCore,
+  runtimeLxNegativeSkipViaCore,
+} from '../tauri/corePluginApi';
 
 interface LxRequestGlobalScope {
   __lxRequestLock?: Promise<unknown>;
@@ -105,8 +111,39 @@ function markCapabilityFailure(pluginId: string, platform: string, quality: stri
   console.warn(`[plugin] ${pluginId} 能力缺失（${brief}），${CAPABILITY_BAN_TTL_MS / 1000} 秒内跳过同平台/档位请求`);
 }
 
-function isActionNotSupported(errMsg: string): boolean {
-  return /action\s+not\s+support|not\s+support/i.test(errMsg);
+// ==================== Core 优先负缓存操作（本地 Map 仅 fallback） ====================
+
+async function lxNegativeShouldSkip(
+  pluginId: string,
+  platform: string,
+  quality: string,
+): Promise<boolean> {
+  try {
+    return await runtimeLxNegativeSkipViaCore(pluginId, platform, quality);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  return isDeterministicBanned(pluginId) || isCapabilityBanned(pluginId, platform, quality);
+}
+
+async function lxNegativeRecordFailure(
+  pluginId: string,
+  platform: string,
+  quality: string,
+  errMsg: string,
+): Promise<void> {
+  try {
+    await runtimeLxNegativeRecordViaCore(pluginId, platform, quality, errMsg);
+    return;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  markDeterministicFailure(pluginId, errMsg);
+  markCapabilityFailure(pluginId, platform, quality, errMsg);
+}
+
+async function lxNegativeClear(pluginId: string): Promise<void> {
+  try {
+    await runtimeLxNegativeClearViaCore(pluginId);
+    return;
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  clearDeterministicBan(pluginId);
 }
 
 async function lxPluginRequest(
@@ -116,8 +153,7 @@ async function lxPluginRequest(
 ): Promise<unknown> {
   // 确定性失败负缓存短路（仅 musicUrl），与移动端/手表端一致
   if (action === 'musicUrl' &&
-      (isDeterministicBanned(source.id) ||
-        isCapabilityBanned(source.id, data.source || '', data.type || ''))) {
+      (await lxNegativeShouldSkip(source.id, data.source || '', data.type || ''))) {
     log(`[lxPluginRequest] ${source.name} musicUrl 短路：失败冷却中 (${data.source}/${data.type || '-'})`);
     return null;
   }
@@ -147,7 +183,7 @@ async function lxPluginRequest(
       ]);
 
       // 请求成功说明插件实例存活且链路可用：解除插件级确定性失败冷却
-      clearDeterministicBan(source.id);
+      await lxNegativeClear(source.id);
 
       switch (action) {
         case 'musicUrl': {
@@ -164,7 +200,7 @@ async function lxPluginRequest(
               if (parsedRecord?.type != null) reportedType = parsedRecord.type;
             } catch { /* 忽略 */ }
           }
-          const musicUrl = normalizeLxMusicUrl(response);
+          const musicUrl = await normalizeLxMusicUrlCoreFirst(response);
           log(`[lxPluginRequest] 沙箱 ${source.name} musicUrl 原始返回: type=${typeof response} len=${typeof response === 'string' ? response.length : 'n/a'} preview=${musicUrl ?? (response === null ? 'null' : JSON.stringify(response)?.substring(0, 120))}`);
           if (!musicUrl) {
             throw new Error('Invalid musicUrl response');
@@ -175,7 +211,7 @@ async function lxPluginRequest(
         case 'lyric':
           return {
             source: data.source, action,
-            data: normalizeLxLyricResponse(response),
+            data: await normalizeLxLyricResponseCoreFirst(response),
           };
         case 'pic':
           if (typeof response !== 'string' || response.length > 2048 || !/^https?:/.test(response)) {
@@ -187,11 +223,11 @@ async function lxPluginRequest(
       }
     } catch (e) {
       const errMsg = pluginErrorText(e ?? 'unknown error');
-      if (action === 'lyric' && isActionNotSupported(errMsg)) {
+      if (action === 'lyric' && await isActionNotSupportedCoreFirst(errMsg)) {
         log(`[lxPluginRequest] 沙箱 ${source.name} lyric 不支持，交给后备歌词接口处理`);
         return null;
       }
-      if (action === 'pic' && isActionNotSupported(errMsg)) {
+      if (action === 'pic' && await isActionNotSupportedCoreFirst(errMsg)) {
         _picUnsupportedPluginIds.add(source.id);
         log(`[lxPluginRequest] 沙箱 ${source.name} pic 不支持，后续跳过插件封面请求`);
         return null;
@@ -200,8 +236,7 @@ async function lxPluginRequest(
       log(`[lxPluginRequest] 沙箱模式 ${source.name} ${action} 失败: ${errMsg}`);
       // 失败记账（仅 musicUrl）：命中确定性/能力型特征才生效，60s 冷却内同请求短路
       if (action === 'musicUrl') {
-        markDeterministicFailure(source.id, errMsg);
-        markCapabilityFailure(source.id, data.source || '', data.type || '', errMsg);
+        await lxNegativeRecordFailure(source.id, data.source || '', data.type || '', errMsg);
       }
       if (action === 'musicUrl' && await isSongLevelError(errMsg)) {
         throw new LxSongLevelError(errMsg);
@@ -252,7 +287,7 @@ async function lxPluginRequest(
 
       switch (action) {
         case 'musicUrl': {
-          const musicUrl = normalizeLxMusicUrl(response);
+          const musicUrl = await normalizeLxMusicUrlCoreFirst(response);
           if (!musicUrl) {
             throw new Error('Invalid musicUrl response');
           }
@@ -267,7 +302,7 @@ async function lxPluginRequest(
           return {
             source: data.source,
             action,
-            data: normalizeLxLyricResponse(response),
+            data: await normalizeLxLyricResponseCoreFirst(response),
           };
         case 'pic':
           if (typeof response !== 'string' || response.length > 2048 || !/^https?:/.test(response)) {
@@ -290,15 +325,15 @@ async function lxPluginRequest(
   try {
     const result = await run;
     // 请求成功说明插件实例存活且链路可用：解除插件级确定性失败冷却
-    clearDeterministicBan(source.id);
+    await lxNegativeClear(source.id);
     return result;
   } catch (e) {
       const errMsg = pluginErrorText(e ?? 'unknown error');
-      if (action === 'lyric' && isActionNotSupported(errMsg)) {
+      if (action === 'lyric' && await isActionNotSupportedCoreFirst(errMsg)) {
         log(`[lxPluginRequest] ${source.name} lyric 不支持，交给后备歌词接口处理`);
         return null;
       }
-      if (action === 'pic' && isActionNotSupported(errMsg)) {
+      if (action === 'pic' && await isActionNotSupportedCoreFirst(errMsg)) {
         _picUnsupportedPluginIds.add(source.id);
         log(`[lxPluginRequest] ${source.name} pic 不支持，后续跳过插件封面请求`);
         return null;
@@ -307,8 +342,7 @@ async function lxPluginRequest(
 
       // 失败记账（仅 musicUrl）：命中确定性/能力型特征才生效，60s 冷却内同请求短路
       if (action === 'musicUrl') {
-        markDeterministicFailure(source.id, errMsg);
-        markCapabilityFailure(source.id, data.source || '', data.type || '', errMsg);
+        await lxNegativeRecordFailure(source.id, data.source || '', data.type || '', errMsg);
       }
 
       if (action === 'musicUrl' && await isSongLevelError(errMsg)) {
