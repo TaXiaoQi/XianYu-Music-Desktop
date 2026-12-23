@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn settings_merge_command_matches_core() {
         let out = merge_settings_by_section_core(
-            r#"{"theme":2,"volume":1}"#.into(),
+            r#"{"theme":2,"volume":2}"#.into(),
             r#"{"theme":3,"volume":1}"#.into(),
             r#"{"theme":"dark","volume":50}"#.into(),
             r#"{"theme":"light","volume":20}"#.into(),
