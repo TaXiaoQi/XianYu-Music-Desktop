@@ -120,7 +120,7 @@ async function confirmLxUpdateAlert(): Promise<void> {
     }
 
     const source = getStoredPlugins().find(p => p.id === alert.pluginId);
-    if (!script || !isLxPluginScript(script) || !source) {
+    if (!script || !(await isLxPluginScript(script)) || !source) {
       // 内容非脚本 / 插件已被移除 → 打开更新页（LX 原生 updateUrl 行为）
       try { await openUrl(alert.updateUrl); } catch { /* ignore */ }
       dismissLxUpdateAlert();

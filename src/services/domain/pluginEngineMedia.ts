@@ -174,7 +174,7 @@ async function runPluginGetMusicInfo(
         lastError = e;
         const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] quality=${q} 第${retry + 1}次异常: ${errMsg}`);
-        if (isSongLevelError(errMsg)) {
+        if (await isSongLevelError(errMsg)) {
           log(`[getMediaSource] 歌曲级错误，跳过剩余音质: ${errMsg}`);
           songLevelErrorDetected = true;
           break;
@@ -215,7 +215,7 @@ async function runPluginGetMusicInfo(
         lastError = e;
         const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] 原生音质键 ${pair.pluginQ} 异常: ${errMsg}`);
-        if (isSongLevelError(errMsg)) {
+        if (await isSongLevelError(errMsg)) {
           songLevelErrorDetected = true;
           break;
         }

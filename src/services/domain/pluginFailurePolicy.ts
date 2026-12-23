@@ -7,6 +7,7 @@
 // 本文件为唯一消费入口：分类判定顺序 deterministic → capability → auth，
 // 未命中归 transient；TTL 取表见各字段。
 import policyJson from '../../../fixtures/core/failure_ledger_policy.json';
+import { getFailurePolicyViaCore } from '../tauri/corePluginApi';
 
 export interface FailureTtlRule {
   base: number;
@@ -36,6 +37,9 @@ export interface FailureLedgerPolicy {
 }
 
 const raw = policyJson;
+
+let corePolicy: FailureLedgerPolicy | null = null;
+let coreCompiledPatterns: Record<'deterministic' | 'capability' | 'auth', RegExp[]> | null = null;
 
 export const pluginFailurePolicy: FailureLedgerPolicy = {
   classification: {
@@ -68,7 +72,8 @@ export function matchesFailurePatterns(
   msg: string,
   key: 'deterministic' | 'capability' | 'auth',
 ): boolean {
-  return compiledPatterns[key].some((re) => re.test(msg));
+  const patterns = (corePolicy ? coreCompiledPatterns : null)?.[key] ?? compiledPatterns[key];
+  return patterns.some((re) => re.test(msg));
 }
 
 /** 同类第 n 次连续失败后的熔断秒数（Core ban_ttl 表实现；0 = 未达阈值）。 */
@@ -76,9 +81,45 @@ export function failureBanTtl(
   key: 'deterministic' | 'capability' | 'auth' | 'transient',
   consecutiveFailures: number,
 ): number {
-  const rule = pluginFailurePolicy.ttl[key];
+  const rule = (corePolicy ?? pluginFailurePolicy).ttl[key];
   if (consecutiveFailures < rule.threshold) return 0;
   if (!rule.doubling) return rule.cap;
   const doublings = Math.min(consecutiveFailures - rule.threshold, 8);
   return Math.min(rule.base * (1 << doublings), rule.cap);
+}
+
+/** 预热 Core 失败策略（分类正则 + TTL）：启动时调用，失败保留 fixture fallback。 */
+export async function warmCoreFailurePolicy(): Promise<void> {
+  try {
+    const parsed = JSON.parse(await getFailurePolicyViaCore()) as FailureLedgerPolicy;
+    if (!parsed?.classification?.patterns || !parsed?.ttl) return;
+    const compiled: Record<'deterministic' | 'capability' | 'auth', RegExp[]> = {
+      deterministic: parsed.classification.patterns.deterministic.map((p) => new RegExp(p, 'i')),
+      capability: parsed.classification.patterns.capability.map((p) => new RegExp(p, 'i')),
+      auth: parsed.classification.patterns.auth.map((p) => new RegExp(p, 'i')),
+    };
+    coreCompiledPatterns = compiled;
+    corePolicy = parsed;
+  } catch { /* Core 不可用：保留 fixture fallback */ }
+}
+
+/** Core 优先分类（异步，供需要明确结论的调用方使用）；失败回退本地。 */
+export async function classifyFailureCoreFirst(
+  message: string,
+): Promise<'deterministic' | 'capability' | 'auth' | 'transient'> {
+  if (corePolicy) {
+    for (const key of ['deterministic', 'capability', 'auth'] as const) {
+      if (matchesFailurePatterns(message, key)) return key;
+    }
+    return 'transient';
+  }
+  try {
+    const { classifyFailureViaCore } = await import('../tauri/corePluginApi');
+    const cls = await classifyFailureViaCore(message);
+    if (cls === 'deterministic' || cls === 'capability' || cls === 'auth' || cls === 'transient') return cls;
+  } catch { /* fallback */ }
+  for (const key of ['deterministic', 'capability', 'auth'] as const) {
+    if (matchesFailurePatterns(message, key)) return key;
+  }
+  return 'transient';
 }

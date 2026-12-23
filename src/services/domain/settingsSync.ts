@@ -3,6 +3,7 @@ import { asRawRecord } from './pluginRawData';
 import { signedRequest } from "../auth/authService";
 import { getCiyuanxiId } from "./playlistSync";
 import { errorText } from '../tauri/invoke';
+import { mergeSettingsBySectionViaCore } from '../tauri/corePluginApi';
 import {
   isSyncableSettingSection,
   readSectionTimestamps,
@@ -322,4 +323,47 @@ export function buildFullSectionTs(
 /** 本地分节时间戳账本的只读快照（供同步流程对比） */
 export function readLocalSectionTs(): Record<string, number> {
     return readSectionTimestamps();
+}
+
+/**
+ * 分节 LWW 合并 Core 优先：调用 XianYu-Music-Core settings_sync::merge_settings_by_section；
+ * IPC 不可用（测试/旧版本）时回退本地 mergeSettingsBySection。
+ */
+export async function mergeSettingsBySectionCoreFirst(
+    local: AppSettings,
+    cloud: AppSettings,
+    localTs: Record<string, number>,
+    cloudTs: Record<string, number>,
+): Promise<SettingsSectionMergeResult> {
+    const cloudRecord = asRawRecord(cloud) ?? {};
+    const sectionKeys = new Set([
+        ...Object.keys(local),
+        ...Object.keys(cloudRecord),
+    ]);
+    const keys = [...sectionKeys].filter((key) => isSyncableSettingSection(key));
+    try {
+        const raw = await mergeSettingsBySectionViaCore(
+            JSON.stringify(localTs),
+            JSON.stringify(cloudTs),
+            JSON.stringify(local),
+            JSON.stringify(cloudRecord),
+            keys,
+        );
+        const parsed = JSON.parse(raw) as {
+            merged?: AppSettings;
+            cloudWonSections?: string[];
+            localWonSections?: string[];
+            mergedSectionTs?: Record<string, number>;
+        };
+        if (parsed?.merged && Array.isArray(parsed.cloudWonSections)
+            && Array.isArray(parsed.localWonSections) && parsed.mergedSectionTs) {
+            return {
+                merged: parsed.merged,
+                cloudWonSections: parsed.cloudWonSections,
+                localWonSections: parsed.localWonSections,
+                mergedSectionTs: parsed.mergedSectionTs,
+            };
+        }
+    } catch { /* Core 不可用 → 本地 fallback */ }
+    return mergeSettingsBySection(local, cloud, localTs, cloudTs);
 }

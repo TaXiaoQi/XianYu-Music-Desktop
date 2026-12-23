@@ -51,8 +51,8 @@ describe('pluginFormatRules', () => {
     expect(rules.getRemoteLxPatterns()).toBeNull();
     expect(rules.getRemoteSongLevelErrorPatterns()).toBeNull();
     // 内置规则仍然生效
-    expect(base.isLxPluginScript('lx.on(EVENT_NAMES.request, () => {})')).toBe(true);
-    expect(base.isSongLevelError('该歌曲已下架')).toBe(true);
+    expect(await base.isLxPluginScript('lx.on(EVENT_NAMES.request, () => {})')).toBe(true);
+    expect(await base.isSongLevelError('该歌曲已下架')).toBe(true);
   });
 
   it('服务端失败但有缓存：采用上次下发的缓存规则', async () => {
@@ -67,13 +67,13 @@ describe('pluginFormatRules', () => {
 
   it('isBakaV2PluginScript：无下发规则时用内置默认标记；下发标记生效', async () => {
     const rules = await import('./pluginFormatRules');
-    expect(rules.isBakaV2PluginScript('// @baka-provider 2\n...')).toBe(true);
-    expect(rules.isBakaV2PluginScript('module.exports = {};')).toBe(false);
+    expect(await rules.isBakaV2PluginScript('// @baka-provider 2\n...')).toBe(true);
+    expect(await rules.isBakaV2PluginScript('module.exports = {};')).toBe(false);
 
     signedRequestMock.mockResolvedValueOnce({ ...REMOTE_RULES, bakaV2Marker: '^//\\s*@x-provider\\s+3' });
     await rules.ensurePluginFormatRules();
-    expect(rules.isBakaV2PluginScript('// @x-provider 3\n...')).toBe(true);
-    expect(rules.isBakaV2PluginScript('// @baka-provider 2\n...')).toBe(false);
+    expect(await rules.isBakaV2PluginScript('// @x-provider 3\n...')).toBe(true);
+    expect(await rules.isBakaV2PluginScript('// @baka-provider 2\n...')).toBe(false);
   });
 
   it('isLxPluginScript 规则热更：下发规则加载成功后命中下发 pattern 即判定为 lx', async () => {
@@ -83,8 +83,8 @@ describe('pluginFormatRules', () => {
     const base = await import('./lxPluginEngineBase');
     await rules.ensurePluginFormatRules();
     // 命中下发 pattern
-    expect(base.isLxPluginScript('const x = 1; lx.on("request", handler);')).toBe(true);
+    expect(await base.isLxPluginScript('const x = 1; lx.on("request", handler);')).toBe(true);
     // musicfree 排除逻辑保留在判定最前
-    expect(base.isLxPluginScript('module.exports = { platform: "x", search: async () => {} };')).toBe(false);
+    expect(await base.isLxPluginScript('module.exports = { platform: "x", search: async () => {} };')).toBe(false);
   });
 });

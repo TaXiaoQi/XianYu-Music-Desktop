@@ -53,7 +53,7 @@ export async function loadPluginFromScript(
     }
 
     // ===== Step 0: 格式检测 - 落雪 LX 插件委托给 lxPluginEngine =====
-    if (isLxPluginScript(script)) {
+    if (await isLxPluginScript(script)) {
       log(`检测到落雪 LX 插件格式，委托给 lxPluginEngine`);
       const lxSource = await loadLxPluginFromScript(script, uri);
       if (lxSource) return lxSource;

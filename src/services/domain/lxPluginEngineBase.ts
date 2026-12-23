@@ -2,9 +2,11 @@ import type { PluginSource } from '../../types';
 import { asRawRecord } from './pluginRawData';
 import {
   ensurePluginFormatRules,
+  getLoadedPluginFormatRules,
   getRemoteLxPatterns,
   getRemoteSongLevelErrorPatterns,
 } from './pluginFormatRules';
+import { isLxScriptViaCore, isSongLevelErrorViaCore } from '../tauri/corePluginApi';
 
 // ==================== 常量 ====================
 
@@ -187,8 +189,13 @@ const SONG_LEVEL_ERROR_PATTERNS = [
   /暂无版权/i,
 ];
 
-export function isSongLevelError(message: string): boolean {
-  // 规则热更：服务端下发 songLevelErrorPatterns 优先，未加载回退内置默认
+export async function isSongLevelError(message: string): Promise<boolean> {
+  const rules = getLoadedPluginFormatRules();
+  const remoteList = rules?.songLevelErrorPatterns?.map(r => r?.pattern ?? '').filter(Boolean);
+  const patternsJson = remoteList && remoteList.length > 0 ? JSON.stringify(remoteList) : undefined;
+  try {
+    return await isSongLevelErrorViaCore(message, patternsJson);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
   const remote = getRemoteSongLevelErrorPatterns();
   const patterns = remote ?? SONG_LEVEL_ERROR_PATTERNS;
   return patterns.some(pattern => pattern.test(message));
@@ -196,10 +203,12 @@ export function isSongLevelError(message: string): boolean {
 
 // ==================== 脚本格式检测 ====================
 
-export function isLxPluginScript(script: string): boolean {
-  // 规则热更：首次调用触发下发规则拉取（异步，不阻塞本次判定）；
-  // 已加载时用下发 lxPatterns 判定，拉取失败/未加载回退内置硬编码规则。
+export async function isLxPluginScript(script: string): Promise<boolean> {
   void ensurePluginFormatRules();
+  const rules = getLoadedPluginFormatRules();
+  try {
+    return await isLxScriptViaCore(script, rules ? JSON.stringify(rules) : undefined);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
   const trimmed = script.trim();
 
   const hasMusicFreeExport = /\bmodule\.exports\s*[.=]/.test(trimmed) ||
@@ -209,8 +218,6 @@ export function isLxPluginScript(script: string): boolean {
 
   if (hasMusicFreeExport || (hasMusicFreePlatform && hasMusicFreeSearch)) return false;
 
-  // 下发规则优先：任一 pattern 命中即判定为 lx（规则对齐内置实现，
-  // 服务端 rulesVersion 更新后无需发版即可识别 lx 变种）
   const remotePatterns = getRemoteLxPatterns();
   if (remotePatterns) {
     return remotePatterns.some(pattern => pattern.test(trimmed));
@@ -222,15 +229,9 @@ export function isLxPluginScript(script: string): boolean {
   if (/globalThis\s*\.\s*lx\b/.test(trimmed)) return true;
   if (/globalThis/.test(trimmed) && /\bEVENT_NAMES\b/.test(trimmed)) return true;
 
-  // ===== 重度混淆插件增强检测 =====
   if (/SERVER_SCRIPT_CONFIG/.test(trimmed)) return true;
   if (/\\u0053\\u0043\\u0052\\u0049\\u0050\\u0054\\u005f\\u004d\\u0044\\u0035/.test(trimmed)) return true;
   if (/\\u006c\\u0078/.test(trimmed) && /\\u0067\\u006c\\u006f\\u0062\\u0061\\u006c\\u0054\\u0068\\u0069\\u0073/.test(trimmed)) return true;
-
-  // ===== 新一代 VM 加壳混淆插件（如 ikun 等加密音源） =====
-  // 脚本体被 VM 字节码完全隐藏，但头部保留明文模板常量
-  // SCRIPT_MD5 / SCRIPT_VERSION / MUSIC_QUALITY，并以
-  // (function(vm, cfg){...})(globalThis,{dev,upd,url,key,md5,qual,ver}) 包装
   if (/SCRIPT_MD5|MUSIC_QUALITY\s*=/.test(trimmed)) return true;
 
   return false;

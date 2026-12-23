@@ -275,7 +275,7 @@ export class BakaPluginMedia extends BakaPluginCore {
         lastError = e;
         const errMsg = pluginErrorText(e ?? '');
         log(`[getMediaSource] quality=${q} 异常: ${errMsg}`);
-        if (isSongLevelError(errMsg) || isFatalMediaSourceError(errMsg)) {
+        if (await isSongLevelError(errMsg) || isFatalMediaSourceError(errMsg)) {
           log(`[getMediaSource] 歌曲级/致命错误，跳过剩余音质: ${errMsg}`);
           songLevelErrorDetected = true;
           break;

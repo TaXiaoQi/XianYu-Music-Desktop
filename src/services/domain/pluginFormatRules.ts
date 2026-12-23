@@ -8,6 +8,7 @@
 //   保留为默认，行为不变）；
 // - 匹配规则以正则动态构造（new RegExp(pattern, flags)），非法 pattern 跳过。
 import { signedRequest } from '../auth/authService';
+import { isBakaV2ScriptViaCore } from '../tauri/corePluginApi';
 
 export interface LxPatternRule {
   pattern: string;
@@ -143,8 +144,12 @@ export function getBakaV2Marker(): string {
  * isBakaV2PluginScript：优先用下发 bakaV2Marker 匹配脚本首行，未加载或
  * 下发标记非法时回退内置默认标记（首行 '// @baka-provider 2'）。
  */
-export function isBakaV2PluginScript(script: string): boolean {
-  const marker = compileRulePattern(getBakaV2Marker()) ?? /^\/\/\s*@baka-provider\s+2/;
+export async function isBakaV2PluginScript(script: string): Promise<boolean> {
+  const markerText = getBakaV2Marker();
+  try {
+    return await isBakaV2ScriptViaCore(script, markerText);
+  } catch { /* Core 不可用（测试/旧版本）→ 本地 fallback */ }
+  const marker = compileRulePattern(markerText) ?? /^\/\/\s*@baka-provider\s+2/;
   const firstLine = script.trim().split(/\r?\n/, 1)[0] ?? '';
   return marker.test(firstLine);
 }

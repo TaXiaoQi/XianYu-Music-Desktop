@@ -311,6 +311,36 @@ export interface TauriCommandMap {
     payload: { a: string; b: string };
     response: number;
   };
+  // ============ Core 插件规则 / 失败策略 / 设置分节合并 ============
+  plugin_detect_format_core: { payload: { script: string }; response: string };
+  plugin_is_lx_script_core: {
+    payload: { script: string; rulesJson?: string | null };
+    response: boolean;
+  };
+  plugin_is_baka_v2_script_core: {
+    payload: { script: string; marker?: string | null };
+    response: boolean;
+  };
+  plugin_is_song_level_error_core: {
+    payload: { message: string; patternsJson?: string | null };
+    response: boolean;
+  };
+  plugin_classify_failure_core: { payload: { message: string }; response: string };
+  plugin_failure_ban_ttl_core: {
+    payload: { class: string; consecutiveFailures: number };
+    response: number;
+  };
+  plugin_failure_policy_core: { payload: Record<string, never>; response: string };
+  merge_settings_by_section_core: {
+    payload: {
+      localTsJson: string;
+      cloudTsJson: string;
+      localPayloadJson: string;
+      cloudPayloadJson: string;
+      sectionKeys: string[];
+    };
+    response: string;
+  };
   // ============ Core 下沉接入二期（lyric_line / media_platform / utils / mf_script / lx_search / lx_toplist）============
   quality_key_to_mf_quality: { payload: { q: string }; response: string };
   audio_format_lists: {

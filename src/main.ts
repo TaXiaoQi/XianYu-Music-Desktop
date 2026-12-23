@@ -1,4 +1,5 @@
 import { startCoreQualityWarm } from './services/domain/qualityLadder';
+import { warmCoreFailurePolicy } from './services/domain/pluginFailurePolicy';
 import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { installCriticalFirstPaintSync } from './composables/criticalFirstPaint'
@@ -150,6 +151,7 @@ installCriticalFirstPaintSync(router)
 // 预热 Core 音质判定缓存（normalize/legacy 表，fire-and-forget；
 // 宿主不可用时自动降级 TS 表，不阻塞启动）。
 startCoreQualityWarm()
+void warmCoreFailurePolicy()
 
 interface ComponentChainNode {
   $?: ComponentChainNode

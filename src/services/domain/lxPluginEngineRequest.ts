@@ -203,7 +203,7 @@ async function lxPluginRequest(
         markDeterministicFailure(source.id, errMsg);
         markCapabilityFailure(source.id, data.source || '', data.type || '', errMsg);
       }
-      if (action === 'musicUrl' && isSongLevelError(errMsg)) {
+      if (action === 'musicUrl' && await isSongLevelError(errMsg)) {
         throw new LxSongLevelError(errMsg);
       }
       return null;
@@ -311,7 +311,7 @@ async function lxPluginRequest(
         markCapabilityFailure(source.id, data.source || '', data.type || '', errMsg);
       }
 
-      if (action === 'musicUrl' && isSongLevelError(errMsg)) {
+      if (action === 'musicUrl' && await isSongLevelError(errMsg)) {
         throw new LxSongLevelError(errMsg);
       }
 

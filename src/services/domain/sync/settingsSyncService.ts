@@ -4,7 +4,7 @@ import {
   areSettingsEqual,
   buildFullSectionTs,
   downloadSettings,
-  mergeSettingsBySection,
+  mergeSettingsBySectionCoreFirst,
   parseUploadedAtMs,
   readLocalSectionTs,
   resolveCloudSectionTs,
@@ -172,7 +172,7 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
 
       // 云端有分节账本：按分节 LWW 合并（云端较新落地本地，本地较新上传云端）
       const cloudTs = resolveCloudSectionTs(cloudSettings, cloudSectionTs, parseUploadedAtMs(uploadedAt));
-      const merge = mergeSettingsBySection(localSettings, cloudSettings, readLocalSectionTs(), cloudTs);
+      const merge = await mergeSettingsBySectionCoreFirst(localSettings, cloudSettings, readLocalSectionTs(), cloudTs);
       ports.log(`uploadSettingsOnly: 云端较新=[${merge.cloudWonSections.join(',') || '无'}], 本地较新=[${merge.localWonSections.join(',') || '无'}]`);
 
       if (merge.cloudWonSections.length === 0 && merge.localWonSections.length === 0

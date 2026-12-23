@@ -15,6 +15,7 @@ pub mod lyric_fetcher;
 pub mod lyrics;
 pub mod palette;
 pub mod playlist_fetcher;
+pub mod plugin_bridge;
 pub mod scanner;
 pub mod sync_bridge; // Core 下沉接入（v2 歌单同步 ops 应用）Tauri command 薄暴露
 pub mod tags;
@@ -39,6 +40,11 @@ pub use core_bridge::{
   quality_key_to_mf_quality,
 };
 pub use cloud_bridge::{compare_versions_core, parse_share_link};
+pub use plugin_bridge::{
+  merge_settings_by_section_core, plugin_classify_failure_core, plugin_detect_format_core,
+  plugin_failure_ban_ttl_core, plugin_failure_policy_core, plugin_is_baka_v2_script_core,
+  plugin_is_lx_script_core, plugin_is_song_level_error_core,
+};
 pub use sync_bridge::apply_sync_ops;
 pub use lyric_fetcher::{decrypt_plugin_lyric, fetch_lyric_from_source};
 pub use lx_recommend_sheets::{lx_recommend_sheet_tags, lx_recommend_sheets_by_tag};
