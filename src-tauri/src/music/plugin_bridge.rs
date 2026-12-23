@@ -144,8 +144,8 @@ mod tests {
     fn plugin_format_commands_match_core() {
         assert_eq!(plugin_detect_format_core("const on = lx.on('request', fn)".into()), "lx");
         assert!(plugin_is_lx_script_core(
-            "const x = 1; lx.on("request", handler);".into(),
-            Some(r#"{"lxPatterns":[{"pattern":"lx\.on\s*\("}]}"#.into()),
+            r#"const x = 1; lx.on("request", handler);"#.into(),
+            Some(r#"{"lxPatterns":[{"pattern":"lx\\.on\\s*\\("}]}"#.into()),
         ));
         assert!(plugin_is_baka_v2_script_core(
             "// @x-provider 3\n...".into(),
