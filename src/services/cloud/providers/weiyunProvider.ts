@@ -20,6 +20,7 @@ import {
   CloudShareParse,
 } from '../cloudTypes';
 import { md5Hex } from './httpLoginSupport';
+import { completeLoginViaCore } from './coreLoginSupport';
 
 export class WeiyunProvider extends CloudProvider {
   override get id(): string {
@@ -55,6 +56,15 @@ export class WeiyunProvider extends CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   override async completeLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
+    return completeLoginViaCore(
+      this.id,
+      { token: captured.token, cookies: captured.cookies },
+      () => this._fallbackCompleteLogin(captured),
+    );
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackCompleteLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
     let openid = '';
     if (captured.token != null && captured.token !== '') {
       try {

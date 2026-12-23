@@ -23,6 +23,7 @@ import {
   CloudShareParse,
 } from '../cloudTypes';
 import { HttpLoginGate, md5Hex } from './httpLoginSupport';
+import { loginWithFieldsViaCore } from './coreLoginSupport';
 import { pluginApi } from '../../tauri/pluginApi';
 
 const UA =
@@ -134,6 +135,11 @@ export class LanzouProvider extends CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   override async loginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
+    return loginWithFieldsViaCore(this.id, fields, () => this._fallbackLoginWithFields(fields));
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackLoginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
     const username = (fields['username'] ?? '').trim();
     const password = fields['password'] ?? '';
     if (username === '' || password === '') {

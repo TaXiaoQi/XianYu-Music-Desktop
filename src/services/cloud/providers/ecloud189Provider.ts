@@ -40,6 +40,11 @@ import {
   CloudSmsRequiredException,
 } from '../cloudTypes';
 import { HttpLoginGate, parseSpki, rsaPkcs1Hex } from './httpLoginSupport';
+import {
+  loginWithFieldsViaCore,
+  resendDeviceSmsViaCore,
+  submitSmsCodeViaCore,
+} from './coreLoginSupport';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -124,6 +129,11 @@ export class Ecloud189Provider extends CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   override async loginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
+    return loginWithFieldsViaCore(this.id, fields, () => this._fallbackLoginWithFields(fields));
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackLoginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
     const username = (fields['username'] ?? '').trim();
     const password = fields['password'] ?? '';
     if (username === '' || password === '') {
@@ -137,7 +147,7 @@ export class Ecloud189Provider extends CloudProvider {
       return account;
     } catch (e) {
       if (e instanceof CloudSmsRequiredException) {
-        // 已自动发码并暂存会话；UI 弹窗收码后走 submitSmsCode。
+        // 已暂存会话；UI 弹窗收码后走 submitSmsCode。
         throw e;
       }
       if (e instanceof CloudException) {
@@ -151,6 +161,12 @@ export class Ecloud189Provider extends CloudProvider {
 
   /** 提交设备二次校验验证码（UI 收到 [CloudSmsRequiredException] 后调用）。 */
   override async submitSmsCode(username: string, smsCode: string): Promise<CloudAccount> {
+    return submitSmsCodeViaCore(this.id, username, smsCode, () =>
+      this._fallbackSubmitSmsCode(username, smsCode),
+    );
+  }
+
+  private async _fallbackSubmitSmsCode(username: string, smsCode: string): Promise<CloudAccount> {
     const pending = Ecloud189Provider._pendingSms.get(username);
     if (!pending) {
       throw new CloudException('登录会话已失效，请重新登录');
@@ -167,8 +183,14 @@ export class Ecloud189Provider extends CloudProvider {
     }
   }
 
-  /** 重发设备校验验证码（UI 弹窗「发送验证码」按钮调用）。 */
+  /** 重发设备校验验证码（UI 弹窗“发送验证码”按钮调用）。 */
   override async resendDeviceSms(username: string): Promise<void> {
+    return resendDeviceSmsViaCore(this.id, username, () =>
+      this._fallbackResendDeviceSms(username),
+    );
+  }
+
+  private async _fallbackResendDeviceSms(username: string): Promise<void> {
     const pending = Ecloud189Provider._pendingSms.get(username);
     if (!pending) {
       throw new CloudException('登录会话已失效，请重新登录');
@@ -274,10 +296,10 @@ export class Ecloud189Provider extends CloudProvider {
     }
     // 5. toUrl 换 PC 会话（302 跳转链，逐跳采 Cookie）。
     const cookie = await this._exchangePortalSession(jar, toUrl);
-    const userId = asString(body['userId'] ?? username);
+    // accountId 固定取手机号：userId 仅部分响应携带，会导致同号重复建账。
     return new CloudAccount({
       provider: this.id,
-      accountId: userId,
+      accountId: username,
       nickname: username,
       cred: { 'cookie': cookie },
       boundAt: new Date(),
@@ -310,7 +332,10 @@ export class Ecloud189Provider extends CloudProvider {
   /** 逐跳 GET：只采 Set-Cookie 与 Location，不跟随（follow=0）。 */
   private async _hopGet(url: string, jar: Record<string, string>, referer: string): Promise<string | null> {
     const headers: Record<string, string> = { 'User-Agent': UA, 'Referer': referer };
-    const cookieStr = cookieHeader(jar);
+    // 仅对 189.cn 及其子域发送登录 Cookie，避免跳转链跨域泄漏 Cookie jar。
+    const host = new URL(url).hostname.toLowerCase();
+    const cookieStr =
+      host === '189.cn' || host.endsWith('.189.cn') ? cookieHeader(jar) : '';
     if (cookieStr !== '') headers['Cookie'] = cookieStr;
     const resp = await pluginApi.pluginHttpRequest('GET', url, headers, '', 15000, 0);
     for (const [name, value] of Object.entries(resp.headers ?? {})) {
@@ -368,7 +393,7 @@ export class Ecloud189Provider extends CloudProvider {
     const cookie = await this._exchangePortalSession(s.cookies, toUrl);
     return new CloudAccount({
       provider: this.id,
-      accountId: asString(body['userId'] ?? s.username),
+      accountId: s.username,
       nickname: s.username,
       cred: { 'cookie': cookie },
       boundAt: new Date(),

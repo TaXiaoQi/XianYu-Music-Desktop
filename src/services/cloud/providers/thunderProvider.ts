@@ -27,6 +27,7 @@ import {
   CloudShareParse,
 } from '../cloudTypes';
 import { md5Hex } from './httpLoginSupport';
+import { completeLoginViaCore } from './coreLoginSupport';
 
 // 网页版 client（pan.xunlei.com）：用户表按 client 维度隔离。
 const CLIENT_ID = 'Xqp0kJBXWhwaTpB6';
@@ -125,6 +126,15 @@ export class ThunderProvider extends CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   override async completeLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
+    return completeLoginViaCore(
+      this.id,
+      { token: captured.token, cookies: captured.cookies },
+      () => this._fallbackCompleteLogin(captured),
+    );
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackCompleteLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
     const raw = captured.token ?? '';
     if (raw === '') {
       throw new CloudException('未捕获到登录凭据，请重新登录');

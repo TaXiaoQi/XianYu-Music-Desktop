@@ -45,6 +45,12 @@ import {
   rsaPkcs1B64,
   sha1Hex,
 } from './httpLoginSupport';
+import {
+  completeLoginViaCore,
+  loginWithFieldsViaCore,
+  resendDeviceSmsViaCore,
+  submitSmsCodeViaCore,
+} from './coreLoginSupport';
 
 /** URI 解码容错（Cookie 值可能含非法 % 序列）。 */
 function safeDecode(v: string): string {
@@ -158,9 +164,14 @@ export class Mobile139Provider extends CloudProvider {
    * 抛 [CloudSmsRequiredException] 打开公共收码弹窗，弹窗内点
    * 「发送验证码」才真正发码（走 [resendDeviceSms]）。 */
   override async loginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
+    return loginWithFieldsViaCore(this.id, fields, () => this._fallbackLoginWithFields(fields));
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackLoginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
     const phone = (fields['phone'] ?? '').trim();
     if (phone.length !== 11) {
-      throw new CloudException('请输入 11 位手机号');
+      throw new CloudException('请输入11位手机号');
     }
     const password = (fields['password'] ?? '').trim();
     if (password !== '') {
@@ -205,6 +216,12 @@ export class Mobile139Provider extends CloudProvider {
 
   /** 提交短信验证码（公共收码弹窗「确定」后调用）。 */
   override async submitSmsCode(username: string, smsCode: string): Promise<CloudAccount> {
+    return submitSmsCodeViaCore(this.id, username, smsCode, () =>
+      this._fallbackSubmitSmsCode(username, smsCode),
+    );
+  }
+
+  private async _fallbackSubmitSmsCode(username: string, smsCode: string): Promise<CloudAccount> {
     const sess = Mobile139Provider._pendingSession;
     if (!sess || username !== sess.phone || (sess.random ?? '') === '') {
       throw new CloudException('登录会话已失效，请重新登录');
@@ -239,6 +256,12 @@ export class Mobile139Provider extends CloudProvider {
   /** 弹窗内发送/重发验证码（「发送验证码」按钮调用）：首次发码也从
    * 这里走（弹窗驱动，表单提交不再自动发码）。 */
   override async resendDeviceSms(username: string): Promise<void> {
+    return resendDeviceSmsViaCore(this.id, username, () =>
+      this._fallbackResendDeviceSms(username),
+    );
+  }
+
+  private async _fallbackResendDeviceSms(username: string): Promise<void> {
     const sess = Mobile139Provider._pendingSession;
     if (!sess || username !== sess.phone) {
       throw new CloudException('登录会话已失效，请重新登录');
@@ -266,7 +289,7 @@ export class Mobile139Provider extends CloudProvider {
     );
     const mode = String(resp['mode'] ?? '0');
     if (mode !== '0') {
-      throw new CloudException('验证码获取过于频繁，请稍后再试或改用 Cookie 登录');
+      throw new CloudException('验证码获取过于频繁，请稍后再试或改用网页登录');
     }
     sess.random = String(resp['random'] ?? '');
   }
@@ -365,6 +388,15 @@ export class Mobile139Provider extends CloudProvider {
   // ── Cookie 粘贴兜底（webviewCookie 捕获链的桌面端替代）─────────
 
   override async completeLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
+    return completeLoginViaCore(
+      this.id,
+      { token: captured.token, cookies: captured.cookies },
+      () => this._fallbackCompleteLogin(captured),
+    );
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackCompleteLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
     let auth = '';
     const raw = captured.token ?? '';
     if (raw !== '') {

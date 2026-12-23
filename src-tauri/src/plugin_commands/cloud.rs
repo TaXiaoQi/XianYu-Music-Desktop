@@ -1,5 +1,5 @@
-// 网盘业务代理命令：TS 经本命令调用内嵌的 crate::cloud 十盘业务实现
-//（同步自移动端 rust/src/cloud）。登录类操作留在 TS 侧，不走本命令。
+// 网盘业务代理命令：TS 经本命令调用内嵌的 crate::cloud 十盘业务与登录状态机实现
+//（同步自移动端 rust/src/cloud；登录 op 见 cloud::login）。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

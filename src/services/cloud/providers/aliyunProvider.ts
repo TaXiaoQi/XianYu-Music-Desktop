@@ -20,6 +20,7 @@ import {
   CloudLoginKind,
   CloudShareParse,
 } from '../cloudTypes';
+import { completeLoginViaCore } from './coreLoginSupport';
 
 const CLIENT_ID = '25dzX3vbYqktVxyX';
 
@@ -96,6 +97,15 @@ export class AliyunProvider extends CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   override async completeLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
+    return completeLoginViaCore(
+      this.id,
+      { token: captured.token, cookies: captured.cookies },
+      () => this._fallbackCompleteLogin(captured),
+    );
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现）。 */
+  private async _fallbackCompleteLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
     const raw = captured.token ?? '';
     if (raw === '') {
       throw new CloudException('未捕获到登录凭据，请重新登录');

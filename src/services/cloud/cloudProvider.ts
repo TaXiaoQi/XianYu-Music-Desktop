@@ -12,12 +12,20 @@ import {
   CloudCaptureResult,
   CloudCaptureRule,
   CloudDirectLink,
+  CloudException,
   CloudListResult,
   CloudLoginField,
   CloudLoginKind,
   CloudShareParse,
   CloudFile,
 } from './cloudTypes';
+import {
+  completeLoginViaCore,
+  loginWithFieldsViaCore,
+  resendDeviceSmsViaCore,
+  sendLoginSmsViaCore,
+  submitSmsCodeViaCore,
+} from './providers/coreLoginSupport';
 
 export abstract class CloudProvider {
   /** 注册 id（cloud:// 与 cloudRegistry 一致）。 */
@@ -62,28 +70,42 @@ export abstract class CloudProvider {
   // ── 登录 ──────────────────────────────────────────────
 
   /** WebView 捕获结果 → 账号（webviewCookie/webviewToken 必须实现）。 */
-  async completeLogin(_captured: CloudCaptureResult): Promise<CloudAccount> {
-    throw new Error('该盘不支持 WebView 登录');
+  async completeLogin(captured: CloudCaptureResult): Promise<CloudAccount> {
+    return completeLoginViaCore(
+      this.id,
+      { token: captured.token, cookies: captured.cookies },
+      () => {
+        throw new CloudException('该盘不支持 WebView 登录');
+      },
+    );
   }
 
   /** 表单登录（httpPassword/smsPassword 必须实现）。 */
-  async loginWithFields(_fields: Record<string, string>): Promise<CloudAccount> {
-    throw new Error('该盘不支持账密登录');
+  async loginWithFields(fields: Record<string, string>): Promise<CloudAccount> {
+    return loginWithFieldsViaCore(this.id, fields, () => {
+      throw new CloudException('该盘不支持账密登录');
+    });
   }
 
   /** 发送短信验证码（smsPassword）。 */
-  async sendLoginSms(_fields: Record<string, string>): Promise<void> {
-    throw new Error('该盘不支持短信验证码');
+  async sendLoginSms(fields: Record<string, string>): Promise<void> {
+    return sendLoginSmsViaCore(this.id, fields, () => {
+      throw new CloudException('该盘不支持短信验证码');
+    });
   }
 
   /** 提交登录短信验证码（收到 [CloudSmsRequiredException] 后由 UI 调用）。 */
-  async submitSmsCode(_username: string, _smsCode: string): Promise<CloudAccount> {
-    throw new Error('该盘不支持短信验证码');
+  async submitSmsCode(username: string, smsCode: string): Promise<CloudAccount> {
+    return submitSmsCodeViaCore(this.id, username, smsCode, () => {
+      throw new CloudException('该盘不支持短信验证码');
+    });
   }
 
   /** 重发设备校验验证码（收到 [CloudSmsRequiredException] 后由 UI 弹窗内的「发送验证码」按钮调用；弹窗打开时不自动发码）。 */
-  async resendDeviceSms(_username: string): Promise<void> {
-    throw new Error('该盘不支持短信验证码');
+  async resendDeviceSms(username: string): Promise<void> {
+    return resendDeviceSmsViaCore(this.id, username, () => {
+      throw new CloudException('该盘不支持短信验证码');
+    });
   }
 
   // ── 能力 ──────────────────────────────────────────────

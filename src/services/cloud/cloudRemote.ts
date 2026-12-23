@@ -11,6 +11,7 @@
 
 import { CloudCredentialsStore } from './cloudCredentialsStore';
 import {
+  CloudAccount,
   CloudDirectLink,
   CloudException,
   CloudFile,
@@ -253,4 +254,85 @@ export async function rustShareDirectLink(
     file: file.toJson(),
   });
   return _directLinkFrom(_resultOf(data));
+}
+
+// ── 登录状态机（Core cloud::login，经 cloud_proxy 登录 op）──────────────
+
+export type CoreLoginResult =
+  | { status: 'account'; account: CloudAccount }
+  | { status: 'smsRequired'; username: string; hint?: string }
+  | { status: 'ok' };
+
+function _loginResultFrom(data: Record<string, unknown>): CoreLoginResult {
+  const result = _resultOf(data);
+  const status = result['status'] == null ? '' : String(result['status']);
+  if (status === 'account') {
+    const account = toRecord(result['account']);
+    if (!account) throw new CloudException('网盘数据解析失败');
+    return { status: 'account', account: CloudAccount.fromJson(account) };
+  }
+  if (status === 'smsRequired') {
+    const username = result['username'] == null ? '' : String(result['username']);
+    const rawHint = result['hint'];
+    return {
+      status: 'smsRequired',
+      username,
+      ...(rawHint == null ? {} : { hint: String(rawHint) }),
+    };
+  }
+  if (status === 'ok') return { status: 'ok' };
+  throw new CloudException('网盘数据解析失败');
+}
+
+async function _callLoginRust(
+  provider: string,
+  op: string,
+  params: Record<string, unknown>,
+): Promise<CoreLoginResult> {
+  const data = await _callRust(provider, op, {}, params);
+  return _loginResultFrom(data);
+}
+
+/** 账密/短信表单登录（Core 状态机；返回账号或 smsRequired）。 */
+export function rustLoginWithFields(
+  provider: string,
+  fields: Record<string, string>,
+): Promise<CoreLoginResult> {
+  return _callLoginRust(provider, 'login_with_fields', { fields });
+}
+
+/** WebView/粘贴凭据完成登录（Core 凭据解析与账号组装）。 */
+export function rustCompleteLogin(
+  provider: string,
+  captured: { token?: string | null; cookies?: Record<string, string> },
+): Promise<CoreLoginResult> {
+  return _callLoginRust(provider, 'complete_login', {
+    token: captured.token ?? '',
+    cookies: captured.cookies ?? {},
+  });
+}
+
+/** 提交短信二次校验验证码。 */
+export function rustSubmitSmsCode(
+  provider: string,
+  username: string,
+  smsCode: string,
+): Promise<CoreLoginResult> {
+  return _callLoginRust(provider, 'submit_sms_code', { username, smsCode });
+}
+
+/** 重发设备/登录短信验证码。 */
+export function rustResendDeviceSms(
+  provider: string,
+  username: string,
+): Promise<CoreLoginResult> {
+  return _callLoginRust(provider, 'resend_device_sms', { username });
+}
+
+/** 发送登录短信验证码（当前无盘支持，由 Core 统一返回不支持文案）。 */
+export function rustSendLoginSms(
+  provider: string,
+  fields: Record<string, string>,
+): Promise<CoreLoginResult> {
+  return _callLoginRust(provider, 'send_login_sms', { fields });
 }

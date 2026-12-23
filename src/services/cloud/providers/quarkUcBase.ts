@@ -7,7 +7,7 @@
 // __puus），凭据粘贴框保留兜底。业务经 cloudRemote 桥转发内嵌 Rust
 // （src-tauri/src/cloud/quark_uc.rs）；子类只声明品牌常量。
 
-import { cloudGet, cookieHeader } from '../cloudHttp';
+import { asRecord, asString, cloudGet, cookieHeader } from '../cloudHttp';
 import { CloudProvider } from '../cloudProvider';
 import { rustDirectLink, rustListDir, rustParseShare, rustSearchFiles, rustShareDirectLink, rustTransferShare, rustValidate } from '../cloudRemote';
 import {
@@ -22,6 +22,7 @@ import {
   CloudShareParse,
 } from '../cloudTypes';
 import { md5Hex } from './httpLoginSupport';
+import { completeLoginViaCore } from './coreLoginSupport';
 
 export abstract class QuarkUcBase extends CloudProvider {
   /** API 域（drive-pc.quark.cn / pc-api.uc.cn）。 */
@@ -103,63 +104,105 @@ export abstract class QuarkUcBase extends CloudProvider {
     return this.buildAccountFromCookies(captured.cookies);
   }
 
-  /** 登录 Cookie → 账号（member 接口拿昵称/用户 id，防御式兜底指纹）。 */
+  /** 登录 Cookie → 账号（Core 状态机；需要昵称/用户 id 探测）。 */
   async buildAccountFromCookies(cookies: Record<string, string>): Promise<CloudAccount> {
-    // 2026-10 Web 端凭据更名：__kps / __pus / __puus 任一在即有效
-    // （旧 kps/sign 名已不存在）。
-    if (['__kps', '__pus', '__puus'].every((n) => !cookies[n])) {
+    return completeLoginViaCore(this.id, { cookies }, () =>
+      this._fallbackBuildAccountFromCookies(cookies),
+    );
+  }
+
+  /** IPC 不可用/测试环境 fallback（非主实现，语义对齐 Mobile 全量版）。 */
+  private async _fallbackBuildAccountFromCookies(
+    cookies: Record<string, string>,
+  ): Promise<CloudAccount> {
+    // 2026-10 Web 端凭据更名：__kps / __pus / __puus 任一在即有效。
+    const picked = cookies['__kps'] ?? cookies['__pus'] ?? cookies['__puus'];
+    if (picked == null || picked === '') {
       throw new CloudException('登录凭据获取失败，请重试');
     }
     const cookieStr = cookieHeader(cookies);
-    let accountId = (await md5Hex(cookieStr)).substring(0, 12);
+    let accountId = '';
     let nickname = this.displayName;
-    try {
-      const resp = await cloudGet(
-        `https://${this.apiHost}/1/clouddrive/member?${this.commonQuery}` +
-          '&fetch_subscribe=true&fetch_identity=true',
-        { headers: this.authHeaders(cookies) },
-      );
-      if (resp.isOk) {
-        const data = resp.json['data'];
-        if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
-          // 2026-10 响应结构更名：member → member_info（与凭据 __kps
-          // 更名同一波变更，真机实测），旧名兜底兼容。
-          const member =
-            (data as Record<string, unknown>)['member'] ??
-            (data as Record<string, unknown>)['member_info'];
-          if (typeof member === 'object' && member !== null && !Array.isArray(member)) {
-            const m = member as Record<string, unknown>;
-            const uid = m['user_id'] ?? (data as Record<string, unknown>)['user_id'];
-            const nick = m['nickname'];
-            if (uid != null && String(uid) !== '') accountId = String(uid);
-            if (nick != null && String(nick) !== '') nickname = String(nick);
-          }
+    let sessionOk = false;
+    const desktopUa =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+    const probe = async (url: string, headers: Record<string, string>): Promise<void> => {
+      const resp = await cloudGet(url, { headers });
+      if (!resp.isOk) return;
+      if (resp.body.trimStart().startsWith('{')) {
+        const envelope = resp.json;
+        const code = envelope['code'];
+        const codeOk =
+          code == null ||
+          code === 0 ||
+          code === '0' ||
+          (typeof code === 'string' && /^[+-]?\d+$/.test(code.trim()) && Number(code.trim()) === 0) ||
+          envelope['success'] === true;
+        if (codeOk) sessionOk = true;
+      }
+      const data = asRecord(resp.json['data']);
+      if (!data) return;
+      const member = asRecord(data['member']);
+      if (member) {
+        const rawUid = member['user_id'] ?? data['user_id'];
+        if (rawUid != null) {
+          const uid = asString(rawUid);
+          if (uid !== '') accountId = uid;
+        }
+        if (member['nickname'] != null) {
+          const nick = asString(member['nickname']);
+          if (nick !== '') nickname = nick;
         }
       }
-      // 现役网页昵称接口：web 域 account/info（昵称/头像/用户 id 在
-      // data 本层；member 已被 2026-10 拆改只剩容量字段，社区现役实现
-      // 均以此取昵称）。UA 用桌面浏览器串（与移动端 desktopWebviewUa
-      // 同源，捕获 Cookie 时的 WebView 也是该串）。
-      const resp2 = await cloudGet(`https://${this.webHost}/account/info?fr=pc&platform=pc`, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      if (data['user_id'] != null) {
+        const localUid = asString(data['user_id']);
+        if (localUid !== '') accountId = localUid;
+      }
+      const localNickRaw = data['nick_name'] ?? data['nickname'] ?? data['user_name'];
+      if (localNickRaw != null) {
+        const localNick = asString(localNickRaw);
+        if (localNick !== '') nickname = localNick;
+      }
+    };
+    try {
+      await probe(`https://${this.webHost}/1/clouddrive/member`, {
+        'User-Agent': desktopUa,
+        Referer: `https://${this.webHost}/`,
+        Cookie: cookieStr,
+      });
+    } catch {
+      // 防御式探测：单通道失败不阻断其余通道。
+    }
+    if (nickname === this.displayName) {
+      try {
+        await probe(
+          `https://${this.apiHost}/1/clouddrive/member?${this.commonQuery}` +
+            '&fetch_subscribe=true&fetch_identity=true',
+          this.authHeaders(cookies),
+        );
+      } catch {
+        // 防御式探测：单通道失败不阻断其余通道。
+      }
+    }
+    if (nickname === this.displayName) {
+      try {
+        await probe(`https://${this.webHost}/account/info?fr=pc&platform=pc`, {
+          'User-Agent': desktopUa,
           Referer: `https://${this.webHost}/`,
           Cookie: cookieStr,
-        },
-      });
-      if (resp2.isOk) {
-        const data2 = resp2.json['data'];
-        if (typeof data2 === 'object' && data2 !== null && !Array.isArray(data2)) {
-          const d = data2 as Record<string, unknown>;
-          const uid2 = d['user_id'];
-          if (uid2 != null && String(uid2) !== '') accountId = String(uid2);
-          const nick2 = d['nick_name'] ?? d['nickname'] ?? d['user_name'];
-          if (nick2 != null && String(nick2) !== '') nickname = String(nick2);
-        }
+        });
+      } catch {
+        // 防御式探测：单通道失败不阻断其余通道。
       }
-    } catch {
-      // 拿不到昵称就用指纹兜底。
+    }
+    if (!sessionOk) {
+      throw new CloudException('登录会话未完成，请重新登录');
+    }
+    if (accountId === '') {
+      accountId =
+        nickname !== this.displayName
+          ? `u_${(await md5Hex(nickname)).substring(0, 12)}`
+          : (await md5Hex(cookieStr)).substring(0, 12);
     }
     return new CloudAccount({
       provider: this.id,
