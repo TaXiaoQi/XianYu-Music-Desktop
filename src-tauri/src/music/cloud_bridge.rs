@@ -98,3 +98,65 @@ mod tests {
         assert_eq!(compare_versions_core("2.0.1-beta.6".into(), "2.0.1".into()), -1);
     }
 }
+
+// ==================== 云盘通用纯工具桥（Core 单点） ====================
+
+#[derive(serde::Serialize)]
+pub struct CloudFileNameContract {
+    pub title: String,
+    pub artist: Option<String>,
+}
+
+/// 云盘文件名拆分（Core `cloud::cloud_filename::cloud_split_filename`）。
+#[tauri::command]
+pub fn parse_cloud_file_name_core(raw: String) -> CloudFileNameContract {
+    let parts = xianyu_core::cloud::cloud_filename::cloud_split_filename(&raw);
+    CloudFileNameContract {
+        title: parts.title,
+        artist: parts.artist,
+    }
+}
+
+/// 云盘缓存录音过滤（Core `cloud::scoped_query`，保留原始 CloudFile JSON 对象）。
+#[tauri::command]
+pub fn cloud_filter_cached_audio_core(
+    files_json: String,
+    keyword: String,
+) -> Result<String, String> {
+    xianyu_core::cloud::scoped_query::filter_cached_audio_json(&files_json, &keyword)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn md5_hex_core(input: String) -> String {
+    xianyu_core::cloud::md5_hex(&input)
+}
+
+#[tauri::command]
+pub fn sha1_hex_core(input: String) -> String {
+    xianyu_core::cloud::sha1_hex(&input)
+}
+
+#[tauri::command]
+pub fn uuid_v4_core() -> String {
+    xianyu_core::cloud::uuid_v4()
+}
+
+#[cfg(test)]
+mod util_tests {
+    use super::*;
+
+    #[test]
+    fn cloud_util_commands_match_core() {
+        let parts = parse_cloud_file_name_core("Artist - Title (FLAC).flac".into());
+        assert_eq!(parts.title, "Title");
+        assert_eq!(parts.artist.as_deref(), Some("Artist"));
+        let files = r#"[{"id":"a","name":"Song.mp3","isDir":false},{"id":"b","name":"dir","isDir":true}]"#;
+        let out = cloud_filter_cached_audio_core(files.into(), "song".into()).unwrap();
+        assert!(out.contains(r#""a""#));
+        assert!(!out.contains(r#""b""#));
+        assert_eq!(md5_hex_core("abc".into()), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(sha1_hex_core("abc".into()), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(uuid_v4_core().len(), 36);
+    }
+}

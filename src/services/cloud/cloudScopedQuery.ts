@@ -14,8 +14,9 @@
 
 import { logApplicationEvent } from '../applicationLogger';
 import type { CloudProvider } from './cloudProvider';
-import type { CloudFile } from './cloudTypes';
+import { CloudFile } from './cloudTypes';
 import { errorText } from '../tauri/invoke';
+import { filterCachedAudioViaCore } from '../tauri/coreCloudApi';
 
 const DIR_CONCURRENCY = 4;
 
@@ -82,7 +83,7 @@ const scopedSearchAudioBaidu = async (
 
 /** 缓存索引条目的本地关键词过滤（与搜索链路判据一致：非目录、音频、
  * 文件名 contains 忽略大小写）。供搜索 cache-first 与慢路径回填后过滤。 */
-export const filterCachedAudio = (
+const filterCachedAudioLocal = (
   files: CloudFile[],
   keyword: string,
 ): CloudFile[] => {
@@ -92,6 +93,20 @@ export const filterCachedAudio = (
     f => !f.isDir && f.isAudio && f.name.toLowerCase().includes(kw),
   );
 };
+
+/** Core 优先过滤缓存音频；IPC 不可用时走本地 fallback。 */
+export async function filterCachedAudio(
+  files: CloudFile[],
+  keyword: string,
+): Promise<CloudFile[]> {
+  if (files.length === 0 || !keyword.trim()) return [];
+  try {
+    const out = await filterCachedAudioViaCore(files.map((f) => f.toJson()), keyword);
+    return out.map((j) => CloudFile.fromJson(j));
+  } catch {
+    return filterCachedAudioLocal(files, keyword);
+  }
+}
 
 /** 目录树 BFS 遍历收集音频：keyword 非空时按文件名 contains 过滤
  * （忽略大小写，范围搜索），为空时全量收集（网盘页全量列表）。
@@ -226,7 +241,7 @@ export async function scopedSearchAudioDetailed(
   // 过滤出命中；全量结果经 walkedFiles 带回给调用方建立扫描索引。
   const outcome = await walkAudioDirs(provider, cred, roots, null);
   return {
-    files: filterCachedAudio(outcome.files, keyword),
+    files: await filterCachedAudio(outcome.files, keyword),
     authoritative: false,
     walkedFiles: outcome.files,
   };

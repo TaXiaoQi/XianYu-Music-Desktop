@@ -29,10 +29,10 @@ describe('桌面 audioExts fallback 与 Core fixture 一致（scoped_query_vecto
     }
   });
 
-  it('filterCachedAudio 向量逐条一致', () => {
+  it('filterCachedAudio 向量逐条一致', async () => {
     for (const v of fixture.filter_vectors as Array<{ keyword: string; expected_ids: string[] }>) {
       const files = fixture.files as any[];
-      const out = filterCachedAudio(files.map(fileOf), v.keyword);
+      const out = await filterCachedAudio(files.map(fileOf), v.keyword);
       expect(out.map(f => f.id), `keyword ${v.keyword}`).toEqual(v.expected_ids);
     }
   });

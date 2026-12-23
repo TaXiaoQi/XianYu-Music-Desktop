@@ -231,7 +231,7 @@ describe('scopedSearchAudioDetailed', () => {
 });
 
 describe('filterCachedAudio', () => {
-  it('大小写不敏感且排除目录/非音频', () => {
+  it('大小写不敏感且排除目录/非音频', async () => {
     const files = [
       audio('a', 'Song One.mp3'),
       audio('b', 'song two.FLAC'),
@@ -239,12 +239,12 @@ describe('filterCachedAudio', () => {
       audio('d', 'note.txt'),
       audio('e', 'unrelated.mp3'),
     ];
-    const out = filterCachedAudio(files, 'SONG');
+    const out = await filterCachedAudio(files, 'SONG');
     expect(out.map(f => f.id).sort()).toEqual(['a', 'b']);
   });
 
-  it('关键词为空返回空', () => {
+  it('关键词为空返回空', async () => {
     const files = [audio('a', 'song.mp3')];
-    expect(filterCachedAudio(files, '  ')).toEqual([]);
+    expect(await filterCachedAudio(files, '  ')).toEqual([]);
   });
 });

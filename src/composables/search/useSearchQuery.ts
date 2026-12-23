@@ -303,7 +303,7 @@ export function useSearchQuery(options: {
           accountId,
         );
         if (cached) {
-          const hits = filterCachedAudio(cached.files, query);
+          const hits = await filterCachedAudio(cached.files, query);
           if (hits.length > 0 && !activeController.signal.aborted) {
             cloudSearchResults.value = hits.map(f =>
               cloudFileToSong(f, source.cloudProviderId!, source.name, accountId),

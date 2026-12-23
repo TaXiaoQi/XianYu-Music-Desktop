@@ -312,6 +312,17 @@ export interface TauriCommandMap {
     response: number;
   };
   // ============ Core 插件规则 / 失败策略 / 设置分节合并 ============
+  parse_cloud_file_name_core: {
+    payload: { raw: string };
+    response: { title: string; artist: string | null };
+  };
+  cloud_filter_cached_audio_core: {
+    payload: { filesJson: string; keyword: string };
+    response: string;
+  };
+  md5_hex_core: { payload: { input: string }; response: string };
+  sha1_hex_core: { payload: { input: string }; response: string };
+  uuid_v4_core: { payload: Record<string, never>; response: string };
   rsa_pkcs1_encrypt_hex_core: {
     payload: { plain: string; modulusHex: string; exponentHex: string };
     response: string;

@@ -44,7 +44,10 @@ pub use cloud_auth_bridge::{
   aes_ecb_pkcs7_encrypt_b64_core, parse_spki_public_key_core, rsa_pkcs1_encrypt_b64_core,
   rsa_pkcs1_encrypt_hex_core,
 };
-pub use cloud_bridge::{compare_versions_core, parse_share_link};
+pub use cloud_bridge::{
+  cloud_filter_cached_audio_core, compare_versions_core, md5_hex_core, parse_cloud_file_name_core,
+  parse_share_link, sha1_hex_core, uuid_v4_core,
+};
 pub use plugin_bridge::{
   merge_settings_by_section_core, plugin_adapt_baka_media_item_core,
   plugin_clean_kugou_url_core, plugin_classify_failure_core, plugin_detect_format_core,

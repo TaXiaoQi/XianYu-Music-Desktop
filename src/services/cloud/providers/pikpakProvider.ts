@@ -78,7 +78,7 @@ export class PikpakProvider extends CloudProvider {
           headers: {
             'User-Agent': UA,
             'Content-Type': 'application/json',
-            'x-device-id': uuidV4(),
+            'x-device-id': await uuidV4(),
           },
         },
       );

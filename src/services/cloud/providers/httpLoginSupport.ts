@@ -11,7 +11,10 @@ import {
   aesEcbPkcs7EncryptB64ViaCore,
   parseSpkiPublicKeyViaCore,
   rsaPkcs1EncryptB64ViaCore,
+  md5HexViaCore,
   rsaPkcs1EncryptHexViaCore,
+  sha1HexViaCore,
+  uuidV4ViaCore,
 } from '../../tauri/coreCryptoApi';
 
 type CryptoJsModule = typeof import('crypto-js');
@@ -85,12 +88,18 @@ export class HttpLoginGate {
 
 /** MD5 hex（UTF-8 输入），与 Dart md5.convert(utf8.encode(input)) 语义一致。 */
 export async function md5Hex(input: string): Promise<string> {
+  try {
+    return await md5HexViaCore(input);
+  } catch { /* Core 不可用 → CryptoJS fallback */ }
   const CryptoJS = await loadCryptoJs();
   return CryptoJS.MD5(input).toString();
 }
 
 /** SHA1 hex 小写（139 服务密码通道 dycPwd 再转大写）。 */
 export async function sha1Hex(input: string): Promise<string> {
+  try {
+    return await sha1HexViaCore(input);
+  } catch { /* Core 不可用 → CryptoJS fallback */ }
   const CryptoJS = await loadCryptoJs();
   return CryptoJS.SHA1(input).toString();
 }
@@ -110,7 +119,10 @@ export async function aesEcbPkcs7B64(plain: string, key: string): Promise<string
 }
 
 /** 随机 UUID v4（小写，带连字符）。多盘设备指纹/请求 id 用。 */
-export function uuidV4(): string {
+export async function uuidV4(): Promise<string> {
+  try {
+    return await uuidV4ViaCore();
+  } catch { /* Core 不可用 → WebCrypto fallback */ }
   const hex = (n: number): string => {
     const buf = new Uint8Array(Math.ceil(n / 2));
     crypto.getRandomValues(buf);

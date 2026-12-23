@@ -11,7 +11,7 @@ import { cloudProviders } from '../cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../cloud/cloudCredentialsStore';
 import { CloudFolderSelectionStore } from '../cloud/cloudFolderSelectionStore';
 import { scopedSearchAudio } from '../cloud/cloudScopedQuery';
-import { parseCloudFileName } from '../cloud/cloudFilename';
+import { parseCloudFileNameCoreFirst } from '../cloud/cloudFilename';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendAlgorithm, DailyRecommendItem, DailyRecommendStrategy } from './dailyRecommendTypes';
 import { errorText } from '../tauri/invoke';
@@ -207,18 +207,19 @@ async function collectCloudCandidates(
               return scopedSearchAudio(task.provider, task.cred, [task.provider.rootPath], task.keyword);
             }
           })();
-      files.forEach((file, rank) => {
-        if (out.length >= CLOUD_MAX_CANDIDATES) return;
-        if (file.isDir || !file.isAudio) return;
-        const parts = parseCloudFileName(file.name);
+      for (let rank = 0; rank < files.length; rank++) {
+        const file = files[rank];
+        if (out.length >= CLOUD_MAX_CANDIDATES) break;
+        if (file.isDir || !file.isAudio) continue;
+        const parts = await parseCloudFileNameCoreFirst(file.name);
         const normTitle = normalizeText(parts.title);
         const normArtist = normalizeText(firstArtist(parts.artist || ''));
         // 仅当歌名或歌手段（取 firstArtist）命中推荐歌手关键词才收
-        if (normTitle !== task.keyword && normArtist !== task.keyword) return;
-        if (!normTitle) return;
+        if (normTitle !== task.keyword && normArtist !== task.keyword) continue;
+        if (!normTitle) continue;
         const key = `${normTitle}|${normArtist}`;
-        if (exclusionSet.has(key)) return;
-        if (seen.has(key)) return;
+        if (exclusionSet.has(key)) continue;
+        if (seen.has(key)) continue;
         seen.add(key);
         out.push({
           key,
@@ -249,7 +250,7 @@ async function collectCloudCandidates(
             },
           },
         });
-      });
+      }
     } catch (e) {
       console.warn(`[dailyRecommend] 网盘候选搜索失败（${task.provider.displayName}）:`, e);
     }

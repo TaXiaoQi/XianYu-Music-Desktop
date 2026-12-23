@@ -3,6 +3,7 @@
 // 解析仅供展示与日推候选匹配，不参与播放（播放用 CloudFile 原始数据）。
 
 import { coreAudioExtensions } from '../../services/tauri/coreAudioFormats';
+import { parseCloudFileNameViaCore } from '../tauri/coreCloudApi';
 
 // 音频扩展名 Core 优先（music/utils.audio_extensions 单点并集），
 // Core 未就绪回退本地清单。
@@ -103,4 +104,15 @@ export function parseCloudFileName(raw: string): CloudNameParts {
   if (!s1) return { title: s2, artist: null };
   if (!artistValid) return { title: s1, artist: null };
   return { title: s1, artist: s2 };
+}
+
+
+/** Core 优先拆分云盘文件名（异步路径使用）；IPC 不可用时走本地 fallback。 */
+export async function parseCloudFileNameCoreFirst(raw: string): Promise<CloudNameParts> {
+  try {
+    const parts = await parseCloudFileNameViaCore(raw);
+    return { title: parts.title, artist: parts.artist };
+  } catch {
+    return parseCloudFileName(raw);
+  }
 }

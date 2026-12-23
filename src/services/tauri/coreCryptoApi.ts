@@ -26,3 +26,15 @@ export function parseSpkiPublicKeyViaCore(
 ): Promise<{ modulusHex: string; exponentHex: string } | null> {
   return tauriInvoke('parse_spki_public_key_core', { b64Key });
 }
+
+export function md5HexViaCore(input: string): Promise<string> {
+  return tauriInvoke('md5_hex_core', { input });
+}
+
+export function sha1HexViaCore(input: string): Promise<string> {
+  return tauriInvoke('sha1_hex_core', { input });
+}
+
+export function uuidV4ViaCore(): Promise<string> {
+  return tauriInvoke('uuid_v4_core', {});
+}
