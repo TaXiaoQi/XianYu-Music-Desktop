@@ -1,5 +1,5 @@
 // 远程音乐源同步：扫描/缓存/解析/写库统一在共享 core
-// （xianyu_core::remote::scanner）；桌面端只保留 Tauri 进度事件与路径适配。
+// （xianyu_core::music::remote_scanner）；桌面端只保留 Tauri 进度事件与路径适配。
 
 use super::cache;
 use super::types::{RemoteSourceCredentials, RemoteSyncProgress, RemoteSyncResult};
@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager};
 /// 同步进度事件名（前端订阅）。
 const PROGRESS_EVENT: &str = "remote-sync-progress";
 
-pub(crate) use xianyu_core::remote::scanner::song_from_cached_remote_file;
+pub(crate) use xianyu_core::music::remote_scanner::song_from_cached_remote_file;
 
 fn publish_sync_progress(
     app: &AppHandle,
@@ -48,7 +48,7 @@ pub(crate) async fn sync_source(
         .unwrap_or_default();
     let source_id = source.id.clone();
 
-    xianyu_core::remote::scanner::sync_source_with_options(
+    xianyu_core::music::remote_scanner::sync_source_with_options(
         &cache_root,
         &db_path,
         db_conn,
