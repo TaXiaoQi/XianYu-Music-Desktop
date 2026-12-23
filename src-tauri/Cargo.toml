@@ -44,7 +44,7 @@ tauri-plugin-http = "2" # HTTP 插件
 serde = { version = "1", features = ["derive"] } 
 serde_json = "1" 
 # 共享纯逻辑核心（git submodule：core → XianYu-Music-Core）
-xianyu_core = { path = "core" }
+xianyu_core = { path = "core", default-features = false, features = ["full"] }
 lofty = "0.21" 
 base64 = "0.22.1" 
 rodio = { version = "0.20", default-features = false, features = ["wav", "mp3", "symphonia-aac", "symphonia-aiff", "symphonia-alac", "symphonia-flac", "symphonia-isomp4", "symphonia-vorbis", "symphonia-opus", "dsd", "ape", "wv"] }
