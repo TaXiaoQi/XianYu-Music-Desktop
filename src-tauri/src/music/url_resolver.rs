@@ -2,7 +2,7 @@
 // （xianyu_core::music::url_resolver / lx_search）；桌面端只保留 Tauri command 包装。
 
 use crate::error::CommandError;
-pub use xianyu_core::music::url_resolver::{AlternativeSourceResult, LxTypeEntry, LxUrlSongInfo};
+pub use xianyu_core::music::url_resolver::{AlternativeSourceResult, LxUrlSongInfo};
 
 #[tauri::command]
 pub async fn get_lx_cover(song_info: LxUrlSongInfo) -> Result<Option<String>, CommandError> {

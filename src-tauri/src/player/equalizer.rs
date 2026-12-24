@@ -123,6 +123,7 @@ pub struct ClipGuardSource<I> { // ClipGuardSource
     engine: core_eq::ClipGuardSource,
 }
 
+#[allow(dead_code)] // clip_count/total_count 为诊断接口预留
 impl<I> ClipGuardSource<I> { // ClipGuardSource
     pub fn new(upstream: I) -> Self {
         Self { upstream, engine: core_eq::ClipGuardSource::new() }

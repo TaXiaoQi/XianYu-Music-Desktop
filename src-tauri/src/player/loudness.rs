@@ -10,8 +10,7 @@ use rodio::source::SeekError;
 use rodio::Source;
 
 pub use xianyu_core::player::loudness::{
-    calculate_playback_gain, create_pending_loudness_record, extract_replaygain_from_path,
-    get_song_loudness_record, process_song_on_play, upsert_song_loudness_record, GainRamp,
+    calculate_playback_gain, get_song_loudness_record, process_song_on_play, GainRamp,
     LoudnessRecord, VolumeNormalizerHandle,
 };
 

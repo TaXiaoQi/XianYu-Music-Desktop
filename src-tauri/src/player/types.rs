@@ -18,9 +18,7 @@ use std::sync::{
 use core::time::Duration;
 
 // 可视化环形窗统一在共享 core（xianyu_core::player::types）。
-pub use xianyu_core::player::types::{
-  SharedVisualizer, VISUALIZER_BAND_COUNT, VISUALIZER_WINDOW_SIZE,
-};
+pub use xianyu_core::player::types::{SharedVisualizer, VISUALIZER_BAND_COUNT};
 
 /// 计时包装源：统计已播采样数，并按帧把声道均值喂给可视化窗。
 pub struct TimedSource<S> { // TimedSource

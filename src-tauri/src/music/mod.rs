@@ -1,5 +1,5 @@
 // 曲库域模块聚合入口。
-// 对外暴露三类能力：曲库扫描（scanner）、标签与文件编辑（tags/files/covers/cue）、
+// 对外暴露三类能力：曲库扫描（scanner）、标签与文件编辑（tags/files/covers）、
 // 查询目录（library），其余为歌词、调色板、远程音源等辅助子模块。
 
 pub mod auth;
@@ -7,11 +7,9 @@ pub mod cloud_auth_bridge;
 pub mod cloud_bridge; // Core 下沉接入（网盘分享链接识别/版本号比较）Tauri command 薄暴露
 pub mod core_bridge; // Core 下沉接入（音质梯子/歌单链接规范化）Tauri command 薄暴露
 pub mod covers;
-pub mod cue;
 pub mod files;
 pub mod library;
 pub mod lx_recommend_sheets; // 实现（自移动端 rust 同名模块移植）
-pub mod lx_search;
 pub mod lyric_fetcher;
 pub mod lyrics;
 pub mod palette;

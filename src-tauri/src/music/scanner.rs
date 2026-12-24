@@ -15,8 +15,7 @@ use tauri::{AppHandle, Emitter, State};
 use xianyu_core::music::scanner::{AvatarSaver, ScanProgressSink};
 
 pub use xianyu_core::music::scanner::{
-    apply_scan_changes, group_songs_as_generated_folders, parse_song_from_file,
-    scan_folder_recursive, split_artist_names as split_into_artist_names, ScanOptions,
+    apply_scan_changes, group_songs_as_generated_folders, ScanOptions,
 };
 
 /// 扫描进度事件通道名（前端按字符串订阅，取值冻结）。

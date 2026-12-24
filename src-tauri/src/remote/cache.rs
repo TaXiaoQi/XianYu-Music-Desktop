@@ -4,11 +4,11 @@
 use super::types::{RemoteCacheUsage, RemoteDownloadProgress};
 use crate::database::DbState;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) use xianyu_core::remote::cache::{
-    choose_remote_playback_source, is_remote_uri, RemotePlaybackSource, RemoteStreamSource,
+    is_remote_uri, RemotePlaybackSource, RemoteStreamSource,
 };
 
 /// 桌面端缓存目录上限：5 GiB（0x1_4000_0000）。
@@ -113,6 +113,7 @@ pub(crate) async fn ensure_cached_path(
 mod tests {
     use super::*;
     use crate::remote::types::RemoteSourceCredentials;
+    use xianyu_core::remote::cache::choose_remote_playback_source;
 
     fn streaming_source() -> RemoteSourceCredentials {
         RemoteSourceCredentials {

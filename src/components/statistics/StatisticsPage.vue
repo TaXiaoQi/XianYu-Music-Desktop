@@ -566,6 +566,8 @@ async function handleRefresh() {
 
             <div v-else-if="leaderboardError && leaderboardDisplay.top.length === 0" class="py-8 text-center">
               <p class="text-black/50 dark:text-white/50 text-sm">{{ TEXT.leaderboardFailed }}</p>
+              <!-- 直接透出后端错误信息，避免"加载失败"看不出根因（如未配置账号服务器） -->
+              <p class="mt-1 px-6 text-black/40 dark:text-white/40 text-xs break-all">{{ leaderboardError }}</p>
               <button
                 type="button"
                 class="mt-2 text-[clamp(0.7rem,0.9vw,0.8rem)] text-[#EC4141] font-medium transition cursor-pointer"

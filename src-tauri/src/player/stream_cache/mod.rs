@@ -7,12 +7,10 @@ use std::collections::HashMap;
 use xianyu_core::error::CoreError;
 
 pub use xianyu_core::player::stream_cache::{
-    begin_url_download, cache_entry_snapshot, cache_read_range, clear_all, copy_cache_to,
-    current_cache_size, decrypt_cenc_file, get_cache_dir_str, is_buffer_ready, is_url_cached,
-    max_cache_size, mv_cache_status, open_completed_cache, read_url_range, sanitize_stream_url,
-    set_cache_dir, set_cache_dir_override, set_max_cache_size, stream_cache_key, url_cache_status,
-    CacheEntrySnapshot, CompletedCacheFile, MvCacheStatus, ReadSeek, StreamingTempFileReader,
-    StreamingTempFileState, UrlCacheStatus, MIN_BUFFER_BYTES,
+    cache_entry_snapshot, cache_read_range, clear_all, copy_cache_to, current_cache_size,
+    get_cache_dir_str, is_buffer_ready, is_url_cached, max_cache_size, mv_cache_status,
+    open_completed_cache, set_cache_dir, set_max_cache_size, stream_cache_key, ReadSeek,
+    StreamingTempFileState,
 };
 
 /// 桌面端历史签名：额外携带稳定 cache_key（cloud:// 直链缓存复用）。
