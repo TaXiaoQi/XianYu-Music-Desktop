@@ -1,372 +1,99 @@
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch, type Ref } from "vue";
+
+/** 全部标量音效 ref 的出厂值表：由统一工厂生成响应式 ref，返回键与类型一一对应。 */
+const scalarDefaults = {
+    activeConvolution: null as string | null, originalGain: 0, envGain: 100, convIsCustom: false,
+    algoIsCustom: false, convCustomDry: 80, convCustomWet: 40, algoCustomDry: 85, algoCustomWet: 40,
+    convCustomBase: "hall", algoCustomBase: "algoHall", activeAlgoReverb: null as string | null,
+    pitchShift: 100, playbackRate: 100, preservesPitch: true, enable3DSurround: false,
+    surroundIntensity: 9, surround3DRotation: 6.5, soundDistance: 9, enable8D: false, rotationSpeed8D: 10,
+    virtualDistance8D: 5, enable36D: false, rotationSpeed36D: 10, virtualDistance36D: 5,
+    enableVirtualSurround: false, virtualSurroundMode: "7.1" as "5.1" | "7.1", virtualSurroundSpread: 10,
+    vocalRemoval: false, vibratoEnabled: false, vibratoRate: 5, vibratoDepth: 3, pitchDriftEnabled: false,
+    pitchDriftSpeed: 1, pitchDriftRange: 10, tremoloEnabled: false, tremoloRate: 6, tremoloDepth: 30,
+    bassBoostEnabled: false, bassBoostGain: 6, bassBoostDynamic: true, dynamicEqEnabled: false,
+    distortionEnabled: false, distortionAmount: 10, distortionType: "soft" as "soft" | "hard",
+    flangerEnabled: false, flangerRate: 0.5, flangerDepth: 2, flangerFeedback: 30, flangerMix: 35,
+    phaserEnabled: false, phaserRate: 0.5, phaserDepth: 1, phaserFeedback: 30, phaserMix: 50,
+    delayEnabled: false, delayTime: 300, delayFeedback: 40, delayMix: 30,
+    delayType: "single" as "single" | "pingpong", compressorEnabled: false, compressorThreshold: -18,
+    compressorRatio: 4, compressorAttack: 8, compressorRelease: 400, crossfeedEnabled: false,
+    crossfeedStrength: 30, stereoWidenEnabled: false, stereoWidenAmount: 1.5, monoMergeEnabled: false,
+    channelSwapEnabled: false, v4aEnabled: false, noiseGateEnabled: false, noiseGateThreshold: -60,
+    noiseGateAttack: 5, noiseGateRelease: 50, expanderEnabled: false, expanderThreshold: -40,
+    expanderRatio: 2, multibandCompEnabled: false, mbLowFreq: 200, mbMidFreq: 2000, mbThreshold: -20,
+    mbRatio: 3, limiterEnabled: false, limiterThreshold: -1, exciterEnabled: false, exciterAmount: 20,
+    exciterFrequency: 3000, subBassEnabled: false, subBassAmount: 30, subBassFrequency: 120,
+    deEsserEnabled: false, deEsserThreshold: -20, deEsserFrequency: 6000, agcEnabled: false,
+    agcTargetLevel: 50, loFiEnabled: false, loFiSampleRate: 8000, loFiBitDepth: 8, loFiNoise: 20,
+    bitcrushEnabled: false, bitcrushBits: 6, stereoSeparationEnabled: false, ssWidth: 100,
+    ssCenterLevel: 100, bypassAll: false, eqEnabled: true, audioBoost: 0
+};
+
+function toRefsMap<T extends Record<string, unknown>>(defaults: T): { [K in keyof T]: Ref<T[K]> } {
+    const out = {} as { [K in keyof T]: Ref<T[K]> };
+    for (const key of Object.keys(defaults) as Array<keyof T>) {
+        out[key] = ref(defaults[key]) as unknown as Ref<T[keyof T]>;
+    }
+    return out;
+}
+
+const EQ_BAND_KEYS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"] as const;
 
 /**
  * 音效 store 的全部响应式状态：均衡器、混响、空间音效、高级音效、
  * 旁通/总开关与预设列表。逻辑处理拆分在同目录各模块，由 soundEffectStore 组合。
  */
 export function createSoundEffectState() {
-    // ===== 均衡器 =====
-    const eqBands = reactive<Record<string, number>>({
-        "31": 0,
-        "62": 0,
-        "125": 0,
-        "250": 0,
-        "500": 0,
-        "1k": 0,
-        "2k": 0,
-        "4k": 0,
-        "8k": 0,
-        "16k": 0,
-    });
-    // ===== 卷积混响 =====
-    const activeConvolution = ref<string | null>(null);
-    const originalGain = ref(0);
-    const envGain = ref(100);
-    // ===== 自定义混响（干/湿自定义槽） =====
-    const convIsCustom = ref(false);
-    const algoIsCustom = ref(false);
-    const convCustomDry = ref(80);
-    const convCustomWet = ref(40);
-    const algoCustomDry = ref(85);
-    const algoCustomWet = ref(40);
-    const convCustomBase = ref("hall");
-    const algoCustomBase = ref("algoHall");
-    // ===== 算法混响（程序生成 IR） =====
-    const activeAlgoReverb = ref<string | null>(null);
-    // ===== 变调 =====
-    const pitchShift = ref(100);
-    // ===== 倍速播放 =====
-    const playbackRate = ref(100);
-    // ===== 音调补偿 =====
-    const preservesPitch = ref(true);
-    // ===== 3D 环绕声 =====
-    const enable3DSurround = ref(false);
-    const surroundIntensity = ref(9);
-    const surround3DRotation = ref(6.5);
-    const soundDistance = ref(9);
-    watch(
-        enable3DSurround,
-        (val) => {
-            if (val) disableOtherSpatial("3d");
-        },
-        { flush: "sync" },
-    );
-    // ===== 8D 环绕声 =====
-    const enable8D = ref(false);
-    const rotationSpeed8D = ref(10);
-    const virtualDistance8D = ref(5);
-    watch(
-        enable8D,
-        (val) => {
-            if (val) disableOtherSpatial("8d");
-        },
-        { flush: "sync" },
-    );
-    // ===== 36D 环绕声 =====
-    const enable36D = ref(false);
-    const rotationSpeed36D = ref(10);
-    const virtualDistance36D = ref(5);
-    watch(
-        enable36D,
-        (val) => {
-            if (val) disableOtherSpatial("36d");
-        },
-        { flush: "sync" },
-    );
-    // ===== 7.1/5.1 虚拟多声道环绕 =====
-    const enableVirtualSurround = ref(false);
-    const virtualSurroundMode = ref<"5.1" | "7.1">("7.1");
-    const virtualSurroundSpread = ref(10);
-    watch(
-        enableVirtualSurround,
-        (val) => {
-            if (val) disableOtherSpatial("virtual");
-        },
-        { flush: "sync" },
-    );
-    // ===== 空间音效互斥逻辑 =====
-    function disableOtherSpatial(current: string) {
-        if (current !== "3d" && enable3DSurround.value)
-            enable3DSurround.value = false;
+    const eqBands = reactive<Record<string, number>>(Object.fromEntries(EQ_BAND_KEYS.map((k) => [k, 0])));
+    const refs = toRefsMap(scalarDefaults);
+    const { activeConvolution, activeAlgoReverb, enable3DSurround, enable8D, enable36D, enableVirtualSurround, bypassAll } = refs;
+
+    // 空间音效互斥：开启任一模式时同步关闭其余模式
+    const disableOtherSpatial = (current: string) => {
+        if (current !== "3d" && enable3DSurround.value) enable3DSurround.value = false;
         if (current !== "8d" && enable8D.value) enable8D.value = false;
         if (current !== "36d" && enable36D.value) enable36D.value = false;
-        if (current !== "virtual" && enableVirtualSurround.value)
-            enableVirtualSurround.value = false;
+        if (current !== "virtual" && enableVirtualSurround.value) enableVirtualSurround.value = false;
+    };
+    const spatialToggles: Array<[string, Ref<boolean>]> = [
+        ["3d", enable3DSurround], ["8d", enable8D],
+        ["36d", enable36D], ["virtual", enableVirtualSurround],
+    ];
+    for (const [mode, toggle] of spatialToggles) {
+        watch(toggle, (val) => { if (val) disableOtherSpatial(mode); }, { flush: "sync" });
     }
-    // ===== 高级音效: 消人声 =====
-    const vocalRemoval = ref(false);
-    // ===== 高级音效: 颤音 =====
-    const vibratoEnabled = ref(false);
-    const vibratoRate = ref(5);
-    const vibratoDepth = ref(3);
-    // ===== 高级音效: 动态音调漂移 =====
-    const pitchDriftEnabled = ref(false);
-    const pitchDriftSpeed = ref(1);
-    const pitchDriftRange = ref(10);
-    // ===== 高级音效: 抖音效果器 (Tremolo) =====
-    const tremoloEnabled = ref(false);
-    const tremoloRate = ref(6);
-    const tremoloDepth = ref(30);
-    // ===== 高级音效: Bass 重低音增强 =====
-    const bassBoostEnabled = ref(false);
-    const bassBoostGain = ref(6);
-    const bassBoostDynamic = ref(true);
-    // ===== 高级音效: 动态均衡 =====
-    const dynamicEqEnabled = ref(false);
-    // ===== 高级音效: 失真 =====
-    const distortionEnabled = ref(false);
-    const distortionAmount = ref(10);
-    const distortionType = ref<"soft" | "hard">("soft");
-    // ===== 高级音效: 镶边 (Flanger) =====
-    const flangerEnabled = ref(false);
-    const flangerRate = ref(0.5);
-    const flangerDepth = ref(2);
-    const flangerFeedback = ref(30);
-    const flangerMix = ref(35);
-    // ===== 高级音效: 相位 (Phaser) =====
-    const phaserEnabled = ref(false);
-    const phaserRate = ref(0.5);
-    const phaserDepth = ref(1);
-    const phaserFeedback = ref(30);
-    const phaserMix = ref(50);
-    // ===== 高级音效: 延迟回声 =====
-    const delayEnabled = ref(false);
-    const delayTime = ref(300);
-    const delayFeedback = ref(40);
-    const delayMix = ref(30);
-    const delayType = ref<"single" | "pingpong">("single");
-    // ===== 高级音效: 压缩器 =====
-    const compressorEnabled = ref(false);
-    const compressorThreshold = ref(-18);
-    const compressorRatio = ref(4);
-    const compressorAttack = ref(8);
-    const compressorRelease = ref(400);
-    // ===== 高级音效: Crossfeed 耳机互馈 =====
-    const crossfeedEnabled = ref(false);
-    const crossfeedStrength = ref(30);
-    // ===== 高级音效: 立体声拓宽 =====
-    const stereoWidenEnabled = ref(false);
-    const stereoWidenAmount = ref(1.5);
-    // ===== 高级音效: 单声道合并 =====
-    const monoMergeEnabled = ref(false);
-    // ===== 高级音效: 左右声道交换 =====
-    const channelSwapEnabled = ref(false);
-    // ===== 高级音效: V4A 组合音效 =====
-    const v4aEnabled = ref(false);
-    // ===== 新增音效: 噪声门 =====
-    const noiseGateEnabled = ref(false);
-    const noiseGateThreshold = ref(-60);
-    const noiseGateAttack = ref(5);
-    const noiseGateRelease = ref(50);
-    // ===== 新增音效: 扩展器 =====
-    const expanderEnabled = ref(false);
-    const expanderThreshold = ref(-40);
-    const expanderRatio = ref(2);
-    // ===== 新增音效: 多段压缩器 =====
-    const multibandCompEnabled = ref(false);
-    const mbLowFreq = ref(200);
-    const mbMidFreq = ref(2000);
-    const mbThreshold = ref(-20);
-    const mbRatio = ref(3);
-    // ===== 新增音效: 限制器 =====
-    const limiterEnabled = ref(false);
-    const limiterThreshold = ref(-1);
-    // ===== 新增音效: 谐波激励器 =====
-    const exciterEnabled = ref(false);
-    const exciterAmount = ref(20);
-    const exciterFrequency = ref(3000);
-    // ===== 新增音效: 次谐波低音增强 =====
-    const subBassEnabled = ref(false);
-    const subBassAmount = ref(30);
-    const subBassFrequency = ref(120);
-    // ===== 新增音效: 去齿音 =====
-    const deEsserEnabled = ref(false);
-    const deEsserThreshold = ref(-20);
-    const deEsserFrequency = ref(6000);
-    // ===== 新增音效: 自动增益 (AGC) =====
-    const agcEnabled = ref(false);
-    const agcTargetLevel = ref(50);
-    // ===== 新增音效: Lo-Fi 低保真 =====
-    const loFiEnabled = ref(false);
-    const loFiSampleRate = ref(8000);
-    const loFiBitDepth = ref(8);
-    const loFiNoise = ref(20);
-    // ===== 新增音效: 比特粉碎 =====
-    const bitcrushEnabled = ref(false);
-    const bitcrushBits = ref(6);
-    // ===== 新增音效: 立体声分离度 (M/S) =====
-    const stereoSeparationEnabled = ref(false);
-    const ssWidth = ref(100);
-    const ssCenterLevel = ref(100);
-    // ===== AB 对比旁通 =====
-    const bypassAll = ref(false);
+
     // 均衡器总开关：关闭后 10 段 EQ 与内置/衍生预设旁通（增益与自定义预设保留），
     // 对齐移动端「启用均衡器」。不影响动态均衡等其他效果。
-    const eqEnabled = ref(true);
-
+    const anyEffectFlags: Array<Ref<boolean>> = [
+        enable3DSurround, enable8D, enable36D, enableVirtualSurround, refs.vocalRemoval,
+        refs.vibratoEnabled, refs.pitchDriftEnabled, refs.tremoloEnabled, refs.bassBoostEnabled,
+        refs.dynamicEqEnabled, refs.distortionEnabled, refs.flangerEnabled, refs.phaserEnabled,
+        refs.delayEnabled, refs.compressorEnabled, refs.crossfeedEnabled, refs.stereoWidenEnabled,
+        refs.monoMergeEnabled, refs.channelSwapEnabled, refs.v4aEnabled, refs.noiseGateEnabled,
+        refs.expanderEnabled, refs.multibandCompEnabled, refs.limiterEnabled, refs.exciterEnabled,
+        refs.subBassEnabled, refs.deEsserEnabled, refs.agcEnabled, refs.loFiEnabled,
+        refs.bitcrushEnabled, refs.stereoSeparationEnabled,
+    ];
     const anyEffectEnabled = computed(
         () =>
             activeConvolution.value != null ||
             activeAlgoReverb.value != null ||
-            enable3DSurround.value ||
-            enable8D.value ||
-            enable36D.value ||
-            enableVirtualSurround.value ||
-            vocalRemoval.value ||
-            vibratoEnabled.value ||
-            pitchDriftEnabled.value ||
-            tremoloEnabled.value ||
-            bassBoostEnabled.value ||
-            dynamicEqEnabled.value ||
-            distortionEnabled.value ||
-            flangerEnabled.value ||
-            phaserEnabled.value ||
-            delayEnabled.value ||
-            compressorEnabled.value ||
-            crossfeedEnabled.value ||
-            stereoWidenEnabled.value ||
-            monoMergeEnabled.value ||
-            channelSwapEnabled.value ||
-            v4aEnabled.value ||
-            noiseGateEnabled.value ||
-            expanderEnabled.value ||
-            multibandCompEnabled.value ||
-            limiterEnabled.value ||
-            exciterEnabled.value ||
-            subBassEnabled.value ||
-            deEsserEnabled.value ||
-            agcEnabled.value ||
-            loFiEnabled.value ||
-            bitcrushEnabled.value ||
-            stereoSeparationEnabled.value,
+            anyEffectFlags.some((flag) => flag.value),
     );
     let prevAnyEffectEnabled = anyEffectEnabled.value;
     watch(anyEffectEnabled, (now) => {
-        if (now && !prevAnyEffectEnabled && bypassAll.value)
-            bypassAll.value = false;
+        if (now && !prevAnyEffectEnabled && bypassAll.value) bypassAll.value = false;
         prevAnyEffectEnabled = now;
     });
-    // ===== 音频增强增益 =====
-    const audioBoost = ref(0);
-    // ===== 自定义 EQ 预设 / 整套音效预设 =====
-    const customEqPresets = ref<
-        Array<{ name: string; bands: Record<string, number> }>
-    >([]);
-    const fullEffectPresets = ref<
-        Array<{ name: string; state: Record<string, unknown> }>
-    >([]);
+
+    const customEqPresets = ref<Array<{ name: string; bands: Record<string, number> }>>([]);
+    const fullEffectPresets = ref<Array<{ name: string; state: Record<string, unknown> }>>([]);
 
     return {
         eqBands,
-        activeConvolution,
-        originalGain,
-        envGain,
-        convIsCustom,
-        algoIsCustom,
-        convCustomDry,
-        convCustomWet,
-        algoCustomDry,
-        algoCustomWet,
-        convCustomBase,
-        algoCustomBase,
-        activeAlgoReverb,
-        pitchShift,
-        playbackRate,
-        preservesPitch,
-        enable3DSurround,
-        surroundIntensity,
-        surround3DRotation,
-        soundDistance,
-        enable8D,
-        rotationSpeed8D,
-        virtualDistance8D,
-        enable36D,
-        rotationSpeed36D,
-        virtualDistance36D,
-        enableVirtualSurround,
-        virtualSurroundMode,
-        virtualSurroundSpread,
-        vocalRemoval,
-        vibratoEnabled,
-        vibratoRate,
-        vibratoDepth,
-        pitchDriftEnabled,
-        pitchDriftSpeed,
-        pitchDriftRange,
-        tremoloEnabled,
-        tremoloRate,
-        tremoloDepth,
-        bassBoostEnabled,
-        bassBoostGain,
-        bassBoostDynamic,
-        dynamicEqEnabled,
-        distortionEnabled,
-        distortionAmount,
-        distortionType,
-        flangerEnabled,
-        flangerRate,
-        flangerDepth,
-        flangerFeedback,
-        flangerMix,
-        phaserEnabled,
-        phaserRate,
-        phaserDepth,
-        phaserFeedback,
-        phaserMix,
-        delayEnabled,
-        delayTime,
-        delayFeedback,
-        delayMix,
-        delayType,
-        compressorEnabled,
-        compressorThreshold,
-        compressorRatio,
-        compressorAttack,
-        compressorRelease,
-        crossfeedEnabled,
-        crossfeedStrength,
-        stereoWidenEnabled,
-        stereoWidenAmount,
-        monoMergeEnabled,
-        channelSwapEnabled,
-        v4aEnabled,
-        noiseGateEnabled,
-        noiseGateThreshold,
-        noiseGateAttack,
-        noiseGateRelease,
-        expanderEnabled,
-        expanderThreshold,
-        expanderRatio,
-        multibandCompEnabled,
-        mbLowFreq,
-        mbMidFreq,
-        mbThreshold,
-        mbRatio,
-        limiterEnabled,
-        limiterThreshold,
-        exciterEnabled,
-        exciterAmount,
-        exciterFrequency,
-        subBassEnabled,
-        subBassAmount,
-        subBassFrequency,
-        deEsserEnabled,
-        deEsserThreshold,
-        deEsserFrequency,
-        agcEnabled,
-        agcTargetLevel,
-        loFiEnabled,
-        loFiSampleRate,
-        loFiBitDepth,
-        loFiNoise,
-        bitcrushEnabled,
-        bitcrushBits,
-        stereoSeparationEnabled,
-        ssWidth,
-        ssCenterLevel,
-        bypassAll,
-        eqEnabled,
-        audioBoost,
+        ...refs,
         customEqPresets,
         fullEffectPresets,
     };

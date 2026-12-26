@@ -3,7 +3,7 @@ import { buildLrcLinesViaCore, type CoreLyricLine } from '../tauri/coreMusicApi'
 const LRC_LINE_TIMESTAMP_PATTERN = /^\[(\d+:\d{2}(?:\.\d+)?)](.*)$/;
 const ENHANCED_TIMESTAMP_PATTERN = /<\d+:\d{2}(?:\.\d+)?>/;
 
-interface WordTimeEntry {
+export interface WordTimeEntry {
   index: number;
   endIndex: number;
   startMs: number;
@@ -31,7 +31,7 @@ function parseTimestampToMs(raw: string): number | null {
   return (minutes * 60 * 1000) + (seconds * 1000) + milliseconds;
 }
 
-function msToTimestamp(ms: number): string {
+export function msToTimestamp(ms: number): string {
   const safeMs = Math.max(0, Math.round(ms));
   const totalSeconds = Math.floor(safeMs / 1000);
   const minutes = Math.floor(totalSeconds / 60);
@@ -40,7 +40,7 @@ function msToTimestamp(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
 }
 
-function buildEnhancedBody(body: string, entries: WordTimeEntry[]): string {
+export function buildEnhancedBody(body: string, entries: WordTimeEntry[]): string {
   if (entries.length === 0) return '';
 
   const firstEntry = entries[0];
@@ -100,6 +100,7 @@ function buildWordTimeCandidate(
   mode: 'relative' | 'kuwo',
   kuwoOffset: number,
   kuwoOffset2: number,
+  addKuwoLineOffset: boolean,
 ): WordTimeCandidate | null {
   if (mode === 'relative' && lineStartMs === null) return null;
   if (mode === 'kuwo' && (kuwoOffset <= 0 || kuwoOffset2 <= 0)) return null;
@@ -121,7 +122,7 @@ function buildWordTimeCandidate(
     let wordEndMs: number;
 
     if (mode === 'kuwo') {
-      wordStartMs = Math.abs(Math.floor((a + b) / (kuwoOffset * 2))) + (lineStartMs ?? 0);
+      wordStartMs = Math.abs(Math.floor((a + b) / (kuwoOffset * 2))) + (addKuwoLineOffset ? (lineStartMs ?? 0) : 0);
       wordEndMs = Math.abs(Math.floor((a - b) / (kuwoOffset2 * 2))) + wordStartMs;
     } else {
       wordStartMs = (lineStartMs as number) + a;
@@ -167,9 +168,10 @@ function selectWordTimeEntries(
   lineHasNegativeWordTime: boolean,
   kuwoOffset: number,
   kuwoOffset2: number,
+  addKuwoLineOffset: boolean,
 ): WordTimeEntry[] {
-  const kuwoCandidate = buildWordTimeCandidate(wordTimes, lineStartMs, 'kuwo', kuwoOffset, kuwoOffset2);
-  const relativeCandidate = buildWordTimeCandidate(wordTimes, lineStartMs, 'relative', kuwoOffset, kuwoOffset2);
+  const kuwoCandidate = buildWordTimeCandidate(wordTimes, lineStartMs, 'kuwo', kuwoOffset, kuwoOffset2, addKuwoLineOffset);
+  const relativeCandidate = buildWordTimeCandidate(wordTimes, lineStartMs, 'relative', kuwoOffset, kuwoOffset2, addKuwoLineOffset);
 
   if (forceKuwo || lineStartMs === null) {
     return kuwoCandidate?.entries ?? relativeCandidate?.entries ?? [];
@@ -187,7 +189,7 @@ function selectWordTimeEntries(
   return best?.entries ?? [];
 }
 
-function convertLxLyricToEnhancedLrc(lxlyric: string): string {
+export function convertLxLyricToEnhancedLrc(lxlyric: string, variant: 'lx' | 'plugin' = 'lx'): string {
   const lines = lxlyric.split(/\r?\n/);
   const result: string[] = [];
   let convertedCount = 0;
@@ -225,8 +227,10 @@ function convertLxLyricToEnhancedLrc(lxlyric: string): string {
     const line = rawLine.trim();
     if (!line || kuwoTagPattern.test(line)) continue;
 
-    const bodyTextOnly = line.replace(LRC_LINE_TIMESTAMP_PATTERN, '$2').trim();
-    if (/^\s*[/\\_\-—–]+\s*$/.test(bodyTextOnly)) continue;
+    if (variant === 'lx') {
+      const bodyTextOnly = line.replace(LRC_LINE_TIMESTAMP_PATTERN, '$2').trim();
+      if (/^\s*[/\\_\-—–]+\s*$/.test(bodyTextOnly)) continue;
+    }
 
     wordTimePattern.lastIndex = 0;
     if (ENHANCED_TIMESTAMP_PATTERN.test(line) && !wordTimePattern.test(line)) {
@@ -257,6 +261,7 @@ function convertLxLyricToEnhancedLrc(lxlyric: string): string {
       lineHasNegativeWordTime,
       kuwoOffset,
       kuwoOffset2,
+      variant === 'lx',
     );
     if (entries.length === 0) continue;
 
