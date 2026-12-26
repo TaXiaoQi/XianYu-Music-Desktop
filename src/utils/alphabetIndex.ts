@@ -56,6 +56,10 @@ const LOCALE_COMPARE_OPTIONS: Intl.CollatorOptions = {
     sensitivity: "base",
 };
 
+// 复用同一个 Collator：localeCompare 传 locale/options 会在每次调用时做内部
+// Collator 查找/构造，而大列表排序每次比较要调用 2 次。
+const ALPHABET_COLLATOR = new Intl.Collator("en", LOCALE_COMPARE_OPTIONS);
+
 // 成对出现的包裹符号：整体剥除用（正则与符号均为行为规格，保持原样）
 const PAIRED_WRAP_SYMBOLS: ReadonlyArray<readonly [string, string]> = [
     ["《", "》"],
@@ -91,10 +95,8 @@ function normalizeTitleForIndex(
 }
 
 /** 排序归一化：在索引归一化基础上整体剥除成对包裹符号，再清理残余符号与空白 */
-function normalizeTitleForSort(
-    title: string | null | undefined,
-): string {
-    let clean = normalizeTitleForIndex(title);
+function finalizeSortTitle(cleanTitle: string): string {
+    let clean = cleanTitle;
     // 成对包裹符号整体剥除，直到无法继续
     for (let progress = true; progress;) {
         progress = false;
@@ -113,11 +115,7 @@ function normalizeTitleForSort(
 
 // —— 索引与排序键 ——
 
-/** 推导标题所属的字母索引分组 */
-export function getAlphabetIndexKey(
-    title: string | null | undefined,
-): AlphabetIndexKey {
-    const clean = normalizeTitleForIndex(title);
+function indexKeyOfNormalized(clean: string): AlphabetIndexKey {
     if (clean.length === 0) return FALLBACK_GROUP;
 
     const [firstChar] = Array.from(clean);
@@ -149,9 +147,7 @@ export function getAlphabetIndexKey(
     return FALLBACK_GROUP;
 }
 
-/** 生成用于字典序比较的拼音排序键 */
-function getAlphabetSortKey(title: string | null | undefined): string {
-    const normalizedTitle = normalizeTitleForSort(title);
+function computeSortKey(normalizedTitle: string): string {
     try {
         const converted = pinyin(normalizedTitle, {
             toneType: "none",
@@ -164,25 +160,58 @@ function getAlphabetSortKey(title: string | null | undefined): string {
     }
 }
 
+interface AlphabetMeta {
+    indexKey: AlphabetIndexKey;
+    indexOrder: number;
+    sortKey: string;
+}
+
+// 标题 -> 索引键/拼音排序键缓存。曲库重排、滚动时 activeIndexKey、艺人/专辑目录
+// 比较器都会反复访问同一批标题；原实现每次比较最多触发 6 次 pinyin 转换。
+// 设上限避免超大规模/频繁全量换库场景无界增长。
+const MAX_ALPHABET_META_CACHE = 100_000;
+const alphabetMetaCache = new Map<string, AlphabetMeta>();
+
+function getAlphabetMeta(title: string | null | undefined): AlphabetMeta {
+    const cacheKey = String(title ?? "");
+    const cached = alphabetMetaCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    const indexClean = normalizeTitleForIndex(cacheKey);
+    const indexKey = indexKeyOfNormalized(indexClean);
+    const sortKey = computeSortKey(finalizeSortTitle(indexClean));
+    const meta: AlphabetMeta = {
+        indexKey,
+        indexOrder: INDEX_ORDER.get(indexKey) ?? FALLBACK_INDEX_RANK,
+        sortKey,
+    };
+
+    if (alphabetMetaCache.size >= MAX_ALPHABET_META_CACHE) {
+        alphabetMetaCache.clear();
+    }
+    alphabetMetaCache.set(cacheKey, meta);
+    return meta;
+}
+
+/** 推导标题所属的字母索引分组 */
+export function getAlphabetIndexKey(
+    title: string | null | undefined,
+): AlphabetIndexKey {
+    return getAlphabetMeta(title).indexKey;
+}
+
 // —— 比较与排序 ——
 
 const indexRankOf = (key: AlphabetIndexKey) =>
     INDEX_ORDER.get(key) ?? FALLBACK_INDEX_RANK;
 
-const indexOrderOfTitle = (title: string) => {
-    const rank = INDEX_ORDER.get(getAlphabetIndexKey(title));
-    return rank === undefined ? 0 : rank;
-};
-
 /** 先按索引分组序号比较，同组内再按拼音排序键比较 */
 export function compareByAlphabetIndex(left: string, right: string): number {
-    const orderDiff = indexOrderOfTitle(left) - indexOrderOfTitle(right);
+    const leftMeta = getAlphabetMeta(left);
+    const rightMeta = getAlphabetMeta(right);
+    const orderDiff = leftMeta.indexOrder - rightMeta.indexOrder;
     if (orderDiff !== 0) return orderDiff;
-    return getAlphabetSortKey(left).localeCompare(
-        getAlphabetSortKey(right),
-        "en",
-        LOCALE_COMPARE_OPTIONS,
-    );
+    return ALPHABET_COLLATOR.compare(leftMeta.sortKey, rightMeta.sortKey);
 }
 
 /** 对任意条目按标题字母序排序；索引键与排序键均只预计算一次 */
@@ -194,11 +223,12 @@ export function sortItemsByAlphabetIndex<T>(
 
     const decorated = items.map((item, position) => {
         const titleText = getTitle(item) || "";
+        const meta = getAlphabetMeta(titleText);
         return {
             item,
             position,
-            indexKey: getAlphabetIndexKey(titleText),
-            sortKey: getAlphabetSortKey(titleText),
+            indexKey: meta.indexKey,
+            sortKey: meta.sortKey,
         };
     });
 
@@ -206,11 +236,7 @@ export function sortItemsByAlphabetIndex<T>(
         if (a.indexKey !== b.indexKey) {
             return indexRankOf(a.indexKey) - indexRankOf(b.indexKey);
         }
-        const bySortKey = a.sortKey.localeCompare(
-            b.sortKey,
-            "en",
-            LOCALE_COMPARE_OPTIONS,
-        );
+        const bySortKey = ALPHABET_COLLATOR.compare(a.sortKey, b.sortKey);
         return bySortKey !== 0 ? bySortKey : a.position - b.position;
     });
 
