@@ -4,7 +4,7 @@ allowBuilds:
   '@applemusic-like-lyrics/vue': true
   '@swc/core': true
   esbuild: true
-  skia-canvas: set this to true or false
-  # skia-canvas（图像库可选依赖）无 postinstall 构建脚本，无需加入 allowBuilds
+  # skia-canvas（图像库可选依赖）install 脚本仅下载/编译原生库，显式禁止以通过 pnpm 11 供应链校验
+  skia-canvas: false
 patchedDependencies:
   vite-plugin-top-level-await@1.6.0: patches/vite-plugin-top-level-await@1.6.0.patch

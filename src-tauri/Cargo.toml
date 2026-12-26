@@ -167,6 +167,9 @@ store-build = []
 # DSP 热路径（biquad/comb/allpass/OLA）在 opt-level=0 下会音频线程 underrun 卡顿，
 # opt-level=1 提供稳定性能，编译速度影响小。
 opt-level = 1 # 轻度优化热路径
+# 调试信息仅保留行表：崩溃回溯仍有文件/行号，debug 树体积大幅缩小；
+# 需要 IDE 断点查看变量时临时改回 true（体积会显著回升）
+debug = "line-tables-only"
 [profile.dev.package."*"] 
 opt-level = 3 
 

@@ -2,7 +2,8 @@
  * MSIX 商店版构建后脚本 —— 将 MSIX 产物移动到根目录的 releases/windows/ 文件夹
  *
  * 由 npm script tauri:build:msix / tauri:build:msix:arm64 在构建完成后调用。
- * @choochmeque/tauri-windows-bundle 固定输出到 src-tauri/target/msix/，
+ * @choochmeque/tauri-windows-bundle 输出到 <target>/msix/（默认 src-tauri/target/msix，
+ * 设置了 CARGO_TARGET_DIR 时为该目录下的 msix/，如 E:\XianYu-BuildCache\target\msix），
  * 不会被 move-bundles.js 覆盖（后者只扫 target/release/bundle）。
  *
  * 仅移动最近 30 分钟内新生成的 .msix，避免误移历史产物。
@@ -15,7 +16,11 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-const msixDir = path.join(rootDir, 'src-tauri', 'target', 'msix');
+// 与 move-bundles.js 一致：设置了 CARGO_TARGET_DIR 时产物在重定向目录下
+const envTargetDir = process.env.CARGO_TARGET_DIR ? path.resolve(process.env.CARGO_TARGET_DIR) : null;
+const msixDir = envTargetDir
+  ? path.join(envTargetDir, 'msix')
+  : path.join(rootDir, 'src-tauri', 'target', 'msix');
 const releasesDir = path.join(rootDir, 'releases', 'windows');
 
 if (!fs.existsSync(msixDir)) {

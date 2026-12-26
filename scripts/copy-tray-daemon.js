@@ -29,8 +29,17 @@ const triple =
   process.env.TAURI_ENV_TARGET_TRIPLE ||
   (process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc');
 
-// 常规构建产物在 target/release；--target 交叉构建在 target/<triple>/release
+// 常规构建产物在 target/release；--target 交叉构建在 target/<triple>/release；
+// 设置了 CARGO_TARGET_DIR 时产物在重定向目录（如 E:\XianYu-BuildCache\target），
+// 以环境变量指向为准，再回退 src-tauri\target
+const cargoTargetDir = process.env.CARGO_TARGET_DIR || '';
 const candidates = [
+  ...(cargoTargetDir
+    ? [
+        path.join(cargoTargetDir, triple, 'release', 'xianyu-tray-daemon.exe'),
+        path.join(cargoTargetDir, 'release', 'xianyu-tray-daemon.exe'),
+      ]
+    : []),
   path.join(srcTauriDir, 'target', triple, 'release', 'xianyu-tray-daemon.exe'),
   path.join(srcTauriDir, 'target', 'release', 'xianyu-tray-daemon.exe'),
 ];
