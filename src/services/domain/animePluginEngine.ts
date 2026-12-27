@@ -37,6 +37,9 @@ interface AnimeEnvelope {
   error?: { code?: string; message?: string; supported?: string[] };
   url?: string | null;
   quality?: string | number | null;
+  ekey?: string;
+  cek?: string;
+  headers?: Record<string, string>;
   lrc?: string | null;
   translation?: string | null;
   romanization?: string | null;
@@ -246,7 +249,7 @@ function createAnimeInstance(pluginId: string, metadata: AnimeMetadata) {
       };
     },
 
-    // 返回 {url, quality}；失败抛错由 pluginGetMusicInfo 统一降级重试
+    // 返回 {url, quality, ekey?, cek?, headers?}；失败抛错由 pluginGetMusicInfo 统一降级重试
     async getMediaSource(musicItem: PluginRawItem, quality: string) {
       const params: Record<string, unknown> = {
         id: musicItem?.id,
@@ -261,6 +264,10 @@ function createAnimeInstance(pluginId: string, metadata: AnimeMetadata) {
       return {
         url: String(env.url),
         quality: env.quality ? String(env.quality) : undefined,
+        // 透传加密流解密密钥（如汽水 CENC cek / QMC ekey），否则播放器拿到密文流无法解码
+        ...(env.ekey ? { ekey: String(env.ekey) } : {}),
+        ...(env.cek ? { cek: String(env.cek) } : {}),
+        ...(env.headers && typeof env.headers === 'object' ? { headers: env.headers } : {}),
       };
     },
 
