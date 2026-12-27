@@ -647,7 +647,8 @@ export async function mfGetAlbumSongsInner(
 export async function mfGetSupportedQualities(source: PluginSource): Promise<QualityKey[] | null> {
   const inst = await ensurePluginInstance(source);
 
-  const declared = inst?.instance.supportedQualities;
+  const declared = inst?.instance.supportedQualities
+    ?? (inst as unknown as { metadata?: { supportedQualities?: unknown } })?.metadata?.supportedQualities;
   if (Array.isArray(declared)) {
     const keys = declared
       .map((q: unknown) => normalizeQualityKey(q))

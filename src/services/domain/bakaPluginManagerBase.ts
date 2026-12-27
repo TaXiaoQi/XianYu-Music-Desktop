@@ -684,12 +684,10 @@ export function adaptMediaItemForPluginQuality(
 
 export async function normalizeSupportedQualitiesCoreFirst(raw: unknown): Promise<QualityKey[] | null> {
   try {
-    let rawJson = 'null';
-    try {
-      rawJson = JSON.stringify(raw ?? null) ?? 'null';
-    } catch { /* 无法序列化走本地 */ }
-    const core = await normalizeSupportedQualitiesViaCore(rawJson);
-    if (!core) return null;
+    // 注意：normalizeSupportedQualitiesViaCore 接收原始值并在内部做一次 JSON.stringify，
+    // 此处不可重复传 JSON 字符串导致双重序列化（Rust 收到字符串而非数组会返回 null）。
+    const core = await normalizeSupportedQualitiesViaCore(raw);
+    if (!core) return normalizeSupportedQualities(raw);
     const allowedKeys = ALL_QUALITY_KEYS as readonly string[];
     const normalized = core.filter((q): q is QualityKey => allowedKeys.includes(q));
     return normalized.length > 0 ? normalized : null;

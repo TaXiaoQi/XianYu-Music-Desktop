@@ -124,7 +124,19 @@ async function runPluginGetMusicInfo(
     return order;
   };
 
-  if (isQualityKey(quality)) {
+  // 插件实例显式声明了原生 supportedQualities 且包含请求档时，优先直传原始档位键
+  //（避免 master/atmos 被折叠成 super 后只能拿到 flac24bit）；非扩展档或未声明时保持原 MF 四档逻辑。
+  const nativeDeclaredRaw = (inst.instance as unknown as { supportedQualities?: unknown }).supportedQualities;
+  const nativeDeclared = Array.isArray(nativeDeclaredRaw)
+    ? nativeDeclaredRaw.filter((q): q is string => typeof q === 'string')
+    : [];
+  const preferNativeKey = isQualityKey(quality) && nativeDeclared.includes(quality);
+
+  if (preferNativeKey) {
+    tryPairs.push({ pluginQ: String(quality), qualityKey: quality });
+  }
+
+  if (isQualityKey(quality) && !preferNativeKey) {
     const baseMf = qualityKeyToMfQuality(quality);
     const order = fallbackBehavior === 'pause' ? [baseMf] : mfAscOrder(baseMf);
     const hasAvail = availableQualities && availableQualities.length > 0;
@@ -150,7 +162,7 @@ async function runPluginGetMusicInfo(
         tryPairs.push({ pluginQ: mf, qualityKey: quality });
       }
     }
-  } else {
+  } else if (!isQualityKey(quality)) {
     tryPairs.push({ pluginQ: quality, qualityKey: '320k' });
   }
 
