@@ -7,8 +7,8 @@ import type { PluginSource } from '../../types';
 import { gunzipSync } from '../pureInflate';
 import { preparePluginBackupImport } from './pluginBackupImport';
 
-const LXMC_FILE = 'C:\\Users\\小奇\\Downloads\\lx_backup.lxmc';
-const hasFixture = fs.existsSync(LXMC_FILE);
+const LXMC_FILE = process.env.LXMC_FIXTURE_PATH || '';
+const hasFixture = LXMC_FILE.length > 0 && fs.existsSync(LXMC_FILE);
 
 function makeLxPlugin(): PluginSource {
   return {
