@@ -16,7 +16,7 @@ import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendAlgorithm, DailyRecommendItem, DailyRecommendStrategy } from './dailyRecommendTypes';
 import { errorText } from '../tauri/invoke';
 
-const MAX_CANDIDATES = 90;
+const MAX_SCORE_CANDIDATES = 300;
 const SEARCH_LIMIT = 20;
 const SEARCH_CONCURRENCY = 4;
 const MIN_DURATION_MS = 45_000;
@@ -24,17 +24,6 @@ const MIN_DURATION_MS = 45_000;
 const CLOUD_MAX_CANDIDATES = 20;
 /** 本地库候选全局上限（与网盘同量级，避免海量本地库挤占候选池） */
 const LOCAL_MAX_CANDIDATES = 20;
-
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function normalizeText(input: string): string {
   return (input || '')
@@ -73,7 +62,7 @@ async function mapWithLimit<T, R>(
 /**
  * [服务端单点] 算法 DSL 唯一来源：get_daily_recommend（服务端 Core
  * build_algorithm 组装，含 daily_seed/权重/排除表）。调用层
- * dailyRecommend.ts 在本调用失败时降级走本地缓存兜底。
+ * dailyRecommend.ts 用其 strategies 查询词与画像收集候选，再交服务端统一打分。
  */
 export async function fetchDailyRecommendAlgorithm(): Promise<DailyRecommendAlgorithm> {
   const auth = getStoredAuth();
@@ -165,9 +154,8 @@ type CloudSearchTask = {
  */
 async function collectCloudCandidates(
   algorithm: DailyRecommendAlgorithm,
-  exclusionSet: Set<string>,
-): Promise<Array<{ key: string; item: DailyRecommendItem; score: number }>> {
-  const out: Array<{ key: string; item: DailyRecommendItem; score: number }> = [];
+): Promise<DailyRecommendItem[]> {
+  const out: DailyRecommendItem[] = [];
   const seen = new Set<string>();
 
   const artists = (algorithm.profile?.top_artists || [])
@@ -207,8 +195,7 @@ async function collectCloudCandidates(
               return scopedSearchAudio(task.provider, task.cred, [task.provider.rootPath], task.keyword);
             }
           })();
-      for (let rank = 0; rank < files.length; rank++) {
-        const file = files[rank];
+      for (const file of files) {
         if (out.length >= CLOUD_MAX_CANDIDATES) break;
         if (file.isDir || !file.isAudio) continue;
         const parts = await parseCloudFileNameCoreFirst(file.name);
@@ -218,36 +205,30 @@ async function collectCloudCandidates(
         if (normTitle !== task.keyword && normArtist !== task.keyword) continue;
         if (!normTitle) continue;
         const key = `${normTitle}|${normArtist}`;
-        if (exclusionSet.has(key)) continue;
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({
-          key,
-          // 与插件打分同尺度，+0.05 偏置：同 key 竞争时网盘略优先
-          score: (1 - rank / Math.max(files.length, 1)) * 0.5 + 0.05,
-          item: {
-            // 兼容 PluginSearchResult 形状的占位对象：展示走 cloudCtx 载荷
-            song: {
-              id: file.id,
-              title: parts.title,
-              name: parts.title,
-              artist: parts.artist || task.keyword,
-              album: '',
-              coverUrl: '',
-              duration: 0,
-              platform: task.provider.id,
-              platformId: file.id,
-              pluginId: '',
-            },
-            reason: `来自${task.provider.displayName}网盘`,
-            strategyId: 'cloud',
-            pluginName: task.provider.displayName,
-            cloudCtx: {
-              providerId: task.provider.id,
-              accountId: task.accountId,
-              providerName: task.provider.displayName,
-              fileJson: JSON.stringify(file.toJson()),
-            },
+          // 兼容 PluginSearchResult 形状的占位对象：展示走 cloudCtx 载荷
+          song: {
+            id: file.id,
+            title: parts.title,
+            name: parts.title,
+            artist: parts.artist || task.keyword,
+            album: '',
+            coverUrl: '',
+            duration: 0,
+            platform: task.provider.id,
+            platformId: file.id,
+            pluginId: '',
+          },
+          reason: `来自${task.provider.displayName}网盘`,
+          strategyId: 'cloud',
+          pluginName: task.provider.displayName,
+          cloudCtx: {
+            providerId: task.provider.id,
+            accountId: task.accountId,
+            providerName: task.provider.displayName,
+            fileJson: JSON.stringify(file.toJson()),
           },
         });
       }
@@ -260,15 +241,13 @@ async function collectCloudCandidates(
 }
 
 /**
- * 收集本地库候选（与网盘候选同构）：库内歌曲的歌手段或歌名命中推荐歌手才收；
- * 分数与网盘候选同尺度（+0.05 偏置），同 key 竞争时同池优先级一致。
+ * 收集本地库候选（与网盘候选同构）：库内歌曲的歌手段或歌名命中推荐歌手才收。
  */
 function collectLocalCandidates(
   algorithm: DailyRecommendAlgorithm,
-  exclusionSet: Set<string>,
   localSongs: LibrarySong[],
-): Array<{ key: string; item: DailyRecommendItem; score: number }> {
-  const out: Array<{ key: string; item: DailyRecommendItem; score: number }> = [];
+): DailyRecommendItem[] {
+  const out: DailyRecommendItem[] = [];
   const keywords = (algorithm.profile?.top_artists || [])
     .map(a => normalizeText(a.name))
     .filter(Boolean)
@@ -277,7 +256,7 @@ function collectLocalCandidates(
 
   const keywordSet = new Set(keywords);
   const seen = new Set<string>();
-  const hits: Array<{ song: LibrarySong; key: string }> = [];
+  const hits: Array<{ song: LibrarySong }> = [];
   for (const song of localSongs) {
     if (hits.length >= LOCAL_MAX_CANDIDATES) break;
     if (!song?.path || !song.title) continue;
@@ -293,33 +272,29 @@ function collectLocalCandidates(
       continue;
     }
     const key = `${normTitle}|${normalizeText(firstArtist(song.artist || ''))}`;
-    if (exclusionSet.has(key) || seen.has(key)) continue;
+    if (seen.has(key)) continue;
     seen.add(key);
-    hits.push({ song, key });
+    hits.push({ song });
   }
 
-  hits.forEach(({ song, key }, rank) => {
+  hits.forEach(({ song }) => {
     out.push({
-      key,
-      score: (1 - rank / Math.max(hits.length, 1)) * 0.5 + 0.05,
-      item: {
-        song: {
-          id: song.path,
-          title: song.title || '',
-          name: song.title ?? '',
-          artist: song.artist || '未知歌手',
-          album: song.album || '',
-          coverUrl: song.cover_thumb_path || '',
-          duration: song.duration * 1000,
-          platform: 'local',
-          platformId: song.path,
-          pluginId: '',
-        },
-        reason: '来自本地音乐',
-        strategyId: 'local',
-        pluginName: '本地音乐',
-        localPath: song.path,
+      song: {
+        id: song.path,
+        title: song.title || '',
+        name: song.title ?? '',
+        artist: song.artist || '未知歌手',
+        album: song.album || '',
+        coverUrl: song.cover_thumb_path || '',
+        duration: song.duration * 1000,
+        platform: 'local',
+        platformId: song.path,
+        pluginId: '',
       },
+      reason: '来自本地音乐',
+      strategyId: 'local',
+      pluginName: '本地音乐',
+      localPath: song.path,
     });
   });
   return out;
@@ -340,34 +315,55 @@ export async function anyBoundSearchableDrive(): Promise<boolean> {
   return false;
 }
 
+export interface ScoreCandidatePayload {
+  song_name: string;
+  singer: string;
+  album: string;
+  duration_ms: number;
+  cover_url: string;
+  source: string;
+  source_id: string;
+  strategy_id: string;
+  rank: number;
+  weight: number;
+}
+
+export interface CollectedDailyCandidates {
+  candidates: ScoreCandidatePayload[];
+  items: DailyRecommendItem[];
+}
+
+interface ScoreDailyRecommendResponseItem {
+  song_name?: string;
+  singer?: string;
+  source_id?: string;
+  strategy_id?: string;
+}
+
+interface ScoreDailyRecommendResponse {
+  items?: ScoreDailyRecommendResponseItem[];
+}
+
+const KEY_SEP = '\u001f';
+
+function buildScoreKey(songName: string, singer: string, sourceId: string, strategyId: string): string {
+  return `${songName.slice(0, 200)}${KEY_SEP}${singer.slice(0, 200)}${KEY_SEP}${sourceId.slice(0, 128)}${KEY_SEP}${strategyId.slice(0, 32)}`;
+}
+
 /**
- * [降级路径] 仅当服务端 get_daily_recommend 不可达（无网/服务端故障）时的
- * 本地候选执行兜底。打分的"单点"在服务端：权重(select_weights)、种子
- * (daily_seed)、排除表、策略 queries 均由服务端 Core music::recommend
- * build_algorithm/merge_artist_scores 下发，本函数只按 DSL 执行搜索并做
- * 候选池内竞争打分/合并/seed 洗牌。
- * 漂移风险：竞争打分公式(strategy.weight*0.6 + rank*0.4)、网盘/本地候选
- * 偏置(+0.05)、MIN_DURATION_MS、洗牌 batch 步长 7919 均为本文件私有常量，
- * 与服务端/移动端口径可能漂移；服务端可达时应始终走 get_daily_recommend，
- * 本路径仅供无网兜底，勿在此新增打分逻辑。
+ * 只收集候选（插件搜索、网盘、本地库），不做本地打分、选优或洗牌。
+ * candidates 与 items 一一对应，按收集顺序截断到最多 300 条供服务端打分。
  */
-export async function executeDailyRecommend(
+export async function collectDailyRecommendCandidates(
   algorithm: DailyRecommendAlgorithm,
-  batch = 0,
   localSongs: LibrarySong[] = [],
-): Promise<DailyRecommendItem[]> {
+): Promise<CollectedDailyCandidates> {
   const enabled = getStoredPlugins()
     .filter(p => p.enabled && (p.format === 'musicfree' || p.format === 'baka' || p.format === 'lx'))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const probeKeyword = algorithm.strategies.find(s => s.queries.length > 0)?.queries[0] ?? '热门音乐';
   const alive = await Promise.all(enabled.map(p => probePluginAlive(p, probeKeyword)));
   const plugins: PluginSource[] = enabled.filter((_, i) => alive[i]);
-
-  const exclusionSet = new Set(
-    (algorithm.exclusions?.songs || [])
-      .filter(s => s.title)
-      .map(s => `${normalizeText(s.title)}|${normalizeText(firstArtist(s.artist))}`),
-  );
 
   const tasks = plugins.length > 0 ? buildSearchTasks(algorithm, plugins) : [];
   const searchResults = await mapWithLimit(tasks, SEARCH_CONCURRENCY, async (task) => {
@@ -379,66 +375,150 @@ export async function executeDailyRecommend(
     return { task, results: results.map(song => ({ song, lxItem: undefined })) };
   });
 
-  const best = new Map<string, { item: DailyRecommendItem; score: number }>();
+  const collected: Array<{ candidate: ScoreCandidatePayload; item: DailyRecommendItem }> = [];
   for (const entry of searchResults) {
     if (!entry) continue;
     const { task, results } = entry;
     results.forEach(({ song, lxItem }, rank) => {
       if (!song?.title || !song.artist) return;
       if (song.duration > 0 && song.duration < MIN_DURATION_MS) return;
-      const normTitle = normalizeText(song.title);
-      const normArtist = normalizeText(firstArtist(song.artist));
-      if (!normTitle || !normArtist) return;
-      const key = `${normTitle}|${normArtist}`;
-      if (exclusionSet.has(key)) return;
-      const score = task.strategy.weight * 0.6 + (1 - rank / SEARCH_LIMIT) * 0.4;
-      const prev = best.get(key);
-      if (!prev || score > prev.score) {
-        best.set(key, {
-          score,
-          item: {
-            song,
-            reason: task.strategy.reason,
-            strategyId: task.strategy.id,
-            pluginName: task.plugin.name,
-            lxItem,
-          },
-        });
-      }
+      if (!normalizeText(song.title) || !normalizeText(firstArtist(song.artist))) return;
+      collected.push({
+        candidate: {
+          song_name: song.title,
+          singer: song.artist,
+          album: song.album || '',
+          duration_ms: song.duration || 0,
+          cover_url: song.coverUrl || '',
+          source: task.plugin.format === 'lx' ? (song.platform || task.lxSource || '') : task.plugin.id,
+          source_id: song.platformId || song.id,
+          strategy_id: task.strategy.id,
+          rank,
+          weight: task.strategy.weight,
+        },
+        item: {
+          song,
+          reason: task.strategy.reason,
+          strategyId: task.strategy.id,
+          pluginName: task.plugin.name,
+          lxItem,
+        },
+      });
     });
   }
 
-  // 插件候选收集完成后收集网盘候选并并入同一候选池（同 key 按分数竞争）；
-  // 无可用插件时也可跑网盘收集，仅在两者皆空时提前返回
-  const cloudEntries = await collectCloudCandidates(algorithm, exclusionSet);
-  for (const entry of cloudEntries) {
-    const prev = best.get(entry.key);
-    if (!prev || entry.score > prev.score) {
-      best.set(entry.key, { score: entry.score, item: entry.item });
-    }
+  const cloudItems = await collectCloudCandidates(algorithm);
+  cloudItems.forEach((item, rank) => {
+    collected.push({
+      candidate: {
+        song_name: item.song.title,
+        singer: item.song.artist,
+        album: item.song.album || '',
+        duration_ms: item.song.duration || 0,
+        cover_url: item.song.coverUrl || '',
+        source: item.song.platform || 'cloud',
+        source_id: item.song.platformId || item.song.id,
+        strategy_id: 'cloud',
+        rank,
+        weight: 0.3,
+      },
+      item,
+    });
+  });
+
+  const localItems = collectLocalCandidates(algorithm, localSongs);
+  localItems.forEach((item, rank) => {
+    collected.push({
+      candidate: {
+        song_name: item.song.title,
+        singer: item.song.artist,
+        album: item.song.album || '',
+        duration_ms: item.song.duration || 0,
+        cover_url: item.song.coverUrl || '',
+        source: 'local',
+        source_id: item.localPath || item.song.id,
+        strategy_id: 'local',
+        rank,
+        weight: 0.3,
+      },
+      item,
+    });
+  });
+
+  const capped = collected.slice(0, MAX_SCORE_CANDIDATES);
+  return {
+    candidates: capped.map(c => c.candidate),
+    items: capped.map(c => c.item),
+  };
+}
+
+/**
+ * 调用服务端 score_daily_recommend 统一打分/排除/去重/多样性重排，
+ * 严格按服务端返回顺序还原为本地完整播放载荷的 DailyRecommendItem。
+ */
+export async function scoreDailyRecommendCandidates(
+  algorithm: DailyRecommendAlgorithm,
+  collected: CollectedDailyCandidates,
+): Promise<DailyRecommendItem[]> {
+  if (collected.candidates.length === 0) return [];
+  const auth = getStoredAuth();
+  const ciyuanxiId = auth?.user?.ciyuanxi_id?.trim();
+  if (!ciyuanxiId) {
+    throw new DailyRecommendError('not_logged_in', '请先登录后使用每日推荐');
   }
 
-  // 本地库候选并入候选池（同 key 按分数竞争）：无插件/网盘时本地兜底
-  const localEntries = collectLocalCandidates(algorithm, exclusionSet, localSongs);
-  for (const entry of localEntries) {
-    const prev = best.get(entry.key);
-    if (!prev || entry.score > prev.score) {
-      best.set(entry.key, { score: entry.score, item: entry.item });
-    }
-  }
-  if (best.size === 0) {
-    return [];
-  }
-
-  const seed = algorithm.daily_seed + batch * 7919;
-  const rand = mulberry32(seed);
-  const candidates = [...best.values()].map(v => v.item);
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  const limit = Math.min(50, Math.max(1, algorithm.target_count || 30));
+  let data: ScoreDailyRecommendResponse;
+  try {
+    data = await signedRequest<ScoreDailyRecommendResponse>(
+      'score_daily_recommend',
+      {
+        ciyuanxi_id: ciyuanxiId,
+        limit,
+        include_pool: false,
+        candidates: collected.candidates,
+      },
+      { fetchTimeoutMs: 15_000, timeoutMs: 20_000 },
+    );
+  } catch (e) {
+    if (e instanceof DailyRecommendError) throw e;
+    throw new DailyRecommendError('network', `每日推荐打分失败: ${errorText(e)}`);
   }
 
-  return candidates.slice(0, Math.min(MAX_CANDIDATES, candidates.length));
+  const serverItems = Array.isArray(data?.items) ? data.items : [];
+  if (serverItems.length === 0) return [];
+
+  const primary = new Map<string, DailyRecommendItem[]>();
+  const fallback = new Map<string, DailyRecommendItem[]>();
+  const enqueue = (map: Map<string, DailyRecommendItem[]>, key: string, item: DailyRecommendItem) => {
+    const queue = map.get(key);
+    if (queue) queue.push(item);
+    else map.set(key, [item]);
+  };
+  collected.candidates.forEach((c, idx) => {
+    const item = collected.items[idx];
+    if (!item) return;
+    enqueue(primary, buildScoreKey(c.song_name, c.singer, c.source_id, c.strategy_id), item);
+    enqueue(fallback, `${c.song_name.slice(0, 200)}${KEY_SEP}${c.singer.slice(0, 200)}`, item);
+  });
+
+  const takeFrom = (map: Map<string, DailyRecommendItem[]>, key: string): DailyRecommendItem | undefined => {
+    const queue = map.get(key);
+    if (!queue || queue.length === 0) return undefined;
+    const item = queue.shift();
+    if (queue.length === 0) map.delete(key);
+    return item;
+  };
+
+  const result: DailyRecommendItem[] = [];
+  for (const s of serverItems) {
+    const songName = String(s.song_name ?? '');
+    const singer = String(s.singer ?? '');
+    const matched = takeFrom(primary, buildScoreKey(songName, singer, String(s.source_id ?? ''), String(s.strategy_id ?? '')))
+      ?? takeFrom(fallback, `${songName.slice(0, 200)}${KEY_SEP}${singer.slice(0, 200)}`);
+    if (matched) result.push(matched);
+  }
+  return result;
 }
 
 // ==================== 插件活体探测 ====================

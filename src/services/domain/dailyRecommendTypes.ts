@@ -44,6 +44,7 @@ export interface DailyRecommendItem {
   localPath?: string;
 }
 
+/** 结果直接来自服务端 score_daily_recommend 的最终有序列表；batch 仅为视图兼容保留 */
 export interface DailyRecommendResult {
   algorithm: DailyRecommendAlgorithm;
   items: DailyRecommendItem[];

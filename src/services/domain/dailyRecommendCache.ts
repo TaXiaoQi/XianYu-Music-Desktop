@@ -1,18 +1,16 @@
-
-import { mulberry32 } from './dailyRecommendCore';
 import type { DailyRecommendAlgorithm, DailyRecommendItem } from './dailyRecommendTypes';
 
-// v3：新增 pluginFingerprint 插件指纹（v2 无该字段，直接换 key 作废旧缓存）：
-// 装/启用插件后日推候选池会变，指纹不匹配即重新生成，避免旧缓存长期命中
-const CACHE_KEY = 'xy.dailyRecommend.v3';
+// v4：直接缓存服务端 score_daily_recommend 返回的最终有序 items，
+// 不再缓存本地候选池（v3 及更早版本自然作废）
+const CACHE_KEY = 'xy.dailyRecommend.v4';
 
-interface DailyRecommendCache {
+export interface DailyRecommendCache {
   ciyuanxiId: string;
   date: string;
   batch: number;
   pluginFingerprint: string;
   algorithm: DailyRecommendAlgorithm;
-  candidates: DailyRecommendItem[];
+  items: DailyRecommendItem[];
 }
 
 export function loadCache(): DailyRecommendCache | null {
@@ -20,7 +18,7 @@ export function loadCache(): DailyRecommendCache | null {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DailyRecommendCache;
-    if (!parsed?.algorithm?.strategies || !Array.isArray(parsed.candidates)) return null;
+    if (!parsed?.algorithm?.strategies || !Array.isArray(parsed.items)) return null;
     if (typeof parsed.pluginFingerprint !== 'string') return null;
     return parsed;
   } catch {
@@ -41,19 +39,4 @@ export function localDateKey(): string {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;
-}
-
-export function pickBatchItems(
-  candidates: DailyRecommendItem[],
-  algorithm: DailyRecommendAlgorithm,
-  batch: number,
-): DailyRecommendItem[] {
-  const seed = algorithm.daily_seed + batch * 7919;
-  const rand = mulberry32(seed);
-  const pool = [...candidates];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, Math.max(1, algorithm.target_count || 30));
 }

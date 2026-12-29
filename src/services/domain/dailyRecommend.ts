@@ -9,12 +9,15 @@ export { DailyRecommendError } from './dailyRecommendTypes';
 export { anyBoundSearchableDrive } from './dailyRecommendCore';
 
 import { getStoredAuth } from '../auth/authService';
-import { executeDailyRecommend, fetchDailyRecommendAlgorithm } from './dailyRecommendCore';
-import { loadCache, saveCache, localDateKey, pickBatchItems } from './dailyRecommendCache';
+import {
+  collectDailyRecommendCandidates,
+  fetchDailyRecommendAlgorithm,
+  scoreDailyRecommendCandidates,
+} from './dailyRecommendCore';
+import { loadCache, saveCache, localDateKey } from './dailyRecommendCache';
 import { getStoredPlugins } from './pluginEngineBase';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendResult } from './dailyRecommendTypes';
-import type { DailyRecommendAlgorithm, DailyRecommendItem } from './dailyRecommendTypes';
 import type { LibrarySong } from '../../types';
 
 // 候选池插件指纹：enabled 且 format 为 musicfree/baka/lx 的插件 id 集合（排序后拼接）。
@@ -46,51 +49,31 @@ export async function getDailyRecommendation(
     && cached.pluginFingerprint === fingerprint;
 
   if (cacheValid && !refresh) {
-    const batch = cached.batch;
-    const items = pickBatchItems(cached.candidates, cached.algorithm, batch);
-    return { algorithm: cached.algorithm, items, batch };
+    return { algorithm: cached.algorithm, items: cached.items, batch: cached.batch };
   }
 
-  // 服务端优先（同 pluginSubscriptions 范式）：算法 DSL 单点来自
-  // get_daily_recommend；仅当服务端不可达（无网/故障）且当日缓存缺失时，
-  // 降级用过期缓存兜底（离线仍可换批），连缓存都没有才上抛错误。
-  // executeDailyRecommend 属降级路径，见 dailyRecommendCore.ts 顶部注释。
-  let algorithm: DailyRecommendAlgorithm;
-  let nextBatch: number;
-  let candidates: DailyRecommendItem[];
-  if (cacheValid) {
-    algorithm = cached.algorithm;
-    nextBatch = cached.batch + 1;
-    candidates = cached.candidates;
-  } else {
-    let algorithmFromServer: DailyRecommendAlgorithm;
-    try {
-      algorithmFromServer = await fetchDailyRecommendAlgorithm();
-    } catch (e) {
-      if (e instanceof DailyRecommendError && e.kind === 'network') {
-        const stale = loadCache();
-        if (stale && stale.ciyuanxiId === ciyuanxiId && stale.candidates.length > 0) {
-          const batch = stale.batch + 1;
-          const items = pickBatchItems(stale.candidates, stale.algorithm, batch);
-          return { algorithm: stale.algorithm, items, batch };
-        }
+  try {
+    const algorithm = await fetchDailyRecommendAlgorithm();
+    const collected = await collectDailyRecommendCandidates(algorithm, localSongs);
+    const items = await scoreDailyRecommendCandidates(algorithm, collected);
+    const nextBatch = cacheValid ? cached.batch : 0;
+    saveCache({
+      ciyuanxiId,
+      date: today,
+      batch: nextBatch,
+      pluginFingerprint: fingerprint,
+      algorithm,
+      items,
+    });
+    return { algorithm, items, batch: nextBatch };
+  } catch (e) {
+    // 网络失败时若保留兜底，也只能原样展示缓存中服务端返回的最终结果，不做本地重排
+    if (e instanceof DailyRecommendError && e.kind === 'network') {
+      const stale = loadCache();
+      if (stale && stale.ciyuanxiId === ciyuanxiId && stale.items.length > 0) {
+        return { algorithm: stale.algorithm, items: stale.items, batch: stale.batch };
       }
-      throw e;
     }
-    algorithm = algorithmFromServer;
-    nextBatch = 0;
-    candidates = await executeDailyRecommend(algorithm, nextBatch, localSongs);
+    throw e;
   }
-
-  saveCache({
-    ciyuanxiId,
-    date: today,
-    batch: nextBatch,
-    pluginFingerprint: fingerprint,
-    algorithm,
-    candidates,
-  });
-
-  const items = pickBatchItems(candidates, algorithm, nextBatch);
-  return { algorithm, items, batch: nextBatch };
 }
