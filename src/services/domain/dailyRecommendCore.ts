@@ -10,7 +10,6 @@ import type { LibrarySong, PluginSearchResult, PluginSource } from '../../types'
 import { cloudProviders } from '../cloud/cloudRegistry';
 import { CloudCredentialsStore } from '../cloud/cloudCredentialsStore';
 import { CloudFolderSelectionStore } from '../cloud/cloudFolderSelectionStore';
-import { scopedSearchAudio } from '../cloud/cloudScopedQuery';
 import { parseCloudFileNameCoreFirst } from '../cloud/cloudFilename';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendAlgorithm, DailyRecommendItem, DailyRecommendStrategy } from './dailyRecommendTypes';
@@ -18,7 +17,12 @@ import { errorText } from '../tauri/invoke';
 
 const MAX_SCORE_CANDIDATES = 300;
 const SEARCH_LIMIT = 20;
-const SEARCH_CONCURRENCY = 4;
+const SEARCH_CONCURRENCY = 8;
+export const DAILY_RECOMMEND_SEARCH_TIMEOUT_MS = 6_000;
+export const DAILY_RECOMMEND_COLLECTION_BUDGET_MS = 11_000;
+export const DAILY_RECOMMEND_CLOUD_BUDGET_MS = 3_500;
+export const DAILY_RECOMMEND_CLOUD_KEYWORD_TIMEOUT_MS = 2_500;
+const CLOUD_SEARCH_CONCURRENCY = 4;
 const MIN_DURATION_MS = 45_000;
 /** 网盘候选全局上限（收集时计数截断） */
 const CLOUD_MAX_CANDIDATES = 20;
@@ -41,22 +45,47 @@ async function mapWithLimit<T, R>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<R>,
+  options: {
+    taskTimeoutMs?: number;
+    deadlineAt?: number;
+    onError?: (error: unknown, item: T) => void;
+  } = {},
 ): Promise<Array<R | undefined>> {
   const results: Array<R | undefined> = new Array(items.length).fill(undefined);
   let cursor = 0;
   const workerCount = Math.min(Math.max(1, limit), items.length);
   const workers = Array.from({ length: workerCount }, async () => {
     while (cursor < items.length) {
+      const remainingMs = options.deadlineAt === undefined
+        ? undefined
+        : options.deadlineAt - Date.now();
+      if (remainingMs !== undefined && remainingMs <= 0) return;
       const index = cursor++;
+      const timeoutMs = remainingMs === undefined
+        ? options.taskTimeoutMs
+        : options.taskTimeoutMs === undefined
+          ? remainingMs
+          : Math.min(remainingMs, options.taskTimeoutMs);
       try {
-        results[index] = await fn(items[index]);
-      } catch {
-        /* 单个搜索失败不影响整体 */
+        const pending = fn(items[index]);
+        results[index] = await (timeoutMs === undefined
+          ? pending
+          : withTimeout(pending, timeoutMs));
+      } catch (e) {
+        /* 单个搜索失败/超时不影响整体；已写入的其他任务结果继续保留 */
+        options.onError?.(e, items[index]);
       }
     }
   });
   await Promise.all(workers);
   return results;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), Math.max(0, ms));
+    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
 }
 
 /**
@@ -145,69 +174,85 @@ type CloudSearchTask = {
   roots: string[];
 };
 
+const isUnderRoots = (path: string, roots: string[]): boolean =>
+  roots.some(r => {
+    const base = r.endsWith('/') ? r : `${r}/`;
+    return path === r || path.startsWith(base);
+  });
+
 /**
- * 收集网盘候选（与移动端 _collectCloudCandidates 同构）：
- * 推荐歌手名作关键词，对「已绑定」的网盘并发搜索（没选目录默认全部
- * 目录），文件名解析出歌手/歌名，仅当某段命中关键词才收；异常逐盘捕获
- * 记日志，不阻塞整体。
- * 有已选文件夹的账号只遍历选定范围；没选目录先盘侧搜索、失败回退全盘遍历。
+ * 收集网盘候选：只做 provider.searchFiles 盘侧搜索，不回退目录/全盘遍历。
+ * 已选文件夹时仅按 roots 路径前缀过滤盘侧结果。受总预算与单关键词预算约束，
+ * 超时/异常只丢弃该任务，不影响已完成的其他网盘任务。
  */
 async function collectCloudCandidates(
   algorithm: DailyRecommendAlgorithm,
+  outerDeadlineAt: number,
 ): Promise<DailyRecommendItem[]> {
-  const out: DailyRecommendItem[] = [];
-  const seen = new Set<string>();
-
   const artists = (algorithm.profile?.top_artists || [])
     .map(a => normalizeText(a.name))
     .filter(Boolean)
     .slice(0, 3);
-  if (artists.length === 0) return out;
+  if (artists.length === 0) return [];
+
+  const deadlineAt = Math.min(
+    outerDeadlineAt,
+    Date.now() + DAILY_RECOMMEND_CLOUD_BUDGET_MS,
+  );
 
   const tasks: CloudSearchTask[] = [];
   for (const provider of cloudProviders) {
-    const accounts = await CloudCredentialsStore.instance.accountsFor(provider.id);
-    if (accounts.length === 0) continue;
-    const account = accounts[0];
-    // 已选文件夹范围：非空则只遍历这些文件夹；没选目录默认全部目录
-    const roots = await CloudFolderSelectionStore.instance.pathsFor(
-      provider.id,
-      account.accountId,
-    );
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) break;
+    let account: { accountId: string; cred: Record<string, string> };
+    try {
+      const accounts = await withTimeout(
+        CloudCredentialsStore.instance.accountsFor(provider.id),
+        remainingMs,
+      );
+      if (accounts.length === 0) continue;
+      account = accounts[0];
+    } catch (e) {
+      console.warn(`[dailyRecommend] 读取网盘账号失败（${provider.displayName}）:`, e);
+      continue;
+    }
+
+    let roots: string[] = [];
+    const pathRemainingMs = deadlineAt - Date.now();
+    if (pathRemainingMs > 0) {
+      try {
+        roots = await withTimeout(
+          CloudFolderSelectionStore.instance.pathsFor(provider.id, account.accountId),
+          pathRemainingMs,
+        ) || [];
+      } catch (e) {
+        console.warn(`[dailyRecommend] 读取网盘目录范围失败（${provider.displayName}）:`, e);
+      }
+    }
     for (const keyword of artists) {
       tasks.push({ provider, accountId: account.accountId, cred: account.cred, keyword, roots });
     }
   }
-  if (tasks.length === 0) return out;
+  if (tasks.length === 0 || deadlineAt - Date.now() <= 0) return [];
 
-  await mapWithLimit(tasks, SEARCH_CONCURRENCY, async (task) => {
-    if (out.length >= CLOUD_MAX_CANDIDATES) return;
-    try {
-      // 已选范围只遍历选定文件夹；没选目录默认全部目录（盘侧搜索失败
-      // 回退根目录全盘遍历）
-      const files = task.roots.length > 0
-        ? await scopedSearchAudio(task.provider, task.cred, task.roots, task.keyword)
-        : await (async () => {
-            try {
-              return (await task.provider.searchFiles(task.cred, task.keyword))?.files || [];
-            } catch (e) {
-              console.warn(`[cloud] ${task.provider.id} 盘侧搜索失败，回退全盘遍历:`, e);
-              return scopedSearchAudio(task.provider, task.cred, [task.provider.rootPath], task.keyword);
-            }
-          })();
-      for (const file of files) {
-        if (out.length >= CLOUD_MAX_CANDIDATES) break;
-        if (file.isDir || !file.isAudio) continue;
-        const parts = await parseCloudFileNameCoreFirst(file.name);
-        const normTitle = normalizeText(parts.title);
-        const normArtist = normalizeText(firstArtist(parts.artist || ''));
-        // 仅当歌名或歌手段（取 firstArtist）命中推荐歌手关键词才收
-        if (normTitle !== task.keyword && normArtist !== task.keyword) continue;
-        if (!normTitle) continue;
-        const key = `${normTitle}|${normArtist}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({
+  const taskResults = await mapWithLimit(tasks, CLOUD_SEARCH_CONCURRENCY, async (task) => {
+    const files = (await task.provider.searchFiles(task.cred, task.keyword))?.files || [];
+    const items: Array<{ key: string; item: DailyRecommendItem }> = [];
+    for (const file of files) {
+      if (items.length >= CLOUD_MAX_CANDIDATES) break;
+      if (file.isDir || !file.isAudio) continue;
+      // 不进入目录遍历：只保留盘侧结果里路径落在已选 roots 内的文件
+      if (task.roots.length > 0 && (!file.path || !isUnderRoots(file.path, task.roots))) continue;
+      const parts = await parseCloudFileNameCoreFirst(file.name);
+      const normTitle = normalizeText(parts.title);
+      const normArtist = normalizeText(firstArtist(parts.artist || ''));
+      // 仅当歌名或歌手段（取 firstArtist）命中推荐歌手关键词才收
+      if (normTitle !== task.keyword && normArtist !== task.keyword) continue;
+      if (!normTitle) continue;
+      const key = `${normTitle}|${normArtist}`;
+      items.push({
+        key,
+        item: {
           // 兼容 PluginSearchResult 形状的占位对象：展示走 cloudCtx 载荷
           song: {
             id: file.id,
@@ -230,13 +275,28 @@ async function collectCloudCandidates(
             providerName: task.provider.displayName,
             fileJson: JSON.stringify(file.toJson()),
           },
-        });
-      }
-    } catch (e) {
-      console.warn(`[dailyRecommend] 网盘候选搜索失败（${task.provider.displayName}）:`, e);
+        },
+      });
     }
+    return items;
+  }, {
+    taskTimeoutMs: DAILY_RECOMMEND_CLOUD_KEYWORD_TIMEOUT_MS,
+    deadlineAt,
+    onError: (e, task) => {
+      console.warn(`[dailyRecommend] 网盘候选搜索失败（${task.provider.displayName}）:`, e);
+    },
   });
 
+  const out: DailyRecommendItem[] = [];
+  const seen = new Set<string>();
+  for (const entries of taskResults) {
+    for (const entry of entries || []) {
+      if (out.length >= CLOUD_MAX_CANDIDATES) return out;
+      if (seen.has(entry.key)) continue;
+      seen.add(entry.key);
+      out.push(entry.item);
+    }
+  }
   return out;
 }
 
@@ -301,7 +361,7 @@ function collectLocalCandidates(
 }
 
 /** 是否存在已绑定的网盘（无插件时判断是否仍可生成日推；所有绑定盘都
- * 参与候选——没选目录默认全部目录）。 */
+ * 参与盘侧搜索）。 */
 export async function anyBoundSearchableDrive(): Promise<boolean> {
   for (const provider of cloudProviders) {
     try {
@@ -361,19 +421,23 @@ export async function collectDailyRecommendCandidates(
   const enabled = getStoredPlugins()
     .filter(p => p.enabled && (p.format === 'musicfree' || p.format === 'baka' || p.format === 'lx'))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-  const probeKeyword = algorithm.strategies.find(s => s.queries.length > 0)?.queries[0] ?? '热门音乐';
-  const alive = await Promise.all(enabled.map(p => probePluginAlive(p, probeKeyword)));
-  const plugins: PluginSource[] = enabled.filter((_, i) => alive[i]);
-
+  // 主链路不预探活：所有启用插件直接参与搜索，单次搜索成功即可用。
+  const plugins: PluginSource[] = enabled;
   const tasks = plugins.length > 0 ? buildSearchTasks(algorithm, plugins) : [];
-  const searchResults = await mapWithLimit(tasks, SEARCH_CONCURRENCY, async (task) => {
+  const collectionDeadline = Date.now() + DAILY_RECOMMEND_COLLECTION_BUDGET_MS;
+  const searchPromise = mapWithLimit(tasks, SEARCH_CONCURRENCY, async (task) => {
     if (task.plugin.format === 'lx' && task.lxSource) {
       const r = await lxSearch(task.lxSource, task.query, 1, SEARCH_LIMIT);
       return { task, results: r.list.map(lxItemToSearchResult) };
     }
     const results = await pluginSearch(task.plugin, task.query, 1, SEARCH_LIMIT);
     return { task, results: results.map(song => ({ song, lxItem: undefined })) };
+  }, {
+    taskTimeoutMs: DAILY_RECOMMEND_SEARCH_TIMEOUT_MS,
+    deadlineAt: collectionDeadline,
   });
+  const cloudPromise = collectCloudCandidates(algorithm, collectionDeadline);
+  const [searchResults, cloudItems] = await Promise.all([searchPromise, cloudPromise]);
 
   const collected: Array<{ candidate: ScoreCandidatePayload; item: DailyRecommendItem }> = [];
   for (const entry of searchResults) {
@@ -407,7 +471,6 @@ export async function collectDailyRecommendCandidates(
     });
   }
 
-  const cloudItems = await collectCloudCandidates(algorithm);
   cloudItems.forEach((item, rank) => {
     collected.push({
       candidate: {
@@ -525,29 +588,26 @@ export async function scoreDailyRecommendCandidates(
 
 const ALIVE_PROBE_TTL_MS = 15 * 60_000;
 const ALIVE_PROBE_TIMEOUT_MS = 4_000;
-const _aliveProbes = new Map<string, { alive: boolean; at: number }>();
+const ALIVE_PROBE_CANPLAY_TIMEOUT_MS = 1_200;
+/** 仅供诊断/显式降级工具使用；候选收集主链路不再读取或等待它。 */
+export const _aliveProbes = new Map<string, { alive: boolean; at: number }>();
 
-function withProbeTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('alive probe timeout')), ms);
-    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
-  });
-}
-
-async function probePluginAlive(source: PluginSource, keyword: string): Promise<boolean> {
+export async function probePluginAlive(source: PluginSource, keyword: string): Promise<boolean> {
   const cached = _aliveProbes.get(source.id);
   if (cached && Date.now() - cached.at < ALIVE_PROBE_TTL_MS) return cached.alive;
   let alive = false;
   try {
-    if (!(await canPlayMusic(source))) throw new Error('not playable');
+    if (!(await withTimeout(canPlayMusic(source), ALIVE_PROBE_CANPLAY_TIMEOUT_MS))) {
+      throw new Error('not playable');
+    }
     let hits: PluginSearchResult[] = [];
     if (source.format === 'lx') {
       // lx 插件无 JS search 方法，走内置 lx_search 探测
       const lxSource = (source.sources?.[0] ?? 'kw') as LxSourceId;
-      const r = await withProbeTimeout(lxSearch(lxSource, keyword, 1, 1), ALIVE_PROBE_TIMEOUT_MS);
+      const r = await withTimeout(lxSearch(lxSource, keyword, 1, 1), ALIVE_PROBE_TIMEOUT_MS);
       hits = r.list.map(item => lxItemToSearchResult(item).song);
     } else {
-      hits = await withProbeTimeout(pluginSearch(source, keyword, 1, 1), ALIVE_PROBE_TIMEOUT_MS);
+      hits = await withTimeout(pluginSearch(source, keyword, 1, 1), ALIVE_PROBE_TIMEOUT_MS);
     }
     if (!hits?.length) {
       alive = true;
@@ -564,13 +624,13 @@ async function probePluginAlive(source: PluginSource, keyword: string): Promise<
         source: lxSource,
         types: [],
       };
-      const r = await withProbeTimeout(
+      const r = await withTimeout(
         resolveLxUrlForSingleQuality(source, lxSource, asRawRecord(songInfo) ?? {}, '128k'),
         ALIVE_PROBE_TIMEOUT_MS,
       );
       alive = Boolean(r?.url);
     } else {
-      const info = await withProbeTimeout(
+      const info = await withTimeout(
         pluginGetMusicInfo(source, hits[0], '128k', 'lower'),
         ALIVE_PROBE_TIMEOUT_MS,
       );

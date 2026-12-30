@@ -14,7 +14,7 @@ import {
   fetchDailyRecommendAlgorithm,
   scoreDailyRecommendCandidates,
 } from './dailyRecommendCore';
-import { loadCache, saveCache, localDateKey } from './dailyRecommendCache';
+import { loadCache, saveCache, localDateKey, type DailyRecommendCache } from './dailyRecommendCache';
 import { getStoredPlugins } from './pluginEngineBase';
 import { DailyRecommendError } from './dailyRecommendTypes';
 import type { DailyRecommendResult } from './dailyRecommendTypes';
@@ -22,12 +22,22 @@ import type { LibrarySong } from '../../types';
 
 // 候选池插件指纹：enabled 且 format 为 musicfree/baka/lx 的插件 id 集合（排序后拼接）。
 // 插件装/卸/启停都会改变指纹 → 缓存失效重新生成，对齐移动端行为
-function pluginFingerprint(): string {
+export function pluginFingerprint(): string {
   return getStoredPlugins()
     .filter(p => p.enabled && (p.format === 'musicfree' || p.format === 'baka' || p.format === 'lx'))
     .map(p => p.id)
     .sort()
     .join(',');
+}
+
+/** 同步取出同账号可直接展示的缓存（含跨天旧缓存），供视图先渲染再后台刷新。 */
+export function peekDailyRecommendationCache(): DailyRecommendCache | null {
+  const auth = getStoredAuth();
+  const ciyuanxiId = auth?.user?.ciyuanxi_id?.trim();
+  if (!ciyuanxiId) return null;
+  const cached = loadCache();
+  if (!cached || cached.ciyuanxiId !== ciyuanxiId || cached.items.length === 0) return null;
+  return cached;
 }
 
 export async function getDailyRecommendation(

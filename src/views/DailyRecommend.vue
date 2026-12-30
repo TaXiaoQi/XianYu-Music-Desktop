@@ -158,6 +158,7 @@ import {
   DailyRecommendError,
   anyBoundSearchableDrive,
   getDailyRecommendation,
+  peekDailyRecommendationCache,
   type DailyRecommendAlgorithm,
   type DailyRecommendItem,
 } from '../services/domain/dailyRecommend';
@@ -243,6 +244,17 @@ async function load(refresh: boolean) {
   notLoggedIn.value = false;
   loadError.value = '';
 
+  // stale-while-revalidate：非手动刷新时先同步展示同账号缓存（含跨天旧缓存），
+  // 不开启全屏 spinner；同日同账号同插件指纹的缓存随后由服务层直接命中返回。
+  if (!refresh) {
+    const cached = peekDailyRecommendationCache();
+    if (cached) {
+      algorithm.value = cached.algorithm;
+      items.value = cached.items;
+      batch.value = cached.batch;
+    }
+  }
+
   // 无插件但有本地库/绑定网盘时仍可生成日推（本地与网盘候选兜底）
   if (!hasPlugin() && libraryStore.librarySongs.length === 0 && !(await anyBoundSearchableDrive())) {
     noPlugin.value = true;
@@ -256,29 +268,39 @@ async function load(refresh: boolean) {
   if (refresh) {
     refreshing.value = true;
   } else {
-    loading.value = true;
-    items.value = [];
-    algorithm.value = null;
+    loading.value = items.value.length === 0;
+    if (items.value.length === 0) algorithm.value = null;
   }
 
+  const hadDisplayedItems = items.value.length > 0;
   try {
     const result = await getDailyRecommendation(refresh, libraryStore.librarySongs);
     if (token !== loadToken) return;
+    if (result.items.length === 0) {
+      if (hadDisplayedItems) {
+        console.warn('[dailyRecommend] 刷新结果为空，保留当前已展示的推荐');
+        return;
+      }
+      algorithm.value = result.algorithm;
+      items.value = [];
+      batch.value = result.batch;
+      loadError.value = '推荐生成失败，请检查音源后重试';
+      return;
+    }
     algorithm.value = result.algorithm;
     items.value = result.items;
     batch.value = result.batch;
     if (result.items.length > 0) {
       trackDailyRecommendExposure(result.items, songList.value);
     }
-    if (result.items.length === 0) {
-      loadError.value = '推荐生成失败，请检查音源后重试';
-      items.value = [];
-    }
     void backfillMissingCovers();
   } catch (e) {
     if (token !== loadToken) return;
     if (e instanceof DailyRecommendError && e.kind === 'not_logged_in') {
       notLoggedIn.value = true;
+    } else if (hadDisplayedItems && items.value.length > 0) {
+      // 静默/手动刷新失败均保留当前列表，不清空或切换成全屏错误页
+      console.warn('[dailyRecommend] 刷新失败，保留当前已展示的推荐:', e);
     } else {
       loadError.value = e instanceof Error ? e.message : '推荐生成失败，请稍后重试';
     }

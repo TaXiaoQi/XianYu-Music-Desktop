@@ -29,8 +29,8 @@ export function loadCache(): DailyRecommendCache | null {
 export function saveCache(cache: DailyRecommendCache): void {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    /* 存储满等异常静默 */
+  } catch (e) {
+    console.warn('[dailyRecommend] 推荐缓存写入失败:', e);
   }
 }
 
