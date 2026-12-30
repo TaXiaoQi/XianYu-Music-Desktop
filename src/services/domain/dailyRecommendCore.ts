@@ -386,6 +386,68 @@ export interface ScoreCandidatePayload {
   strategy_id: string;
   rank: number;
   weight: number;
+  /** 歌曲发行时间（UTC epoch 秒，可选；服务端用于新歌识别，缺失不影响兼容）。 */
+  release_ts?: number;
+}
+
+const RELEASE_TS_KEYS = [
+  'publishTime',
+  'publish_time',
+  'releaseDate',
+  'release_date',
+  'releaseTime',
+  'release_time',
+  'release_ts',
+  'date',
+  'year',
+] as const;
+
+function normalizeReleaseNumber(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const intN = Math.floor(n);
+  if (intN > 100_000_000_000) return Math.floor(intN / 1000);
+  if (intN >= 1900 && intN <= 2100) return Math.floor(Date.UTC(intN, 0, 1) / 1000);
+  if (intN >= 946_684_800) return intN;
+  return 0;
+}
+
+function parseReleaseDateString(raw: string): number {
+  const s = raw.trim();
+  if (!s) return 0;
+  const num = Number(s);
+  if (Number.isFinite(num) && num > 0) return normalizeReleaseNumber(num);
+  const m = /(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})/.exec(s);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (y >= 1900 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return Math.floor(Date.UTC(y, mo - 1, d) / 1000);
+    }
+  }
+  return 0;
+}
+
+/**
+ * 从插件搜索结果 / 原始字段中提取歌曲发行时间（UTC epoch 秒）。
+ * 多源字段名兼容 MusicFree / LX / Baka（publishTime、date、year、releaseDate 等），拿不到返回 0。
+ */
+export function extractReleaseTsSeconds(...sources: unknown[]): number {
+  for (const source of sources) {
+    const rec = asRawRecord(source);
+    if (!rec) continue;
+    for (const key of RELEASE_TS_KEYS) {
+      const v = rec[key];
+      if (v == null) continue;
+      const ts = typeof v === 'number'
+        ? normalizeReleaseNumber(v)
+        : typeof v === 'string'
+          ? parseReleaseDateString(v)
+          : 0;
+      if (ts > 0) return ts;
+    }
+  }
+  return 0;
 }
 
 export interface CollectedDailyCandidates {
@@ -447,6 +509,7 @@ export async function collectDailyRecommendCandidates(
       if (!song?.title || !song.artist) return;
       if (song.duration > 0 && song.duration < MIN_DURATION_MS) return;
       if (!normalizeText(song.title) || !normalizeText(firstArtist(song.artist))) return;
+      const releaseTs = extractReleaseTsSeconds(asRawRecord(song)?.rawData, song, lxItem);
       collected.push({
         candidate: {
           song_name: song.title,
@@ -459,6 +522,7 @@ export async function collectDailyRecommendCandidates(
           strategy_id: task.strategy.id,
           rank,
           weight: task.strategy.weight,
+          ...(releaseTs > 0 ? { release_ts: releaseTs } : {}),
         },
         item: {
           song,

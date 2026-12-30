@@ -320,3 +320,15 @@ describe('dailyRecommend server-scored pipeline', () => {
     expect(await probing).toBe(false);
   });
 });
+
+describe('extractReleaseTsSeconds', () => {
+  it('parses millisecond/second timestamps, date strings and year fallbacks', async () => {
+    const { extractReleaseTsSeconds } = await import('./dailyRecommendCore');
+    expect(extractReleaseTsSeconds({ publishTime: 1765000000000 })).toBe(1765000000);
+    expect(extractReleaseTsSeconds({ releaseDate: '2026-12-01' })).toBe(Math.floor(Date.UTC(2026, 11, 1) / 1000));
+    expect(extractReleaseTsSeconds({ year: 2025 })).toBe(Math.floor(Date.UTC(2025, 0, 1) / 1000));
+    expect(extractReleaseTsSeconds({})).toBe(0);
+    expect(extractReleaseTsSeconds(undefined)).toBe(0);
+  });
+});
+
