@@ -12,6 +12,7 @@ type NavigationViewMode =
     | "favorites"
     | "statistics"
     | "leaderboard"
+    | "guessLike"
     | "dailyRecommend"
     | "recommendedSheets"
     | "topLists";

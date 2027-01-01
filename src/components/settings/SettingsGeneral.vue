@@ -12,6 +12,7 @@ import { playbackApi } from '../../services/tauri/playbackApi';
 import { remoteLibraryApi } from '../../services/tauri/remoteLibraryApi';
 import type { RemoteCacheUsage } from '../../types';
 import ConfirmModal from '../overlays/ConfirmModal.vue';
+import StorageManagementPanel from './StorageManagementPanel.vue';
 import SettingHint from './SettingHint.vue';
 import { useI18n } from '../../i18n';
 import { usePerformanceMode } from '../../composables/usePerformanceMode';
@@ -359,6 +360,13 @@ const handleClearRemoteCache = async () => {
   } finally {
     isClearingRemoteCache.value = false;
   }
+};
+
+const showStoragePanel = ref(false);
+
+const handleStorageCleared = () => {
+  void refreshStreamCacheInfo();
+  void refreshRemoteCacheInfo();
 };
 
 const openClearAllDataConfirm = () => {
@@ -763,6 +771,14 @@ onMounted(() => {
         {{ t('general.storage') }} 
       </h2>
       <div class="flex flex-col rounded-xl overflow-hidden bg-white/20 dark:bg-black/10 border border-gray-200/40 dark:border-gray-800/40">
+        <div class="p-4 flex items-center justify-between gap-4 hover:bg-white/40 dark:hover:bg-white/10 transition-colors">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">存储管理</div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">分类查看与清理封面、临时文件等缓存，或压缩曲库数据库</div>
+          </div>
+          <button type="button" @click="showStoragePanel = true" class="settings-action-button settings-action-button--solid shrink-0">管理</button>
+        </div>
+
         <div class="p-4 flex items-center justify-between gap-4 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"> 
           <div class="min-w-0"> 
             <div class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ t('general.cacheLimit') }}</div> 
@@ -878,6 +894,8 @@ onMounted(() => {
         </div>
       </div>
     </section>
+
+    <StorageManagementPanel :visible="showStoragePanel" @close="showStoragePanel = false" @cleared="handleStorageCleared" />
 
     <ConfirmModal 
       :visible="showClearAllDataConfirm" 

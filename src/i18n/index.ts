@@ -251,6 +251,7 @@ const zhCN = {
   'sidebar.account': '个人中心',
   'sidebar.topLists': '榜单',
   'sidebar.dailyRecommend': '每日推荐',
+  'sidebar.guessLike': '猜你喜欢',
 
   'topbar.search': '搜索音乐...',
   'topbar.recognize': '听歌识曲',
@@ -636,6 +637,7 @@ const enUS: Record<I18nKey, string> = {
   'sidebar.account': 'Account',
   'sidebar.topLists': 'Top Lists',
   'sidebar.dailyRecommend': 'Daily Mix',
+  'sidebar.guessLike': 'Guess You Like',
 
   'topbar.search': 'Search music...',
   'topbar.recognize': 'Identify Song',

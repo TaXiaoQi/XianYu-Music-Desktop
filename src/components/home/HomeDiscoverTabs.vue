@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { useI18n } from '../../i18n';
 import { useSettings } from '../../features/settings/useSettings';
 
-export type HomeDiscoverTab = 'statistics' | 'leaderboard' | 'dailyRecommend' | 'recommendedSheets' | 'topLists';
+export type HomeDiscoverTab = 'statistics' | 'leaderboard' | 'guessLike' | 'dailyRecommend' | 'recommendedSheets' | 'topLists';
 
 interface Props {
   activeMode: string;
@@ -29,6 +29,7 @@ const tabs = computed<{ key: HomeDiscoverTab; label: string }[]>(() => {
     items.push({ key: 'leaderboard', label: isEnglish.value ? 'Leaderboard' : '排行榜' });
   }
   items.push(
+    { key: 'guessLike', label: isEnglish.value ? 'Guess You Like' : '猜你喜欢' },
     { key: 'dailyRecommend', label: isEnglish.value ? 'Daily Mix' : '每日推荐' },
     { key: 'recommendedSheets', label: isEnglish.value ? 'Recommend Sheets' : '推荐歌单' },
     { key: 'topLists', label: isEnglish.value ? 'Charts' : '音源榜单' },

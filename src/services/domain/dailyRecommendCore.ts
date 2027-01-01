@@ -1,6 +1,7 @@
 
 import { getStoredPlugins, pluginSearch, canPlayMusic, pluginGetMusicInfo } from './pluginEngine';
 import { asRawRecord } from './pluginRawData';
+import { recommendRulesApi } from '../tauri/recommendRulesApi';
 import { resolveLxUrlForSingleQuality } from './lxUrlResolver';
 import { lxSearch } from './lxMusicSdkSearch';
 import type { LxSearchResultItem } from './lxMusicSdkBase';
@@ -144,7 +145,7 @@ function buildSearchTasks(algorithm: DailyRecommendAlgorithm, plugins: PluginSou
 }
 
 /** lx 搜索条目 → PluginSearchResult 投影；lxItem 保留原始数据供 lx:// 播放链路使用 */
-function lxItemToSearchResult(item: LxSearchResultItem): { song: DailyRecommendItem['song']; lxItem: LxSearchResultItem } {
+export function lxItemToSearchResult(item: LxSearchResultItem): { song: DailyRecommendItem['song']; lxItem: LxSearchResultItem } {
   const [mm, ss] = String(item.interval || '').split(':').map(Number);
   const durationMs = Number.isFinite(mm) && Number.isFinite(ss) ? (mm * 60 + ss) * 1000 : 0;
   return {
@@ -390,64 +391,20 @@ export interface ScoreCandidatePayload {
   release_ts?: number;
 }
 
-const RELEASE_TS_KEYS = [
-  'publishTime',
-  'publish_time',
-  'releaseDate',
-  'release_date',
-  'releaseTime',
-  'release_time',
-  'release_ts',
-  'date',
-  'year',
-] as const;
-
-function normalizeReleaseNumber(n: number): number {
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  const intN = Math.floor(n);
-  if (intN > 100_000_000_000) return Math.floor(intN / 1000);
-  if (intN >= 1900 && intN <= 2100) return Math.floor(Date.UTC(intN, 0, 1) / 1000);
-  if (intN >= 946_684_800) return intN;
-  return 0;
-}
-
-function parseReleaseDateString(raw: string): number {
-  const s = raw.trim();
-  if (!s) return 0;
-  const num = Number(s);
-  if (Number.isFinite(num) && num > 0) return normalizeReleaseNumber(num);
-  const m = /(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})/.exec(s);
-  if (m) {
-    const y = Number(m[1]);
-    const mo = Number(m[2]);
-    const d = Number(m[3]);
-    if (y >= 1900 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
-      return Math.floor(Date.UTC(y, mo - 1, d) / 1000);
-    }
-  }
-  return 0;
-}
-
 /**
- * 从插件搜索结果 / 原始字段中提取歌曲发行时间（UTC epoch 秒）。
- * 多源字段名兼容 MusicFree / LX / Baka（publishTime、date、year、releaseDate 等），拿不到返回 0。
+ * 批量提取候选发行时间（UTC epoch 秒）：规则单点实现在 Core Rust `recommend_match`，
+ * 通过 Tauri `recommendRulesApi` 一次批量查询，避免逐候选 IPC 往返。
  */
-export function extractReleaseTsSeconds(...sources: unknown[]): number {
-  for (const source of sources) {
-    const rec = asRawRecord(source);
-    if (!rec) continue;
-    for (const key of RELEASE_TS_KEYS) {
-      const v = rec[key];
-      if (v == null) continue;
-      const ts = typeof v === 'number'
-        ? normalizeReleaseNumber(v)
-        : typeof v === 'string'
-          ? parseReleaseDateString(v)
-          : 0;
-      if (ts > 0) return ts;
-    }
-  }
-  return 0;
+export async function extractReleaseTsBatchSeconds(
+  entries: ReadonlyArray<{ song: PluginSearchResult; lxItem?: LxSearchResultItem }>,
+): Promise<number[]> {
+  if (entries.length === 0) return [];
+  const rawItems = entries.map(({ song, lxItem }) => ({
+    ...(asRawRecord(lxItem) ?? {}),
+    ...(asRawRecord(song.rawData) ?? {}),
+    ...song,
+  }));
+  return recommendRulesApi.extractReleaseTsBatch(rawItems);
 }
 
 export interface CollectedDailyCandidates {
@@ -501,7 +458,12 @@ export async function collectDailyRecommendCandidates(
   const cloudPromise = collectCloudCandidates(algorithm, collectionDeadline);
   const [searchResults, cloudItems] = await Promise.all([searchPromise, cloudPromise]);
 
-  const collected: Array<{ candidate: ScoreCandidatePayload; item: DailyRecommendItem }> = [];
+  const rawEntries: Array<{
+    song: PluginSearchResult;
+    lxItem?: LxSearchResultItem;
+    task: (typeof tasks)[number];
+    rank: number;
+  }> = [];
   for (const entry of searchResults) {
     if (!entry) continue;
     const { task, results } = entry;
@@ -509,31 +471,36 @@ export async function collectDailyRecommendCandidates(
       if (!song?.title || !song.artist) return;
       if (song.duration > 0 && song.duration < MIN_DURATION_MS) return;
       if (!normalizeText(song.title) || !normalizeText(firstArtist(song.artist))) return;
-      const releaseTs = extractReleaseTsSeconds(asRawRecord(song)?.rawData, song, lxItem);
-      collected.push({
-        candidate: {
-          song_name: song.title,
-          singer: song.artist,
-          album: song.album || '',
-          duration_ms: song.duration || 0,
-          cover_url: song.coverUrl || '',
-          source: task.plugin.format === 'lx' ? (song.platform || task.lxSource || '') : task.plugin.id,
-          source_id: song.platformId || song.id,
-          strategy_id: task.strategy.id,
-          rank,
-          weight: task.strategy.weight,
-          ...(releaseTs > 0 ? { release_ts: releaseTs } : {}),
-        },
-        item: {
-          song,
-          reason: task.strategy.reason,
-          strategyId: task.strategy.id,
-          pluginName: task.plugin.name,
-          lxItem,
-        },
-      });
+      rawEntries.push({ song, lxItem, task, rank });
     });
   }
+  const releaseTsList = await extractReleaseTsBatchSeconds(rawEntries);
+  const collected: Array<{ candidate: ScoreCandidatePayload; item: DailyRecommendItem }> = [];
+  rawEntries.forEach(({ song, lxItem, task, rank }, idx) => {
+    const releaseTs = releaseTsList[idx] ?? 0;
+    collected.push({
+      candidate: {
+        song_name: song.title,
+        singer: song.artist,
+        album: song.album || '',
+        duration_ms: song.duration || 0,
+        cover_url: song.coverUrl || '',
+        source: task.plugin.format === 'lx' ? (song.platform || task.lxSource || '') : task.plugin.id,
+        source_id: song.platformId || song.id,
+        strategy_id: task.strategy.id,
+        rank,
+        weight: task.strategy.weight,
+        ...(releaseTs > 0 ? { release_ts: releaseTs } : {}),
+      },
+      item: {
+        song,
+        reason: task.strategy.reason,
+        strategyId: task.strategy.id,
+        pluginName: task.plugin.name,
+        lxItem,
+      },
+    });
+  });
 
   cloudItems.forEach((item, rank) => {
     collected.push({

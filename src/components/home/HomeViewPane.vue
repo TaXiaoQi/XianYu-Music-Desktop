@@ -81,6 +81,7 @@ const emitEvent = defineEmits<HomePaneEmits>();
 const DISCOVER_PAGES = new Set([
     "statistics",
     "leaderboard",
+    "guessLike",
     "dailyRecommend",
     "recommendedSheets",
     "topLists",

@@ -15,7 +15,7 @@ const MasterPanel = defineAsyncComponent(
 
 type ArtistTabKey = "songs" | "albums" | "details";
 type DiscoverTabKey =
-    "statistics" | "leaderboard" | "dailyRecommend" | "recommendedSheets" | "topLists";
+    "statistics" | "leaderboard" | "guessLike" | "dailyRecommend" | "recommendedSheets" | "topLists";
 
 interface ArtistAlbumItem {
     key: string;
@@ -66,6 +66,7 @@ const emitEvent = defineEmits<HomePanelEmits>();
 const DISCOVER_PAGES: readonly string[] = [
     "statistics",
     "leaderboard",
+    "guessLike",
     "dailyRecommend",
     "recommendedSheets",
     "topLists",

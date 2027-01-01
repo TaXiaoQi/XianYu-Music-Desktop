@@ -91,6 +91,7 @@ CDImage/
 # --- Local Agent Configurations --- 
 .agents/
 AGENTS.md
+CLAUDE.md
 
 # --- NarraFork 计划/临时文件 ---
 .narrafork/

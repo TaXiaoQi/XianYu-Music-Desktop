@@ -123,6 +123,44 @@ import type {
   WindowMaterialCapabilities,
 } from './contractsWindow';
 
+export interface StorageCategoryInfoData {
+  id: string;
+  group: string;
+  kind: string;
+  clearable: boolean;
+  includeInClearAll: boolean;
+  bytes: number;
+  files: number;
+}
+
+export interface StorageReportData {
+  categories: StorageCategoryInfoData[];
+  totalBytes: number;
+  clearableBytes: number;
+}
+
+export interface StorageCategoryClearResult {
+  id: string;
+  ok: boolean;
+  error: string | null;
+  freedBytes: number;
+  deletedFiles: number;
+  failedFiles: number;
+}
+
+export interface StorageClearAllResult {
+  items: StorageCategoryClearResult[];
+  freedBytes: number;
+  deletedFiles: number;
+  failedFiles: number;
+}
+
+export interface StorageVacuumResult {
+  beforeBytes: number;
+  afterBytes: number;
+  savedBytes: number;
+}
+
 export interface TauriCommandMap {
   set_sleep_timer: { payload: { seconds: number; action: SleepTimerAction }; response: SleepTimerSnapshot };
   clear_sleep_timer: { payload: undefined; response: void };
@@ -1307,4 +1345,17 @@ export interface TauriCommandMap {
   };
   plugin_host_editor_states: { payload: undefined; response: PluginHostEditorStateEntry[] };
   plugin_host_take_process_error: { payload: undefined; response: string | null };
+  // ============ 存储空间分类管理（共享 Core storage_manager） ============
+  storage_report: { payload: undefined; response: StorageReportData };
+  clear_storage_category: {
+    payload: { categoryId: string };
+    response: StorageCategoryClearResult;
+  };
+  clear_all_storage_caches: { payload: undefined; response: StorageClearAllResult };
+  vacuum_library_db: { payload: undefined; response: StorageVacuumResult };
+  recommend_extract_release_ts_batch: { payload: { itemsJson: string }; response: string };
+  recommend_pick_guess_match_index: {
+    payload: { targetTitle: string; targetSinger: string; candidatesJson: string };
+    response: number;
+  };
 }

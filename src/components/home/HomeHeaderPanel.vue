@@ -246,7 +246,7 @@ const handleUpdateFromSource = async () => {
   />
 
   <LocalMusicHeader 
-    v-else-if="!['statistics', 'leaderboard', 'artist', 'album', 'dailyRecommend', 'recommendedSheets', 'topLists'].includes(localViewMode)"
+    v-else-if="!['statistics', 'leaderboard', 'guessLike', 'artist', 'album', 'dailyRecommend', 'recommendedSheets', 'topLists'].includes(localViewMode)"
     v-model:isBatchMode="isBatchModeModel" 
     :selectedCount="selectedCount" 
     :totalSongCount="localSongList.length"

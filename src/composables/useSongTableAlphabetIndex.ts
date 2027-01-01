@@ -29,6 +29,7 @@ const TOP_BUTTON_VIEW_MODES = new Set([
     "album",
     "favorites",
     "recent",
+    "guessLike",
     "dailyRecommend",
 ]);
 const SCROLL_NAV_ROUTES = new Set([

@@ -73,6 +73,30 @@ export const dynamicEnglishTranslations: Array<{
   replace: (...matches: string[]) => string;
 }> = [
   {
+    pattern: /^已释放\s*(.+?)\s*空间$/,
+    replace: (_m, size) => `Freed ${size}`,
+  },
+  {
+    pattern: /^数据库压缩完成，节省\s*(.+)$/,
+    replace: (_m, size) => `Database compacted; saved ${size}`,
+  },
+  {
+    pattern: /^数据库压缩失败[:：]\s*(.+)$/,
+    replace: (_m, err) => `Database compaction failed: ${err}`,
+  },
+  {
+    pattern: /^操作失败[:：]\s*(.+)$/,
+    replace: (_m, err) => `Operation failed: ${err}`,
+  },
+  {
+    pattern: /^预计释放\s*(.+?)。不会删除本地歌曲文件、歌单或数据库本体。$/,
+    replace: (_m, size) => `Frees about ${size}. Local song files, playlists, and the database itself will not be deleted.`,
+  },
+  {
+    pattern: /^将清理全部可安全清理的缓存（约\s*(.+?)）并重置封面索引。不会删除本地歌曲文件、歌单或数据库。$/,
+    replace: (_m, size) => `Clears all safe caches (about ${size}) and resets the cover index. Local song files, playlists, and the database will not be deleted.`,
+  },
+  {
     pattern: /^已本地化\s*(\d+)\s*个远程插件$/,
     replace: (_m, count) => `Localized ${count} remote plugins`,
   },

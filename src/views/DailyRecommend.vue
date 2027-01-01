@@ -167,13 +167,9 @@ import {
   trackDailyRecommendExposure,
 } from '../services/domain/dailyRecommendEvents';
 import { getStoredPlugins, pluginsVersion } from '../services/domain/pluginEngine';
-import { extractDurationMs } from '../services/domain/pluginResultMappers';
 import { fetchWyTrackMetaByIds } from '../services/domain/playlistImport';
-import { parseIntervalToSeconds } from '../services/domain/remoteSong';
-import { CloudFile } from '../services/cloud/cloudTypes';
-import { cloudFileToSong } from '../features/library/cloudFolderTree';
-import type { PluginSearchResult, PluginSource, Song } from '../types';
-import { asRawRecord } from '../services/domain/pluginRawData';
+import { recommendItemToSong } from '../services/domain/recommendItemToSong';
+import type { PluginSource, Song } from '../types';
 import { errorMessageText } from '../utils/errorMessage';
 
 const SongTable = defineAsyncComponent(() => import('../components/song-list/SongTable.vue'));
@@ -367,131 +363,7 @@ watch(items, () => {
 
 // ==================== 列表数据 ====================
 
-function recommendItemToSong(item: DailyRecommendItem): Song {
-  // 本地库条目：按路径查回库内完整 Song（本地歌播放/收藏/上下文菜单全兼容）
-  if (item.localPath) {
-    const stored = libraryStore.getSongByPath(item.localPath);
-    if (stored) return stored as Song;
-    // 歌曲可能已被移出曲库：构造最小 Song 壳保底展示
-    const s = item.song;
-    const artistNames = s.artist
-      ? s.artist.split(/[、,/&]/).filter(Boolean).map(t => t.trim())
-      : ['未知歌手'];
-    const album = s.album || '未知专辑';
-    return {
-      name: s.title,
-      title: s.title,
-      path: item.localPath,
-      artist: s.artist || '未知歌手',
-      artist_names: artistNames,
-      effective_artist_names: artistNames,
-      album,
-      album_artist: s.artist || '未知歌手',
-      album_key: `${album}-${s.artist || '未知歌手'}`,
-      is_various_artists_album: false,
-      collapse_artist_credits: false,
-      duration: Math.floor((s.duration || 0) / 1000),
-      cover_thumb_path: s.coverUrl || '',
-      source_type: 'local',
-      rawData: s,
-    };
-  }
-
-  // 网盘条目：解析 cloudCtx 载荷构造 cloud:// Song（与网盘浏览页 cloudFileToSong 同链路）
-  const cloud = item.cloudCtx;
-  if (cloud?.fileJson) {
-    try {
-      const file = CloudFile.fromJson(JSON.parse(cloud.fileJson));
-      if (file.id) {
-        return cloudFileToSong(file, cloud.providerId, cloud.providerName, cloud.accountId);
-      }
-    } catch {
-      /* 载荷损坏时回落插件占位展示 */
-    }
-  }
-
-  // lx 源条目：与搜索页 lxResultToSong 同构，播放走 lx:// 解析链路
-  const lx = item.lxItem;
-  if (lx?.songmid && lx.source) {
-    const artistNames = lx.singer
-      ? lx.singer.split(/[、,/&]/).filter(Boolean).map(s => s.trim())
-      : ['未知歌手'];
-    const album = lx.albumName || '未知专辑';
-    const songPath = `lx://${lx.source}/${lx.songmid}`;
-    return {
-      name: lx.name,
-      title: lx.name,
-      path: songPath,
-      artist: lx.singer || '未知歌手',
-      artist_names: artistNames,
-      effective_artist_names: artistNames,
-      album,
-      album_artist: lx.singer || '未知歌手',
-      album_key: `${album}-${lx.singer || '未知歌手'}`,
-      is_various_artists_album: false,
-      collapse_artist_credits: false,
-      duration: Math.floor(parseIntervalToSeconds(lx.interval)),
-      cover_thumb_path: lx.img || '',
-      source_type: 'remote',
-      remote_source_id: songPath,
-      _hash: lx.hash,
-      _types: lx._types,
-      _copyrightId: lx.copyrightId,
-      _songmid: lx.songmid,
-      _source: lx.source,
-      _songId: lx.songId,
-      _strMediaMid: lx.strMediaMid,
-      _albumMid: lx.albumMid,
-      _albumId: lx.albumId,
-      rawData: lx,
-    };
-  }
-
-  const result: PluginSearchResult = item.song;
-  const artistNames = result.artist
-    ? result.artist.split(/[、,/&]/).filter(Boolean).map(s => s.trim())
-    : ['未知歌手'];
-
-  let album = result.album || '';
-  if (!album) {
-    const raw = asRawRecord(result.rawData);
-    if (raw) {
-      const al = asRawRecord(raw.al);
-      const rawAlbum = asRawRecord(raw.album);
-      album = (typeof al?.name === 'string' ? al.name : '')
-        || (typeof rawAlbum?.name === 'string' ? rawAlbum.name : '')
-        || (typeof raw.albumName === 'string' ? raw.albumName : '')
-        || '';
-    }
-  }
-  album = album || '未知专辑';
-
-  let durationMs = result.duration || 0;
-  if ((!durationMs || durationMs <= 0) && result.rawData) {
-    durationMs = extractDurationMs(result.rawData);
-  }
-
-  return {
-    name: result.title,
-    title: result.title,
-    path: `plugin://${result.platform}/${result.id}`,
-    artist: result.artist || '未知歌手',
-    artist_names: artistNames,
-    effective_artist_names: artistNames,
-    album,
-    album_artist: result.artist || '未知歌手',
-    album_key: `${album}-${result.artist || '未知歌手'}`,
-    is_various_artists_album: false,
-    collapse_artist_credits: false,
-    duration: Math.floor((durationMs || 0) / 1000),
-    cover_thumb_path: result.coverUrl || '',
-    source_type: 'plugin',
-    remote_source_id: `plugin://${result.platform}/${result.id}`,
-    rawData: result,
-  };
-}
-
-const songList = computed<Song[]>(() => items.value.map(recommendItemToSong));
+const songList = computed<Song[]>(() => items.value.map(item => recommendItemToSong(item, path => libraryStore.getSongByPath(path) ?? undefined)));
 
 const songReasons = computed(() => {
   const map = new Map<string, string>();

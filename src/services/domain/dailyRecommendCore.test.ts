@@ -27,6 +27,19 @@ vi.mock('./pluginEngine', () => ({
   pluginGetMusicInfo: (..._args: unknown[]) => pluginGetMusicInfoMock(),
 }));
 
+vi.mock('../tauri/recommendRulesApi', () => ({
+  recommendRulesApi: {
+    extractReleaseTsBatch: vi.fn(async (items: Array<Record<string, unknown>>) =>
+      items.map((it) => {
+        const v = (it.publishTime ?? it.releaseDate ?? it.year);
+        if (typeof v === 'number') return v > 100_000_000_000 ? Math.floor(v / 1000) : (v >= 1900 && v <= 2100 ? Math.floor(Date.UTC(v, 0, 1) / 1000) : v);
+        if (typeof v === 'string') return Math.floor(Date.parse(v) / 1000) || 0;
+        return 0;
+      })),
+    pickGuessMatchIndex: vi.fn(async () => -1),
+  },
+}));
+
 vi.mock('./lxMusicSdkSearch', () => ({
   lxSearch: (..._args: unknown[]) => lxSearchMock(),
 }));
@@ -321,14 +334,19 @@ describe('dailyRecommend server-scored pipeline', () => {
   });
 });
 
-describe('extractReleaseTsSeconds', () => {
-  it('parses millisecond/second timestamps, date strings and year fallbacks', async () => {
-    const { extractReleaseTsSeconds } = await import('./dailyRecommendCore');
-    expect(extractReleaseTsSeconds({ publishTime: 1765000000000 })).toBe(1765000000);
-    expect(extractReleaseTsSeconds({ releaseDate: '2026-12-01' })).toBe(Math.floor(Date.UTC(2026, 11, 1) / 1000));
-    expect(extractReleaseTsSeconds({ year: 2025 })).toBe(Math.floor(Date.UTC(2025, 0, 1) / 1000));
-    expect(extractReleaseTsSeconds({})).toBe(0);
-    expect(extractReleaseTsSeconds(undefined)).toBe(0);
+describe('extractReleaseTsBatchSeconds bridge', () => {
+  it('delegates raw batch to Core bridge and returns timestamp array per input entry', async () => {
+    const { extractReleaseTsBatchSeconds } = await import('./dailyRecommendCore');
+    const song = (title: string, rawData: Record<string, unknown>) => ({
+      id: title, title, artist: 'a', album: '', coverUrl: '', duration: 200000,
+      platform: 'test', platformId: title, pluginId: 'p', rawData,
+    });
+    const result = await extractReleaseTsBatchSeconds([
+      { song: song('s1', { publishTime: 1765000000000 }) },
+      { song: song('s2', { releaseDate: '2026-12-01' }) },
+    ]);
+    expect(result).toEqual([1765000000, Math.floor(Date.UTC(2026, 11, 1) / 1000)]);
   });
 });
+
 

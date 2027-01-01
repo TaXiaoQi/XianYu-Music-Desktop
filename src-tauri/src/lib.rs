@@ -14,6 +14,8 @@ mod host_crypto; mod install_language; mod music; mod netproxy;
 mod player; mod plugin_host; mod plugins; mod power; mod process_priority;
 mod leaderboard; mod recognize; mod remote; mod security; mod settings_kv; mod skin_image;
 mod path_queries;
+mod storage_commands;
+mod recommend_rules_commands;
 mod sleep_timer; mod statistics; mod system_audio; mod system_fonts;
 mod system_info; mod taskbar; mod toolbox; mod tray_capture; mod tray_daemon; mod webview_settings;
 mod window_boundary; mod window_foreground; mod window_fullscreen; mod window_material; mod window_theme;
@@ -712,6 +714,12 @@ pub fn run() {
             set_auth_api_secret,
             get_auth_api_secret,
             clear_cover_cache,
+            storage_commands::storage_report,
+            storage_commands::clear_storage_category,
+            storage_commands::clear_all_storage_caches,
+            storage_commands::vacuum_library_db,
+            recommend_rules_commands::recommend_extract_release_ts_batch,
+            recommend_rules_commands::recommend_pick_guess_match_index,
             read_lyrics_file,
             parse_lyrics_text, // 歌词解析命令
             get_song_lyrics_payload,

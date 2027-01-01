@@ -394,6 +394,12 @@ commands.allow = [
   "load_cloud_meta_index",
   "get_system_info",
   "get_machine_id",
+  "storage_report",
+  "clear_storage_category",
+  "clear_all_storage_caches",
+  "vacuum_library_db",
+  "recommend_extract_release_ts_batch",
+  "recommend_pick_guess_match_index",
 ]
 
 # 辅助窗口（桌面歌词、迷你播放器、托盘菜单、任务栏播控、音量弹窗）专用命令集。
