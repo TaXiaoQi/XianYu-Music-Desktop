@@ -13,6 +13,7 @@ import type { SyncResult } from '../playlistSync';
 import type { ToastKind } from './toastKind';
 import { buildLibraryMatchIndex, resolveLocalPath } from './libraryMatch';
 import { errorText } from '../../tauri/invoke';
+import type { SyncV3SyncResult } from './syncV3Client';
 
 // ==================== 端口（由 UI 层注入 store 实例与状态） ====================
 
@@ -45,6 +46,8 @@ export interface FavoritesSyncFlowDeps {
   setLastTime(time: number): void;
   log(msg: string, ...args: unknown[]): void;
   logError(msg: string, ...args: unknown[]): void;
+  /** Sync V3 委托（常规同步走增量引擎；手动覆盖由 runtime.overwrite* 承担） */
+  runV3Sync?(options?: { mode?: 'sync' | 'pull' | 'push'; force?: boolean }): Promise<SyncV3SyncResult | null>;
 }
 
 // ==================== 流程（业务决策与 IO，UI 状态经端口写入） ====================
@@ -59,10 +62,7 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       .filter((song): song is Song => !!song);
   }
 
-  async function uploadFavoritesOnly(options?: { overwrite?: boolean; silent?: boolean }): Promise<void> {
-    // 覆盖上传（手动「同步至服务器」）：本地收藏全集即云端目标状态，
-    // 忽略「仅保留本地」墓碑，清掉墓碑缓存；自动同步不带 options，仍走合并
-    const overwrite = options?.overwrite === true;
+  async function uploadFavoritesOnly(options?: { silent?: boolean }): Promise<void> {
     // 静默模式（自动同步）：抑制结果 toast，避免每个同步周期打扰用户
     const notify = (msg: string, kind: ToastKind) => { if (!options?.silent) deps.notify(msg, kind); };
     deps.log('========== uploadFavoritesOnly 开始 ==========');
@@ -86,6 +86,29 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       return;
     }
 
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在上传收藏到云端...');
+      try {
+        const result = await deps.runV3Sync({ mode: 'push' });
+        deps.setLastTime(Date.now());
+        deps.setLastResult({
+          uploadedPlaylists: 0, downloadedPlaylists: 0,
+          uploadedSongs: result?.pushed ?? 0, downloadedSongs: 0, errors: [],
+        });
+        deps.log(`uploadFavoritesOnly(V3) 完成: pushed=${result?.pushed ?? 0}`);
+        notify((result?.pushed ?? 0) > 0 ? '收藏已同步到云端' : '收藏已是最新', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`uploadFavoritesOnly(V3) 异常: ${msg}`, error);
+        notify(`收藏上传失败：${msg}`, 'error');
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
+      return;
+    }
+
     deps.setSyncing(true);
     deps.onProgress('正在上传收藏到云端...');
 
@@ -96,27 +119,9 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
         notify('未获取到弦予号', 'error');
         return;
       }
-      if (songs.length === 0 && !overwrite) {
+      if (songs.length === 0) {
         deps.log('uploadFavoritesOnly: 本地收藏为空，跳过上传');
         notify('本地收藏为空，跳过上传', 'info');
-        return;
-      }
-      if (overwrite) {
-        // 覆盖上传：本地收藏全集（可为空，空即清空云端收藏）替换云端
-        removeLocalOnlyPaths(Array.from(getLocalOnlyPaths()));
-        removeCloudKeepPaths(Array.from(getCloudKeepPaths()));
-        const result = await uploadFavorites(ciyuanxiId, songs, { merge: false });
-        persistSyncedFavoritePaths(songs.map(s => s.path));
-        deps.setLastTime(Date.now());
-        deps.setLastResult({
-          uploadedPlaylists: 0,
-          downloadedPlaylists: 0,
-          uploadedSongs: result.song_count,
-          downloadedSongs: 0,
-          errors: [],
-        });
-        deps.log(`uploadFavoritesOnly(overwrite) 完成: uploaded=${result.song_count}`);
-        notify(`已覆盖上传 ${result.song_count} 首收藏歌曲`, 'success');
         return;
       }
       const localOnly = getLocalOnlyPaths();
@@ -149,10 +154,7 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
     }
   }
 
-  async function downloadFavoritesOnly(options?: { overwrite?: boolean; silent?: boolean }): Promise<void> {
-    // 覆盖下载（手动「更新至本地」）：云端收藏全集替换本地，不应用删除账本与墓碑；
-    // 云端为空时结果即本地清空。自动同步不带 options，仍走合并
-    const overwrite = options?.overwrite === true;
+  async function downloadFavoritesOnly(options?: { silent?: boolean }): Promise<void> {
     const notify = (msg: string, kind: ToastKind) => { if (!options?.silent) deps.notify(msg, kind); };
     deps.log('========== downloadFavoritesOnly 开始 ==========');
     // syncFavorites 串行编排内部调用时已持有互斥并完成登录检查，重入放行（此前自锁导致收藏永远同步不了）
@@ -169,6 +171,29 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       }
     }
 
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在从云端下载收藏...');
+      try {
+        const result = await deps.runV3Sync({ mode: 'pull' });
+        deps.setLastTime(Date.now());
+        deps.setLastResult({
+          uploadedPlaylists: 0, downloadedPlaylists: 0,
+          uploadedSongs: 0, downloadedSongs: result?.pulled ?? 0, errors: [],
+        });
+        deps.log(`downloadFavoritesOnly(V3) 完成: pulled=${result?.pulled ?? 0}`);
+        notify((result?.pulled ?? 0) > 0 ? '收藏已从云端更新' : '收藏已是最新', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`downloadFavoritesOnly(V3) 异常: ${msg}`, error);
+        notify(`收藏下载失败：${msg}`, 'error');
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
+      return;
+    }
+
     deps.setSyncing(true);
     deps.onProgress('正在从云端下载收藏...');
 
@@ -183,8 +208,7 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
       // 云端删除广播裁剪：其他端「删除全部/删除云端」的收藏真删本地；
       // 「仅保留本地」墓碑中的路径是本机故意留下的，跳过。同时从已同步
       // 集合移除，避免下次上传把删除重推导一遍。
-      // （覆盖下载不裁剪：云端收藏即本地目标状态，账本无意义）
-      if (!overwrite && deletedPaths.length > 0) {
+      if (deletedPaths.length > 0) {
         const localOnly = getLocalOnlyPaths();
         const victims = deletedPaths.filter(p => !localOnly.has(p));
         if (victims.length > 0) {
@@ -205,39 +229,6 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
         const resolved = resolveLocalPath(matchIndex, song);
         return resolved === song.path ? song : { ...song, path: resolved };
       });
-
-      if (overwrite) {
-        // 覆盖下载：云端收藏全集替换本地，墓碑缓存一并清空
-        removeLocalOnlyPaths(Array.from(getLocalOnlyPaths()));
-        removeCloudKeepPaths(Array.from(getCloudKeepPaths()));
-        const lookup = library.songLookup;
-        const metaMap: Record<string, Song> = {};
-        const extraSongs: Song[] = [];
-        for (const song of matchedList) {
-          if (!lookup.has(song.path)) {
-            metaMap[song.path] = song;
-            extraSongs.push(song);
-          }
-        }
-        collections.setFavoritePaths(matchedList.map(s => s.path));
-        collections.setFavoriteSongMetaMap(metaMap);
-        // 不在曲库的在线收藏需补挂进曲库索引，否则收藏页按索引解析时会被全部过滤显示 0 首。
-        if (extraSongs.length > 0) {
-          library.setExtraSongs(extraSongs);
-        }
-        persistSyncedFavoritePaths(matchedList.map(s => s.path));
-        deps.setLastTime(Date.now());
-        deps.setLastResult({
-          uploadedPlaylists: 0,
-          downloadedPlaylists: 0,
-          uploadedSongs: 0,
-          downloadedSongs: matchedList.length,
-          errors: [],
-        });
-        deps.log(`downloadFavoritesOnly(overwrite) 完成: total=${matchedList.length}, cloud=${offlineList.length}`);
-        notify(matchedList.length > 0 ? `已覆盖下载 ${matchedList.length} 首收藏歌曲` : '云端暂无收藏，本地收藏已清空', 'success');
-        return;
-      }
 
       const cloudKeep = getCloudKeepPaths();
       const lookup = library.songLookup;
@@ -297,6 +288,29 @@ export function createFavoritesSyncFlow(deps: FavoritesSyncFlowDeps) {
     if (!deps.canSync()) {
       // 其他域同步中（互斥）：静默跳过，避免误报「未登录」
       deps.log('syncFavorites: 其他同步进行中，跳过本次');
+      return;
+    }
+
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在增量同步收藏...');
+      try {
+        const result = await deps.runV3Sync({ mode: 'sync' });
+        deps.setLastTime(Date.now());
+        deps.setLastResult({
+          uploadedPlaylists: 0, downloadedPlaylists: 0,
+          uploadedSongs: result?.pushed ?? 0, downloadedSongs: result?.pulled ?? 0, errors: [],
+        });
+        deps.log(`syncFavorites(V3) 完成: pushed=${result?.pushed ?? 0}, pulled=${result?.pulled ?? 0}`);
+        if (!options?.silent) deps.notify('收藏同步完成', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`syncFavorites(V3) 异常: ${msg}`, error);
+        if (!options?.silent) deps.notify(`收藏同步失败：${msg}`, 'error');
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
       return;
     }
 

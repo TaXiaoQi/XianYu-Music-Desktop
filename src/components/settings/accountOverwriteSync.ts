@@ -180,28 +180,28 @@ export function useAccountOverwriteSync(playlistSync: PlaylistSync) {
     if (!action) return;
     switch (action) {
       case 'playlist-upload':
-        void playlistSync.uploadOnly({ overwrite: true });
+        void playlistSync.overwriteUpload(['playlists', 'playlist_songs']);
         break;
       case 'playlist-download':
-        void playlistSync.downloadOnly({ overwrite: true });
+        void playlistSync.overwriteDownload(['playlists', 'playlist_songs']);
         break;
       case 'plugin-upload':
-        void playlistSync.uploadPluginsOnly({ overwrite: true });
+        void playlistSync.overwriteUpload(['plugins', 'subscriptions']);
         break;
       case 'plugin-download':
-        void playlistSync.downloadPluginsOnly({ overwrite: true });
+        void playlistSync.overwriteDownload(['plugins', 'subscriptions']);
         break;
       case 'settings-upload':
-        void playlistSync.uploadSettingsOnly();
+        void playlistSync.overwriteUpload(['settings']);
         break;
       case 'settings-download':
-        void playlistSync.downloadSettingsOnly();
+        void playlistSync.overwriteDownload(['settings']);
         break;
       case 'favorites-upload':
-        void playlistSync.uploadFavoritesOnly({ overwrite: true });
+        void playlistSync.overwriteUpload(['favorites']);
         break;
       case 'favorites-download':
-        void playlistSync.downloadFavoritesOnly({ overwrite: true });
+        void playlistSync.overwriteDownload(['favorites']);
         break;
     }
   }

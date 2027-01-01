@@ -17,16 +17,13 @@ import {
     mergeSubscriptionsFromCloud,
     removeSubscriptionsByUrls,
     removePluginSource,
-    addPluginSource,
 } from "./pluginEngineStore";
 import {
     setSyncedPluginIds,
     addSyncedPluginIds,
     removeSyncedPluginIds,
-    getSyncedPluginIds,
     getDownloadSkipIds,
     getUploadSkipIds,
-    clearPluginSyncTombstones,
     getUploadedScriptHashes,
     recordUploadedScriptHashes,
 } from "./pluginSyncState";
@@ -46,8 +43,7 @@ function pluginHasHttpSource(plugin: PluginSource): boolean {
 }
 /** 测试钩子：桌面实现被 Core fixture（fixtures/core/sync_fingerprint.json）锁死 */
 export { pluginHasHttpSource };
-/** 从源链接拉取脚本：先走浏览器 fetch，失败回退带 UA 的 Tauri 通道（蓝奏云等） */
-async function fetchScriptFromUrl(url: string): Promise<string> {
+export async function fetchScriptFromUrl(url: string): Promise<string> {
     try {
         const resp = await fetchWithTimeout(url, 10000);
         if (resp.ok) return await resp.text();
@@ -89,7 +85,7 @@ async function contentHash(
 }
 /** 测试钩子：桌面实现被 Core fixture（fixtures/core/sync_fingerprint.json）锁死 */
 export { contentHash };
-function encodeBase64(str: string): string {
+export function encodeBase64(str: string): string {
     try {
         const bytes = new TextEncoder().encode(str);
         let binary = "";
@@ -104,7 +100,7 @@ function encodeBase64(str: string): string {
             .join("");
     }
 }
-function decodeBase64(b64: string): string {
+export function decodeBase64(b64: string): string {
     try {
         const reversed = b64.split("").reverse().join("");
         const binary = atob(reversed);
@@ -154,7 +150,7 @@ async function userVarKeyFor(ciyuanxiId: string): Promise<CryptoKey> {
     );
 }
 
-async function encryptUserVars(
+export async function encryptUserVars(
     ciyuanxiId: string,
     values: Record<string, string>,
 ): Promise<EncryptedUserVars> {
@@ -169,7 +165,7 @@ async function encryptUserVars(
     );
     return { iv: b64FromBytes(iv), data: b64FromBytes(ct) };
 }
-async function decryptUserVars(
+export async function decryptUserVars(
     ciyuanxiId: string,
     enc: EncryptedUserVars,
 ): Promise<Record<string, string> | undefined> {
@@ -238,13 +234,9 @@ function abortGuard(signal: AbortSignal | undefined, where: string): boolean {
 }
 
 export async function uploadPlugins(
-    options?: { overwrite?: boolean },
     onStep?: PluginSyncStepCallback,
     signal?: AbortSignal,
 ): Promise<PluginSyncResult> {
-    // 覆盖上传（手动「同步至服务器」）：本地用户插件全集即云端目标状态，
-    // 先清掉云端多出的插件/订阅再全量上传；自动同步不带 options，仍走合并
-    const overwrite = options?.overwrite === true;
     const result: PluginSyncResult = {
         uploadedPlugins: 0,
         downloadedPlugins: 0,
@@ -261,167 +253,19 @@ export async function uploadPlugins(
     await loadPlugins();
     const plugins = getStoredPlugins();
     const userPlugins = plugins.filter((p) => !p.isBuiltin);
-    // 覆盖上传：忽略「仅保留本地」墓碑，全部用户插件参与上传
-    const toUpload = overwrite
-        ? userPlugins
-        : userPlugins.filter((p) => !getUploadSkipIds().has(p.id));
-    if (!overwrite) {
-        const uploadSkip = getUploadSkipIds();
-        for (const skipped of userPlugins) {
-            if (uploadSkip.has(skipped.id)) {
-                logSync(
-                    `uploadPlugins: 跳过 "${skipped.name}" - 处于仅保留本地墓碑中`,
-                );
-            }
+    const uploadSkip = getUploadSkipIds();
+    const toUpload = userPlugins.filter((p) => !uploadSkip.has(p.id));
+    for (const skipped of userPlugins) {
+        if (uploadSkip.has(skipped.id)) {
+            logSync(
+                `uploadPlugins: 跳过 "${skipped.name}" - 处于仅保留本地墓碑中`,
+            );
         }
     }
     const subscriptions = getSubscriptions();
     logSync(
         `uploadPlugins: 本地用户插件 ${userPlugins.length} 个, 订阅 ${subscriptions.length} 个`,
     );
-    if (overwrite) {
-        // 批量覆盖上传：一次 plugin_sync_upload_batch 把云端替换为本地全集
-        //（多余项删除广播由服务端处理），取代「清理 + N 次 upload_one」。
-        // 任一脚本读不出来或批量请求失败 → 回退旧两步流程，保证可用性
-        const items: PluginSyncItem[] = [];
-        const batchHashes: Record<string, string> = {};
-        let readFailed = false;
-        for (const plugin of toUpload) {
-            // 链接型插件只同步链接元数据；仅本地文件导入的插件同步脚本本体
-            const isLinkOnly = pluginHasHttpSource(plugin);
-            let script = "";
-            if (!isLinkOnly) {
-                script = (await getPluginScript(plugin.id)) || "";
-                if (!script) {
-                    logSync(`uploadPlugins: 跳过 "${plugin.name}" - 无法获取脚本`);
-                    result.errors.push(`插件 "${plugin.name}" 脚本读取失败，已跳过`);
-                    readFailed = true;
-                    continue;
-                }
-                batchHashes[plugin.id] = await contentHash(
-                    script,
-                    getPluginUserVariableValues(plugin.id),
-                );
-            } else {
-                logSync(
-                    `uploadPlugins(overwrite): "${plugin.name}" 为链接型插件，仅同步链接元数据`,
-                );
-            }
-            const syncItem: PluginSyncItem = {
-                ...plugin,
-                script: isLinkOnly ? "" : encodeBase64(script),
-                scriptEncoded: !isLinkOnly,
-            };
-            const userVars = getPluginUserVariableValues(plugin.id);
-            if (Object.keys(userVars).length > 0) {
-                try {
-                    syncItem.userVariablesEncrypted = await encryptUserVars(
-                        ciyuanxiId,
-                        userVars,
-                    );
-                } catch (e) {
-                    const msg = errorText(e);
-                    logSyncError(
-                        `uploadPlugins: 插件 "${plugin.name}" 用户变量加密失败:`,
-                        msg,
-                    );
-                    result.errors.push(
-                        `插件 "${plugin.name}" 用户变量加密失败，变量未同步`,
-                    );
-                }
-            }
-            items.push(syncItem);
-        }
-        if (toUpload.length > 0 && items.length === 0) {
-            // 全部脚本读不出来：中止覆盖（避免把云端清成空集）
-            logSyncError("uploadPlugins(overwrite): 全部插件脚本读取失败，已中止");
-            result.errors.push("全部插件脚本读取失败，覆盖上传已中止");
-            return result;
-        }
-        if (!readFailed && !abortGuard(signal, "uploadPlugins")) {
-            try {
-                logSync(
-                    `uploadPlugins(overwrite): 批量上传 ${items.length} 个插件、${subscriptions.length} 个订阅`,
-                );
-                const data = await signedRequest<{
-                    plugin_count: number;
-                    subscription_count: number;
-                }>(
-                    "plugin_sync_upload_batch",
-                    {
-                        user_id: ciyuanxiId,
-                        plugins: items,
-                        subscriptions,
-                    },
-                    {
-                        fetchTimeoutMs: 115_000,
-                        timeoutMs: 120_000,
-                    },
-                );
-                result.uploadedPlugins = items.length;
-                setSyncedPluginIds(items.map((i) => i.id));
-                recordUploadedScriptHashes(batchHashes);
-                logSync(
-                    `uploadPlugins(overwrite): 批量上传成功 (云端共 ${data.plugin_count ?? items.length} 个插件)`,
-                );
-                return result;
-            } catch (e) {
-                const msg = errorText(e);
-                logSyncError(
-                    "uploadPlugins(overwrite): 批量上传失败，回退逐个上传:",
-                    msg,
-                );
-                result.errors.push(`批量上传失败，已回退逐个上传: ${msg}`);
-            }
-        }
-        // 回退路径：走下方旧两步流程（清理云端多余项 + 逐个上传）
-        try {
-            const cloud = await signedRequest<PluginSyncDownloadData>(
-                "plugin_sync_download",
-                { user_id: ciyuanxiId },
-                { fetchTimeoutMs: 55_000, timeoutMs: 60_000 },
-            );
-            const localIds = new Set(userPlugins.map((p) => p.id));
-            const cloudOnlyIds = (cloud?.plugins ?? [])
-                .map((p) => p.id)
-                .filter((id) => !localIds.has(id));
-            const localSubUrls = new Set(subscriptions.map((s) => s.url));
-            const cloudOnlySubUrls = (cloud?.subscriptions ?? [])
-                .map((s) => s.url)
-                .filter((u) => !localSubUrls.has(u));
-            let cleanupOk = true;
-            if (cloudOnlyIds.length > 0) {
-                const ok = await deleteCloudPlugins(cloudOnlyIds);
-                logSync(
-                    `uploadPlugins(overwrite): 清理云端多余插件 ${cloudOnlyIds.length} 个, 成功=${ok}`,
-                );
-                if (!ok) {
-                    result.errors.push(
-                        `云端多余插件清理失败（${cloudOnlyIds.length} 个）`,
-                    );
-                    cleanupOk = false;
-                }
-            }
-            if (cloudOnlySubUrls.length > 0) {
-                const ok = await deleteCloudSubscriptions(cloudOnlySubUrls);
-                logSync(
-                    `uploadPlugins(overwrite): 清理云端多余订阅 ${cloudOnlySubUrls.length} 个, 成功=${ok}`,
-                );
-                if (!ok) {
-                    result.errors.push(
-                        `云端多余订阅清理失败（${cloudOnlySubUrls.length} 个）`,
-                    );
-                    cleanupOk = false;
-                }
-            }
-            if (!cleanupOk) return result;
-        } catch (e) {
-            const msg = errorText(e);
-            logSyncError("uploadPlugins(overwrite): 云端清理失败:", msg);
-            result.errors.push(`覆盖上传云端清理失败: ${msg}`);
-            return result;
-        }
-    }
     if (toUpload.length === 0) {
         if (subscriptions.length > 0) {
             try {
@@ -582,13 +426,9 @@ function trimCloudDeletedPlugins(
 }
 
 export async function downloadPlugins(
-    options?: { overwrite?: boolean },
     onStep?: PluginSyncStepCallback,
     signal?: AbortSignal,
 ): Promise<PluginSyncResult> {
-    // 覆盖下载（手动「更新至本地」）：清空本地用户插件与订阅后按云端快照重装，
-    // 不应用墓碑/删除账本；云端为空时结果即本地清空
-    const overwrite = options?.overwrite === true;
     const result: PluginSyncResult = {
         uploadedPlugins: 0,
         downloadedPlugins: 0,
@@ -602,8 +442,6 @@ export async function downloadPlugins(
         result.errors.push("未登录或未获取到弦予号");
         return result;
     }
-    // 覆盖下载的事务回滚（缓存写回）：取消中断或清空后异常时整体回滚到覆盖前
-    let overwriteRollback: (() => Promise<void>) | null = null;
     logSync("downloadPlugins: 开始从云端下载插件");
     try {
         const downloadData = await signedRequest<PluginSyncDownloadData>(
@@ -614,100 +452,26 @@ export async function downloadPlugins(
         );
 
         // 云端删除广播裁剪：其他端「删除全部/删除云端」的插件与订阅真删本地
-        // （覆盖下载不裁剪：云端快照即本地目标状态，账本无意义）
         const deletedPluginIds = (downloadData?.deleted_plugin_ids ?? []).filter(
             (id): id is string => typeof id === "string" && id.length > 0,
         );
         const deletedSubUrls = (downloadData?.deleted_subscription_urls ?? []).filter(
             (u): u is string => typeof u === "string" && u.length > 0,
         );
-        if (
-            !overwrite &&
-            (deletedPluginIds.length > 0 || deletedSubUrls.length > 0)
-        ) {
+        if (deletedPluginIds.length > 0 || deletedSubUrls.length > 0) {
             trimCloudDeletedPlugins(deletedPluginIds, deletedSubUrls, result);
-        }
-
-        if (overwrite) {
-            // 事务式覆盖：先缓存本地用户插件/订阅/同步账本快照 → 清空 → 按云端
-            // 重装；取消中断或异常时整体回滚到覆盖前，完整跑完则丢弃快照
-            await loadPlugins();
-            const snapshotPlugins = getStoredPlugins()
-                .filter((p) => !p.isBuiltin)
-                .map((p) => ({ ...p }));
-            const snapshotSubs = getSubscriptions().map((s) => ({ ...s }));
-            const snapshotUrlSet = new Set(snapshotSubs.map((s) => s.url));
-            const snapshotSyncedIds = [...getSyncedPluginIds()];
-            logSync(
-                `downloadPlugins(overwrite): 已缓存本地插件 ${snapshotPlugins.length} 个, 订阅 ${snapshotSubs.length} 个`,
-            );
-            for (const p of snapshotPlugins) {
-                try {
-                    removePluginSource(p.id);
-                } catch (e) {
-                    const msg = errorText(e);
-                    logSyncError(
-                        `downloadPlugins(overwrite): 移除本地插件 "${p.name}" 失败:`,
-                        msg,
-                    );
-                }
-            }
-            const localSubs = getSubscriptions();
-            if (localSubs.length > 0) {
-                removeSubscriptionsByUrls(localSubs.map((s) => s.url));
-            }
-            logSync(
-                `downloadPlugins(overwrite): 已清空本地插件 ${snapshotPlugins.length} 个, 订阅 ${localSubs.length} 个`,
-            );
-            overwriteRollback = async () => {
-                for (const id of restoredIds) {
-                    try {
-                        removePluginSource(id);
-                    } catch {
-                        /* 已不存在则忽略 */
-                    }
-                }
-                const staleUrls = getSubscriptions()
-                    .map((s) => s.url)
-                    .filter((u) => !snapshotUrlSet.has(u));
-                if (staleUrls.length > 0) {
-                    removeSubscriptionsByUrls(staleUrls);
-                }
-                for (const src of snapshotPlugins) {
-                    try {
-                        addPluginSource(src);
-                    } catch (e) {
-                        const msg = errorText(e);
-                        logSyncError(
-                            `downloadPlugins(overwrite): 回滚写回插件 "${src.name}" 失败:`,
-                            msg,
-                        );
-                    }
-                }
-                if (snapshotSubs.length > 0) {
-                    mergeSubscriptionsFromCloud(snapshotSubs);
-                }
-                setSyncedPluginIds(snapshotSyncedIds);
-                await loadPlugins();
-                logSync(
-                    `downloadPlugins(overwrite): 已回滚到覆盖前状态（插件 ${snapshotPlugins.length} 个, 订阅 ${snapshotSubs.length} 个）`,
-                );
-            };
         }
 
         const cloudSubs = downloadData?.subscriptions;
         if (Array.isArray(cloudSubs) && cloudSubs.length > 0) {
             const added = mergeSubscriptionsFromCloud(cloudSubs);
             result.syncedSubscriptions = added;
-            logSync(
-                `downloadPlugins: 订阅${overwrite ? "替换" : "合并"}完成, 新增 ${added} 个`,
-            );
+            logSync(`downloadPlugins: 订阅合并完成, 新增 ${added} 个`);
         }
         if (
-            !overwrite &&
-            (!downloadData ||
-                !downloadData.plugins ||
-                downloadData.plugins.length === 0)
+            !downloadData ||
+            !downloadData.plugins ||
+            downloadData.plugins.length === 0
         ) {
             logSync("downloadPlugins: 云端无插件数据");
             return result;
@@ -715,11 +479,9 @@ export async function downloadPlugins(
         const cloudPlugins = downloadData?.plugins ?? [];
         logSync(`downloadPlugins: 云端共 ${cloudPlugins.length} 个插件`);
 
-        if (!overwrite) {
-            await loadPlugins();
-        }
+        await loadPlugins();
 
-        const downloadSkip = overwrite ? new Set<string>() : getDownloadSkipIds();
+        const downloadSkip = getDownloadSkipIds();
         const restoredIds: string[] = [];
         const restoredHashes: Record<string, string> = {};
         for (let i = 0; i < cloudPlugins.length; i++) {
@@ -792,33 +554,11 @@ export async function downloadPlugins(
             }
         }
         recordUploadedScriptHashes(restoredHashes);
-        if (overwrite && signal?.aborted) {
-            // 取消中断：整体回滚——移除已恢复的云端插件/订阅，把缓存的原有
-            // 插件/订阅/同步账本写回，本地完全回到覆盖前状态
-            await overwriteRollback?.();
-        } else if (overwrite) {
-            // 覆盖下载后本机与云端一致：同步账本重置为云端快照，并清掉这些插件
-            // 的「仅保留本地/仅删本地」墓碑残留，避免阻断后续同步（快照即弃）
-            setSyncedPluginIds(restoredIds);
-            clearPluginSyncTombstones(restoredIds);
-        } else {
-            addSyncedPluginIds(restoredIds);
-        }
+        addSyncedPluginIds(restoredIds);
         logSync(
             `downloadPlugins ← 完成: 恢复 ${result.downloadedPlugins} 个插件, ${result.errors.length} 个错误`,
         );
     } catch (e) {
-        if (overwriteRollback) {
-            // 清空后的异常同样整体回滚，避免本地残留在半覆盖状态
-            try {
-                await overwriteRollback();
-            } catch (re) {
-                logSyncError(
-                    "downloadPlugins: 回滚失败:",
-                    errorText(re),
-                );
-            }
-        }
         const msg = errorText(e);
         logSyncError(`downloadPlugins: 下载失败:`, e);
         result.errors.push(`下载失败: ${msg}`);

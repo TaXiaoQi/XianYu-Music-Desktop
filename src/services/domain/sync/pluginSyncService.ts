@@ -6,6 +6,7 @@ import {
 } from '../pluginSync';
 import type { ToastKind } from './toastKind';
 import { errorText } from '../../tauri/invoke';
+import type { SyncV3SyncResult } from './syncV3Client';
 
 // ==================== 端口（由 UI 层注入状态与反馈） ====================
 
@@ -25,6 +26,7 @@ export interface PluginSyncFlowDeps {
   setLastTime(time: number): void;
   log(msg: string, ...args: unknown[]): void;
   logError(msg: string, ...args: unknown[]): void;
+  runV3Sync?(options?: { mode?: 'sync' | 'pull' | 'push'; force?: boolean }): Promise<SyncV3SyncResult | null>;
 }
 
 // ==================== 流程（业务决策与 IO，UI 状态经端口写入） ====================
@@ -43,6 +45,34 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
       return { uploadedPlugins: 0, downloadedPlugins: 0, syncedSubscriptions: 0, errors: [] };
     }
 
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在增量同步插件与订阅...');
+      deps.setLastResult(null);
+      try {
+        const result = await deps.runV3Sync({ mode: 'sync' });
+        const combined: PluginSyncResult = {
+          uploadedPlugins: result?.pushed ?? 0,
+          downloadedPlugins: result?.pulled ?? 0,
+          syncedSubscriptions: 0,
+          errors: [],
+        };
+        deps.setLastResult(combined);
+        deps.setLastTime(Date.now());
+        deps.notify('插件同步完成', 'success');
+        deps.log(`syncPlugins(V3) 完成: pushed=${result?.pushed ?? 0}, pulled=${result?.pulled ?? 0}`);
+        return combined;
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`syncPlugins(V3) 异常: ${msg}`, error);
+        deps.notify(`插件同步失败：${msg}`, 'error');
+        return { uploadedPlugins: 0, downloadedPlugins: 0, syncedSubscriptions: 0, errors: [msg] };
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
+    }
+
     deps.setSyncing(true);
     deps.onProgress('正在同步插件...');
     deps.setLastResult(null);
@@ -57,7 +87,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
       if (deps.isUploadEnabled()) {
         deps.log('syncPlugins: 步骤 1/2 - 开始上传插件');
         deps.onProgress('正在上传插件到云端...');
-        uploadResult = await uploadPlugins(undefined, deps.onStep, deps.getSyncSignal?.() ?? undefined);
+        uploadResult = await uploadPlugins(deps.onStep, deps.getSyncSignal?.() ?? undefined);
         deps.log('syncPlugins: 步骤 1/2 - 上传插件完成', uploadResult);
       } else {
         deps.log('syncPlugins: 步骤 1/2 - 插件上传未开启，跳过');
@@ -65,7 +95,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
 
       deps.log('syncPlugins: 步骤 2/2 - 开始下载插件');
       deps.onProgress('正在从云端恢复插件...');
-      const downloadResult = await downloadPlugins(undefined, deps.onStep, deps.getSyncSignal?.() ?? undefined);
+      const downloadResult = await downloadPlugins(deps.onStep, deps.getSyncSignal?.() ?? undefined);
       deps.log('syncPlugins: 步骤 2/2 - 下载插件完成', downloadResult);
 
       const combined: PluginSyncResult = {
@@ -106,7 +136,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
     }
   }
 
-  async function uploadPluginsOnly(options?: { overwrite?: boolean; silent?: boolean }): Promise<void> {
+  async function uploadPluginsOnly(options?: { silent?: boolean }): Promise<void> {
     const notify = (msg: string, kind: ToastKind) => { if (!options?.silent) deps.notify(msg, kind); };
     deps.log('========== uploadPluginsOnly 开始 ==========');
     if (!deps.isAuthed()) {
@@ -126,11 +156,36 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
       return;
     }
 
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在上传插件到云端...');
+      try {
+        const result = await deps.runV3Sync({ mode: 'push' });
+        const combined: PluginSyncResult = {
+          uploadedPlugins: result?.pushed ?? 0,
+          downloadedPlugins: 0,
+          syncedSubscriptions: 0,
+          errors: [],
+        };
+        deps.setLastTime(Date.now());
+        deps.setLastResult(combined);
+        notify((result?.pushed ?? 0) > 0 ? '插件已同步到云端' : '插件已是最新', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`uploadPluginsOnly(V3) 异常: ${msg}`, error);
+        notify(`插件上传失败：${msg}`, 'error');
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
+      return;
+    }
+
     deps.setSyncing(true);
     deps.onProgress('正在上传插件到云端...');
 
     try {
-      const result = await uploadPlugins(options, deps.onStep, deps.getSyncSignal?.() ?? undefined);
+      const result = await uploadPlugins(deps.onStep, deps.getSyncSignal?.() ?? undefined);
       deps.setLastTime(Date.now());
       deps.setLastResult(result);
       deps.log(`uploadPluginsOnly 完成: uploadedPlugins=${result.uploadedPlugins}, errors=${result.errors.length}`);
@@ -152,7 +207,7 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
     }
   }
 
-  async function downloadPluginsOnly(options?: { overwrite?: boolean; silent?: boolean }): Promise<void> {
+  async function downloadPluginsOnly(options?: { silent?: boolean }): Promise<void> {
     const notify = (msg: string, kind: ToastKind) => { if (!options?.silent) deps.notify(msg, kind); };
     deps.log('========== downloadPluginsOnly 开始 ==========');
     if (!deps.isAuthed()) {
@@ -166,11 +221,36 @@ export function createPluginSyncFlow(deps: PluginSyncFlowDeps) {
       return;
     }
 
+    if (deps.runV3Sync) {
+      deps.setSyncing(true);
+      deps.onProgress('正在从云端下载插件...');
+      try {
+        const result = await deps.runV3Sync({ mode: 'pull' });
+        const combined: PluginSyncResult = {
+          uploadedPlugins: 0,
+          downloadedPlugins: result?.pulled ?? 0,
+          syncedSubscriptions: 0,
+          errors: [],
+        };
+        deps.setLastTime(Date.now());
+        deps.setLastResult(combined);
+        notify((result?.pulled ?? 0) > 0 ? '插件已从云端恢复' : '云端暂无插件更新', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`downloadPluginsOnly(V3) 异常: ${msg}`, error);
+        notify(`插件下载失败：${msg}`, 'error');
+      } finally {
+        deps.setSyncing(false);
+        deps.onProgress('');
+      }
+      return;
+    }
+
     deps.setSyncing(true);
     deps.onProgress('正在从云端下载插件...');
 
     try {
-      const result = await downloadPlugins(options, deps.onStep, deps.getSyncSignal?.() ?? undefined);
+      const result = await downloadPlugins(deps.onStep, deps.getSyncSignal?.() ?? undefined);
       deps.setLastTime(Date.now());
       deps.setLastResult(result);
       deps.log(`downloadPluginsOnly 完成: downloadedPlugins=${result.downloadedPlugins}, errors=${result.errors.length}`);

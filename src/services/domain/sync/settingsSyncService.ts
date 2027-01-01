@@ -15,6 +15,7 @@ import { downloadPlugins, uploadPlugins } from '../pluginSync';
 import type { SyncResult } from '../playlistSync';
 import type { ToastKind } from './toastKind';
 import { errorText } from '../../tauri/invoke';
+import type { SyncV3SyncResult } from './syncV3Client';
 
 // ==================== 冲突分支类型（UI 弹窗端口实现本类型协议） ====================
 
@@ -55,6 +56,7 @@ export interface SettingsSyncPorts {
   downloadPlaylists(): Promise<SyncResult>;
   log(msg: string, ...args: unknown[]): void;
   logError(msg: string, ...args: unknown[]): void;
+  runV3Sync?(options?: { mode?: 'sync' | 'pull' | 'push'; force?: boolean }): Promise<SyncV3SyncResult | null>;
 }
 
 // ==================== 流程（业务决策与 IO，UI 状态经端口写入） ====================
@@ -109,6 +111,26 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
     if (!ports.isSettingsUploadEnabled()) {
       ports.log('uploadSettingsOnly: 设置同步未开启');
       notify('设置同步已关闭，请在设置中开启', 'info');
+      return;
+    }
+
+    if (ports.runV3Sync) {
+      ports.setSyncing(true);
+      ports.onProgress('正在同步设置...');
+      try {
+        const result = await ports.runV3Sync({ mode: 'sync', force: true });
+        ports.setLastTime(Date.now());
+        ports.setLastResult({ uploaded: (result?.pushed ?? 0) > 0, downloaded: (result?.pulled ?? 0) > 0, errors: [] });
+        ports.log(`uploadSettingsOnly(V3) pushed=${result?.pushed ?? 0}, pulled=${result?.pulled ?? 0}`);
+        notify((result?.pushed ?? 0) > 0 ? '设置已同步到云端' : '设置已是最新', 'success');
+      } catch (error) {
+        const msg = errorText(error);
+        ports.logError(`uploadSettingsOnly(V3) 异常: ${msg}`, error);
+        notify(`设置同步失败：${msg}`, 'error');
+      } finally {
+        ports.setSyncing(false);
+        ports.onProgress('');
+      }
       return;
     }
 
@@ -285,6 +307,33 @@ export function createSettingsSyncFlow(ports: SettingsSyncPorts) {
       // 其他域同步中（互斥）：静默跳过，避免误报「未登录」
       ports.log('syncSettings: 其他同步进行中，跳过本次');
       return { uploaded: false, downloaded: false, errors: [] };
+    }
+
+    if (ports.runV3Sync) {
+      ports.setSyncing(true);
+      ports.onProgress('正在增量同步设置...');
+      ports.setLastResult(null);
+      try {
+        const result = await ports.runV3Sync({ mode: 'sync' });
+        const combined: SettingsSyncResult = {
+          uploaded: (result?.pushed ?? 0) > 0,
+          downloaded: (result?.pulled ?? 0) > 0,
+          errors: [],
+        };
+        ports.setLastResult(combined);
+        ports.setLastTime(Date.now());
+        ports.notify('设置同步完成', 'success');
+        ports.log(`syncSettings(V3) pushed=${result?.pushed ?? 0}, pulled=${result?.pulled ?? 0}`);
+        return combined;
+      } catch (error) {
+        const msg = errorText(error);
+        ports.logError(`syncSettings(V3) 异常: ${msg}`, error);
+        ports.notify(`设置同步失败：${msg}`, 'error');
+        return { uploaded: false, downloaded: false, errors: [msg] };
+      } finally {
+        ports.setSyncing(false);
+        ports.onProgress('');
+      }
     }
 
     ports.setSyncing(true);

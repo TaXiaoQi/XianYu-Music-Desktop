@@ -13,12 +13,20 @@ import { useToast } from './toast';
 import { showSettingsConflict } from './useSettingsConflict';
 import { getAutoSyncScheduler } from '../services/domain/autoSync';
 import type { SyncResult } from '../services/domain/playlistSync';
-import type { AutoSyncConfig } from '../types';
+import { ALL_QUALITY_KEYS, type AutoSyncConfig, type QualityKey } from '../types';
+import { usePlaybackStore } from '../stores/playback';
 import { createPlaylistSyncService } from '../services/domain/sync/playlistSyncService';
 import { createPluginSyncFlow } from '../services/domain/sync/pluginSyncService';
 import { createSettingsSyncFlow } from '../services/domain/sync/settingsSyncService';
 import { createFavoritesSyncFlow } from '../services/domain/sync/favoritesSyncService';
 import { createAutoSyncFlow } from '../services/domain/sync/autoSyncService';
+import {
+  type SyncV3Domain,
+  type SyncV3SettingKey,
+  type SyncV3SyncOptions,
+  type SyncV3SyncResult,
+} from '../services/domain/sync/syncV3Client';
+import { createSyncV3Runtime } from '../services/domain/sync/syncV3Domains';
 import { downloadCloudCredsOnLogin } from '../services/domain/cloudCredsSync';
 import {
   downloadHistory,
@@ -118,6 +126,7 @@ export function usePlaylistSync() {
   const libraryStore = useLibraryStore();
   const authStore = useAuthStore();
   const settingsStore = useSettingsStore();
+  const playbackStore = usePlaybackStore();
   const statisticsStore = useStatisticsStore();
   const { showToast } = useToast();
 
@@ -159,6 +168,149 @@ export function usePlaylistSync() {
     return manualUploadBypass || settingsStore.settings.upload.favorites;
   }
 
+  function isQualityKey(value: unknown): value is QualityKey {
+    return typeof value === 'string' && ALL_QUALITY_KEYS.some((key) => key === value);
+  }
+
+  function getCanonicalSections(): Record<string, unknown> {
+    const settings = settingsStore.settings;
+    return {
+      volume: playbackStore.volume,
+      playMode: playbackStore.playMode,
+      onlineQuality: settings.audio.onlineDefaultQuality,
+      libraryMinDurationSeconds: settings.libraryMinDurationSeconds,
+      libraryMinFileSizeMb: settings.libraryMinFileSizeMb,
+      showLyricsTranslation: settings.lyrics.showTranslation,
+      lyricOffsetMs: Math.round(settings.lyricsSyncOffset * 1000),
+      streamCacheSizeMB: settings.audio.streamCacheSizeMB,
+      showRealQualitySizes: settings.audio.showRealQualitySizes,
+    };
+  }
+
+  function applySettingSection(key: SyncV3SettingKey, value: unknown): void {
+    switch (key) {
+      case 'volume':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          playbackStore.volume = Math.max(0, Math.min(100, Math.round(value)));
+        }
+        return;
+      case 'playMode':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          playbackStore.playMode = Math.max(0, Math.round(value));
+        }
+        return;
+      case 'onlineQuality':
+        if (isQualityKey(value)) {
+          settingsStore.patchSettings({ audio: { onlineDefaultQuality: value } });
+        }
+        return;
+      case 'libraryMinDurationSeconds':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          settingsStore.patchSettings({ libraryMinDurationSeconds: value });
+        }
+        return;
+      case 'libraryMinFileSizeMb':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          settingsStore.patchSettings({ libraryMinFileSizeMb: value });
+        }
+        return;
+      case 'showLyricsTranslation':
+        if (typeof value === 'boolean') {
+          settingsStore.patchSettings({ lyrics: { showTranslation: value } });
+        }
+        return;
+      case 'lyricOffsetMs':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          settingsStore.patchSettings({ lyricsSyncOffset: value / 1000 });
+        }
+        return;
+      case 'streamCacheSizeMB':
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          settingsStore.patchSettings({ audio: { streamCacheSizeMB: value } });
+        }
+        return;
+      case 'showRealQualitySizes':
+        if (typeof value === 'boolean') {
+          settingsStore.patchSettings({ audio: { showRealQualitySizes: value } });
+        }
+        return;
+      default:
+        // 桌面无原生承载字段的 canonical 键由 settings V3 适配器保留回落值
+        return;
+    }
+  }
+
+  const syncV3Runtime = createSyncV3Runtime({
+    getUserId: () => getCiyuanxiId(),
+    favorites: { collections: collectionsStore, library: libraryStore },
+    playlists: { collections: collectionsStore, library: libraryStore },
+    pluginsDeps: { getUserId: () => getCiyuanxiId() },
+    history: collectionsStore,
+    cloudCreds: { getUserId: () => getCiyuanxiId() },
+    settings: {
+      getUserId: () => getCiyuanxiId(),
+      getCanonicalSections,
+      applySection: applySettingSection,
+    },
+    onConflict: info => logSync(`V3 冲突重基：${info.domain}/${info.id}`),
+    onLog: msg => logSync(msg),
+  });
+
+  function runV3Sync(
+    domains: SyncV3Domain[],
+  ): (options?: { mode?: SyncV3SyncOptions['mode']; force?: boolean }) => Promise<SyncV3SyncResult | null> {
+    return options => syncV3Runtime.sync(domains, options);
+  }
+
+  async function syncAllV3(): Promise<SyncV3SyncResult | null> {
+    const upload = settingsStore.settings.upload;
+    const domains: SyncV3Domain[] = ['cloud_creds', 'history'];
+    if (upload.playlists) domains.push('playlists', 'playlist_songs');
+    if (upload.plugins) domains.push('plugins', 'subscriptions');
+    if (upload.favorites) domains.push('favorites');
+    if (upload.settings) domains.push('settings');
+    return syncV3Runtime.sync(domains, { mode: 'sync' });
+  }
+
+  // 手动覆盖保底（灾备恢复/修复错乱）：统一走 V3 records，不再写旧整包快照。
+  async function overwriteByV3(direction: 'upload' | 'download', domains: SyncV3Domain[]): Promise<void> {
+    if (!isAuthed()) {
+      showToast('请先登录后再同步', 'error');
+      return;
+    }
+    if (!canSync()) {
+      showToast('已有同步任务进行中，请稍候', 'info');
+      return;
+    }
+    syncing.value = true;
+    syncProgress.value = direction === 'upload' ? '正在按本地覆盖云端...' : '正在按云端覆盖本地...';
+    emitSyncProgress(syncProgress.value);
+    try {
+      const result = direction === 'upload'
+        ? await syncV3Runtime.overwriteUpload(domains)
+        : await syncV3Runtime.overwriteDownload(domains);
+      lastSyncTime.value = Date.now();
+      logSync(`overwrite(V3 ${direction}) 完成: pushed=${result?.pushed ?? 0}, pulled=${result?.pulled ?? 0}`);
+      showToast(direction === 'upload' ? '已用本地数据覆盖云端' : '已用云端数据覆盖本地', 'success');
+    } catch (error) {
+      const msg = errorText(error);
+      logSyncError(`overwrite(V3 ${direction}) 异常: ${msg}`, error);
+      showToast(`覆盖同步失败：${msg}`, 'error');
+    } finally {
+      syncing.value = false;
+      syncProgress.value = '';
+    }
+  }
+
+  const overwriteUploadV3 = withSyncToast(
+    (domains: SyncV3Domain[]) => overwriteByV3('upload', domains),
+    '正在覆盖上传...',
+  );
+  const overwriteDownloadV3 = withSyncToast(
+    (domains: SyncV3Domain[]) => overwriteByV3('download', domains),
+    '正在覆盖下载...',
+  );
+
   // ==================== 各域服务（业务与 IO 在 services 层，UI 状态经端口写入） ====================
 
   const { uploadPlaylists, downloadPlaylists, deleteCloudPlaylistLocal } = createPlaylistSyncService({
@@ -169,6 +321,7 @@ export function usePlaylistSync() {
     notify: showToast,
     log: logSync,
     logError: logSyncError,
+    runV3Sync: runV3Sync(['playlists', 'playlist_songs']),
   });
 
   const pluginFlow = createPluginSyncFlow({
@@ -186,6 +339,7 @@ export function usePlaylistSync() {
     setLastTime: time => { lastPluginSyncTime.value = time; },
     log: logSync,
     logError: logSyncError,
+    runV3Sync: runV3Sync(['plugins', 'subscriptions']),
   });
 
   const settingsFlow = createSettingsSyncFlow({
@@ -209,6 +363,7 @@ export function usePlaylistSync() {
     downloadPlaylists,
     log: logSync,
     logError: logSyncError,
+    runV3Sync: runV3Sync(['settings']),
   });
 
   const favoritesFlow = createFavoritesSyncFlow({
@@ -225,11 +380,13 @@ export function usePlaylistSync() {
     setLastTime: time => { lastFavoritesSyncTime.value = time; },
     log: logSync,
     logError: logSyncError,
+    runV3Sync: runV3Sync(['favorites']),
   });
 
   const { performAutoSync, syncOnLoginSuccess } = createAutoSyncFlow({
     getUploadConfig: () => settingsStore.settings.upload,
     tasks: {
+      syncV3: syncAllV3,
       uploadPlaylists,
       downloadPlaylistsOnly: downloadPlaylists,
       // 自动同步传 silent: true 静默执行（结果 toast 仅手动同步弹出）
@@ -383,96 +540,6 @@ export function usePlaylistSync() {
     }
   }
 
-  async function uploadOnly(options?: { overwrite?: boolean }): Promise<void> {
-    logSync('========== uploadOnly 开始 ==========');
-    if (!isAuthed()) {
-      logSyncError('uploadOnly: 未登录或无弦予号');
-      showToast('请先登录后再同步', 'error');
-      return;
-    }
-
-    if (!canSync()) {
-      // 其他域同步中（互斥）：静默跳过，避免误报「未登录」
-      logSync('uploadOnly: 其他同步进行中，跳过本次');
-      return;
-    }
-
-    if (!isUploadEnabled()) {
-      logSync('uploadOnly: 上传未开启');
-      showToast('歌单同步已关闭，请在设置中开启', 'info');
-      return;
-    }
-
-    syncing.value = true;
-    syncProgress.value = '正在上传歌单到云端...';
-    emitSyncProgress('正在上传歌单到云端...');
-
-    try {
-      const result = await uploadPlaylists(options);
-      lastSyncTime.value = Date.now();
-      lastSyncResult.value = result;
-      logSync(`uploadOnly 完成: uploadedPlaylists=${result.uploadedPlaylists}, uploadedSongs=${result.uploadedSongs}, errors=${result.errors.length}`);
-
-      if (result.errors.length > 0) {
-        showToast(`上传完成（${result.errors.length} 个错误）`, 'error');
-      } else if (result.uploadedPlaylists > 0) {
-        showToast(`已上传 ${result.uploadedPlaylists} 个歌单（${result.uploadedSongs} 首歌曲）`, 'success');
-      } else {
-        showToast('歌单已同步，无需上传', 'info');
-      }
-    } catch (error) {
-      const msg = errorText(error);
-      logSyncError(`uploadOnly 异常: ${msg}`, error);
-      showToast(`上传失败：${msg}`, 'error');
-    } finally {
-      logSync('uploadOnly: finally 块执行, 重置 syncing/syncProgress');
-      syncing.value = false;
-      syncProgress.value = '';
-    }
-  }
-
-  async function downloadOnly(options?: { overwrite?: boolean }): Promise<void> {
-    logSync('========== downloadOnly 开始 ==========');
-    if (!isAuthed()) {
-      logSyncError('downloadOnly: 未登录或无弦予号');
-      showToast('请先登录后再同步', 'error');
-      return;
-    }
-
-    if (!canSync()) {
-      // 其他域同步中（互斥）：静默跳过，避免误报「未登录」
-      logSync('downloadOnly: 其他同步进行中，跳过本次');
-      return;
-    }
-
-    syncing.value = true;
-    syncProgress.value = '正在从云端下载歌单...';
-    emitSyncProgress('正在从云端下载歌单...');
-
-    try {
-      const result = await downloadPlaylists(options);
-      lastSyncTime.value = Date.now();
-      lastSyncResult.value = result;
-      logSync(`downloadOnly 完成: downloadedPlaylists=${result.downloadedPlaylists}, downloadedSongs=${result.downloadedSongs}, errors=${result.errors.length}`);
-
-      if (result.errors.length > 0) {
-        showToast(`下载完成（${result.errors.length} 个错误）`, 'error');
-      } else if (result.downloadedPlaylists > 0) {
-        showToast(`已下载 ${result.downloadedPlaylists} 个歌单（${result.downloadedSongs} 首歌曲）`, 'success');
-      } else {
-        showToast('云端暂无歌单', 'info');
-      }
-    } catch (error) {
-      const msg = errorText(error);
-      logSyncError(`downloadOnly 异常: ${msg}`, error);
-      showToast(`下载失败：${msg}`, 'error');
-    } finally {
-      logSync('downloadOnly: finally 块执行, 重置 syncing/syncProgress');
-      syncing.value = false;
-      syncProgress.value = '';
-    }
-  }
-
   // ==================== 自动同步调度挂载 ====================
 
   function patchAutoSyncConfig(patch: Partial<AutoSyncConfig>) {
@@ -566,8 +633,8 @@ export function usePlaylistSync() {
     syncPlugins: withSyncToast(pluginFlow.syncPlugins, '正在同步插件...'),
     syncSettings: withSyncToast(settingsFlow.syncSettings, '正在同步设置...'),
     syncFavorites: withSyncToast(favoritesFlow.syncFavorites, '正在同步收藏...'),
-    uploadOnly: withSyncToast(withManualUploadBypass(uploadOnly), '正在上传歌单...'),
-    downloadOnly: withSyncToast(downloadOnly, '正在下载歌单...'),
+    overwriteUpload: overwriteUploadV3,
+    overwriteDownload: overwriteDownloadV3,
     uploadPluginsOnly: withSyncToast(withManualUploadBypass(pluginFlow.uploadPluginsOnly), '正在同步插件...'),
     downloadPluginsOnly: withSyncToast(pluginFlow.downloadPluginsOnly, '正在恢复插件...'),
     uploadSettingsOnly: withSyncToast(withManualUploadBypass(settingsFlow.uploadSettingsOnly), '正在同步设置...'),

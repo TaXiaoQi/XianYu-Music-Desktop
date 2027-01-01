@@ -31,6 +31,7 @@ import { applyUploadIdMap, buildPlaylistUploadItem } from './playlistSyncUploadP
 import { applySyncOps, type SyncOpsTarget } from './playlistOpsApply';
 import { errorText } from '../../tauri/invoke';
 import { asRawRecord, type PluginRawItem } from '../pluginRawData';
+import type { SyncV3SyncResult } from './syncV3Client';
 
 function cloudSongPath(raw: unknown): string | undefined {
   const value = asRawRecord(raw)?.path;
@@ -66,6 +67,7 @@ export interface PlaylistSyncDeps {
   notify(msg: string, kind: ToastKind): void;
   log(msg: string, ...args: unknown[]): void;
   logError(msg: string, ...args: unknown[]): void;
+  runV3Sync?(options?: { mode?: 'sync' | 'pull' | 'push'; force?: boolean }): Promise<SyncV3SyncResult | null>;
 }
 
 // ==================== 服务（业务决策与 IO） ====================
@@ -131,10 +133,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
     return firstRemoteSongCover(songs);
   }
 
-  async function uploadPlaylists(options?: { overwrite?: boolean }): Promise<SyncResult> {
-    // 覆盖上传（手动「同步至服务器」）：跳过墓碑/云端保留等合并裁剪，
-    // 本地歌单全集即云端目标状态；自动同步不带 options，仍走合并对比
-    const overwrite = options?.overwrite === true;
+  async function uploadPlaylists(): Promise<SyncResult> {
     const result: SyncResult = {
       uploadedPlaylists: 0,
       downloadedPlaylists: 0,
@@ -155,9 +154,23 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
     playlists.forEach((pl, idx) => {
       deps.log(`  本地歌单[${idx}]: name="${pl.name}", id=${pl.id}, cloudId=${pl.cloudId ?? 'none'}, songPaths=${pl.songPaths.length}, songs.meta=${pl.songs?.length ?? 0}`);
     });
-    // 覆盖上传不早退：本地为空也上传空快照（merge=false），即快捷清空云端歌单
-    if (playlists.length === 0 && !overwrite) {
+    if (playlists.length === 0) {
       deps.log('uploadPlaylists: 无歌单，直接返回');
+      return result;
+    }
+
+    if (deps.runV3Sync) {
+      try {
+        deps.onProgress('正在增量上传歌单...');
+        const v3 = await deps.runV3Sync({ mode: 'push' });
+        result.uploadedPlaylists = (v3?.pushed ?? 0) > 0 ? collections.playlists.length : 0;
+        result.uploadedSongs = Math.max(0, (v3?.pushed ?? 0) - result.uploadedPlaylists);
+        deps.log(`uploadPlaylists(V3) pushed=${v3?.pushed ?? 0}`);
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`uploadPlaylists(V3) 异常: ${msg}`, error);
+        result.errors.push(`上传失败: ${msg}`);
+      }
       return result;
     }
 
@@ -174,7 +187,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         const hashes = await computeSongHashes(songs);
         let payloadSongs = songs.map((song, index) => songToSyncPayload(song, hashes[index]));
         let deletedSongPaths: string[] | undefined;
-        if (pl.cloudId && !overwrite) {
+        if (pl.cloudId) {
           const cloudId = pl.cloudId;
           const localPaths = new Set(songs.map(s => s.path));
           const keepMap = getCloudKeepSongs(cloudId);
@@ -216,7 +229,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         deps.log('uploadPlaylists: 收到取消信号，跳过上传请求');
         return result;
       }
-      const uploadResult = await fileSyncUpload(ciyuanxiId, playlistData, { merge: !overwrite });
+      const uploadResult = await fileSyncUpload(ciyuanxiId, playlistData, { merge: true });
       result.uploadedPlaylists = uploadResult.playlist_count;
       result.uploadedSongs = uploadResult.song_total;
       deps.log(`uploadPlaylists 完成: uploadedPlaylists=${result.uploadedPlaylists}, uploadedSongs=${result.uploadedSongs}`);
@@ -239,7 +252,7 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
     return result;
   }
 
-  async function downloadPlaylists(options?: { overwrite?: boolean }): Promise<SyncResult> {
+  async function downloadPlaylists(): Promise<SyncResult> {
     const result: SyncResult = {
       uploadedPlaylists: 0,
       downloadedPlaylists: 0,
@@ -262,10 +275,22 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
       return result;
     }
 
+    if (deps.runV3Sync) {
+      try {
+        deps.onProgress('正在从云端增量拉取歌单...');
+        const v3 = await deps.runV3Sync({ mode: 'pull' });
+        result.downloadedPlaylists = v3?.pulled ?? 0;
+        deps.log(`downloadPlaylists(V3) pulled=${v3?.pulled ?? 0}`);
+      } catch (error) {
+        const msg = errorText(error);
+        deps.logError(`downloadPlaylists(V3) 异常: ${msg}`, error);
+        result.errors.push(`下载失败: ${msg}`);
+      }
+      return result;
+    }
+
     try {
-      if (options?.overwrite === true) {
-        await downloadOverwriteSnapshot(ciyuanxiId, result);
-      } else if (USE_SYNC_V2) {
+      if (USE_SYNC_V2) {
         await downloadViaOps(ciyuanxiId, result);
       } else {
         await downloadViaSnapshot(ciyuanxiId, result);
@@ -544,66 +569,6 @@ export function createPlaylistSyncService(deps: PlaylistSyncDeps) {
         deps.log(`downloadPlaylists: 创建新歌单 "${cloudPl.name}", downloaded=${localSongs.length}`);
       }
     }
-  }
-
-  /** 覆盖下载（手动「更新至本地」）：云端快照全量替换本地歌单。
-   * 不走 v2 diff、不应用墓碑/删除账本，本地独有歌单将被移除；
-   * 被替换歌单的 tombstone 随之清除，避免下次上传把覆盖前的删除重放到云端。 */
-  async function downloadOverwriteSnapshot(ciyuanxiId: string, result: SyncResult): Promise<void> {
-    const downloadData = await fileSyncDownload(ciyuanxiId);
-    const cloudPlaylists = downloadData?.playlists ?? [];
-    if (cloudPlaylists.length === 0) {
-      deps.log('downloadPlaylists(overwrite): 云端无歌单数据');
-      return;
-    }
-    deps.log(`downloadPlaylists(overwrite): 云端共 ${cloudPlaylists.length} 个歌单, ${downloadData?.stats?.song_total ?? 0} 首歌曲`);
-    const matchIndex = buildLibraryMatchIndex(library.songList);
-
-    // 本地歌单整体被替换：旧歌单的墓碑与下载跳过记录全部失效，一并清空
-    const staleCloudIds = collections.playlists
-      .map(pl => pl.cloudId ?? '')
-      .filter(Boolean);
-    for (const cid of staleCloudIds) clearPlaylistSongTombstones(cid);
-    removeDownloadSkipPlaylistIds(staleCloudIds);
-
-    const rebuilt: Playlist[] = [];
-    for (let i = 0; i < cloudPlaylists.length; i++) {
-      const cloudPl = cloudPlaylists[i];
-      deps.onProgress(`正在下载歌单 (${i + 1}/${cloudPlaylists.length})：${cloudPl.name}`);
-      const deletedPaths = new Set(cloudPl.deletedSongPaths ?? []);
-      const localSongs = (cloudPl.songs ?? [])
-        .filter(raw => {
-          const p = cloudSongPath(raw);
-          return !p || !deletedPaths.has(p);
-        })
-        .map(raw => {
-          const restored = syncPayloadToSong(raw);
-          const resolved = resolveLocalPath(matchIndex, restored);
-          return resolved === restored.path ? restored : { ...restored, path: resolved };
-        });
-      rebuilt.push({
-        id: cloudPl.id,
-        name: cloudPl.name,
-        songPaths: localSongs.map(s => s.path),
-        songs: localSongs.length > 0 ? localSongs : undefined,
-        cloudId: cloudPl.cloudId,
-        isCloud: true,
-        cloudCoverUrl: cloudPl.cloudCoverUrl || '',
-        isFavorite: cloudPl.isFavorite,
-        createdAt: cloudPl.createdAt,
-        ...(cloudPl.renamedAt !== undefined ? { renamedAt: cloudPl.renamedAt } : {}),
-        ...(cloudPl.sourcePluginId ? { sourcePluginId: cloudPl.sourcePluginId } : {}),
-        ...(cloudPl.sourceUrl ? { sourceUrl: cloudPl.sourceUrl } : {}),
-        ...(cloudPl.sourceRaw ? { sourceRaw: cloudPl.sourceRaw } : {}),
-      });
-      for (const song of localSongs) {
-        library.setExtraSong(song);
-      }
-      result.downloadedPlaylists++;
-      result.downloadedSongs += localSongs.length;
-    }
-    collections.playlists.splice(0, collections.playlists.length, ...rebuilt);
-    deps.log(`downloadPlaylists(overwrite): 已用云端快照替换本地歌单 ${rebuilt.length} 个`);
   }
 
   async function deleteCloudPlaylistLocal(playlistId: string): Promise<boolean> {
